@@ -4,6 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Вики-энциклопедия — hoichikov4.org</title>
+    <meta name="description" content="Свободная вики-энциклопедия hoichikov4.org: государства, города, история и законы.">
+    <meta name="theme-color" content="#070d19">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="hoichikov4.org">
+    <meta property="og:title" content="Вики-энциклопедия — hoichikov4.org">
+    <meta property="og:description" content="Свободная вики-энциклопедия hoichikov4.org: государства, города, история и законы.">
+    <meta property="og:url" content="https://hoichikov4.org/wiki/">
+    <meta property="og:image" content="https://hoichikov4.org/og.png">
+    <meta name="twitter:card" content="summary_large_image">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script>
@@ -89,23 +100,25 @@
 
     <!-- Header Navigation -->
     <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex flex-col sm:flex-row items-center justify-between gap-3 py-3">
-            <div class="flex items-center gap-3">
-                <a href="/" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 hover:opacity-90 transition">
-                    <i class="ph ph-book-open-text text-white text-xl"></i>
-                </a>
-                <div>
-                    <h1 class="text-base font-bold text-white leading-tight">Вики-энциклопедия</h1>
-                    <p class="text-xs text-slate-400"><a href="/" class="text-indigo-400 hover:underline">hoichikov4.org</a> • Свободный справочник</p>
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <a href="/" class="flex items-center gap-3 group">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
+                    <i class="ph ph-buildings text-white text-xl"></i>
                 </div>
-            </div>
+                <div>
+                    <div class="text-base font-bold text-white leading-tight">hoichikov4.org</div>
+                    <div class="text-xs text-slate-400">Вики-энциклопедия</div>
+                </div>
+            </a>
 
-            <nav class="flex items-center gap-2 flex-wrap">
-                <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
-                <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
-                <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Вики</a>
-                <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
-            </nav>
+            <div class="flex items-center gap-2 flex-wrap justify-center">
+                <nav class="flex items-center gap-2 flex-wrap justify-center">
+                    <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
+                    <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
+                    <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Вики</a>
+                    <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
+                </nav>
+            </div>
         </div>
     </header>
 
@@ -208,6 +221,17 @@
             </div>
         </article>
     </main>
+
+    <footer class="border-t border-slate-800 bg-slate-900/60 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <span>© 2026 hoichikov4.org</span>
+            <div class="flex items-center gap-5">
+                <a href="https://t.me/+c8AQnJdoYABhYzk6" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-megaphone"></i> Канал</a>
+                <a href="https://t.me/hoichikov4" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition flex items-center gap-1.5"><i class="ph ph-telegram-logo"></i> Telegram</a>
+                <a href="mailto:GOIDA52@hoichikov4.org" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-envelope-simple"></i> Почта</a>
+            </div>
+        </div>
+    </footer>
 
     <!-- VISUAL EDITOR MODAL -->
     <div id="editorModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm overflow-y-auto p-4 sm:p-6">
