@@ -112,6 +112,7 @@
             </a>
 
             <div class="flex items-center gap-2 flex-wrap justify-center">
+                <div id="authSlot"></div>
                 <nav class="flex items-center gap-2 flex-wrap justify-center">
                     <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
                     <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
@@ -128,7 +129,7 @@
 
         <!-- Left Sidebar -->
         <aside class="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3 lg:sticky lg:top-24">
-            <button type="button" id="loginBtn" onclick="openLoginModal()"
+            <button type="button" id="loginBtn" onclick="Auth.openLogin('login')"
                 class="w-full py-2 px-3 bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700/70 transition flex items-center justify-center gap-2">
                 <i class="ph ph-sign-in text-indigo-400"></i> Войти
             </button>
@@ -355,6 +356,7 @@
         </form>
     </div>
 
+    <script src="/js/auth.js?v=2"></script>
     <script>
         const SUPABASE_URL = 'https://fqormwsoyczshuoeafxo.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_144xqWA1DDlACjTIPJYB_A_AMMz7ZQ4';
@@ -468,10 +470,8 @@
         }
 
         async function disableAdminMode() {
-            const token = sessionToken;
-            clearSession();
+            await Auth.logout(); // Auth.onChange сам вызовет clearSession
             showToast('Вы вышли из аккаунта');
-            try { await callRpc('wiki_logout', { p_token: token }); } catch (e) { console.error(e); }
         }
 
         function openLoginModal() {
@@ -899,13 +899,15 @@
         }
 
         window.onload = async function() {
-            await Promise.all([restoreSession(), loadArticlesFromCloud()]);
-            let hashId = window.location.hash.replace('#', '').trim();
-            if (hashId === 'login') {
-                hashId = '';
-                history.replaceState(null, '', location.pathname);
-                if (!sessionToken) openLoginModal();
-            }
+            // Вход общий для всего сайта (js/auth.js): кнопка в шапке и в боковой панели
+            await Promise.all([Auth.ready, loadArticlesFromCloud()]);
+            let firstAuthCall = true;
+            Auth.onChange(me => {
+                if (me) enableAdminMode(Auth.token, me.username, firstAuthCall, me.role);
+                else if (sessionToken) clearSession();
+                firstAuthCall = false;
+            });
+            const hashId = window.location.hash.replace('#', '').trim();
             openArticle(hashId && wikiArticles[hashId] ? hashId : Object.keys(wikiArticles)[0]);
         };
     </script>
