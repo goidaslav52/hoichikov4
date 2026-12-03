@@ -55,8 +55,7 @@
             </a>
 
             <div class="flex items-center gap-4 w-full sm:w-auto justify-end flex-wrap">
-                <input type="text" id="searchBox" placeholder="Поиск или секретный код..."
-                    class="bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3.5 py-1.5 text-xs w-full sm:w-56 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <a href="/wiki#login" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition flex items-center gap-1.5"><i class="ph ph-sign-in"></i> Войти</a>
 
                 <nav class="flex items-center gap-2 flex-wrap">
                     <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Главная</a>
@@ -73,13 +72,6 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl max-w-2xl mx-auto mt-4 space-y-4">
             <h2 class="text-2xl font-bold text-white">База знаний и Хранилище</h2>
             <p class="text-sm text-slate-400">Используйте меню в шапке для перехода в генератор парламента, вики-энциклопедию или раздел контактов.</p>
-
-            <div id="secretMenu" class="mt-6 p-5 bg-indigo-950/40 border border-indigo-800/60 rounded-xl hidden">
-                <h3 class="text-sm font-bold text-indigo-300 flex items-center gap-2 mb-1">
-                    <i class="ph ph-lock-key-open text-base"></i> Секретное меню администратора
-                </h3>
-                <p class="text-xs text-slate-300">Секретный код <code>12221</code> успешно принят. Доступ открыт.</p>
-            </div>
         </div>
 
         <!-- Медиатека -->
@@ -176,25 +168,6 @@
         </div>
     </div>
 
-    <script>
-        const searchBox = document.getElementById('searchBox');
-        const secretMenu = document.getElementById('secretMenu');
-
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            document.getElementById('toastMsg').textContent = msg;
-            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
-            setTimeout(() => toast.classList.add('translate-y-[-100px]', 'opacity-0'), 2500);
-        }
-
-        searchBox.addEventListener('input', (e) => {
-            if (e.target.value.trim() === '12221') {
-                secretMenu.classList.remove('hidden');
-                searchBox.value = '';
-                showToast('Секретный код принят!');
-            }
-        });
-    </script>
     <script src="js/media.js" defer></script>
 </body>
 </html>
