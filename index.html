@@ -54,11 +54,12 @@
             </a>
 
             <div class="flex items-center gap-2 flex-wrap justify-center">
-                <a href="/wiki#login" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1.5"><i class="ph ph-sign-in"></i> Войти</a>
+                <div id="authSlot"></div>
                 <nav class="flex items-center gap-2 flex-wrap justify-center">
                     <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Главная</a>
                     <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
                     <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Вики</a>
+                    <a href="/forum" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Форум</a>
                     <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
                 </nav>
             </div>
@@ -100,6 +101,34 @@
             </a>
         </section>
 
+        <!-- Медиа и карточки (добавляет администратор) -->
+        <section id="mediaSection" class="hidden space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2"><i class="ph ph-images text-indigo-400"></i> Новости и медиа</h2>
+                <button type="button" id="mediaAddToggle" class="hidden px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg shadow-lg shadow-indigo-600/30 transition flex items-center gap-1.5"><i class="ph ph-plus"></i> Добавить</button>
+            </div>
+
+            <form id="mediaForm" class="hidden bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 shadow-xl grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select name="kind" class="bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <option value="card">Карточка (текст, картинка, кнопка)</option>
+                    <option value="photo">Фото</option>
+                    <option value="video">Видео (YouTube или .mp4)</option>
+                </select>
+                <input name="title" type="text" maxlength="200" placeholder="Заголовок / подпись" class="bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input name="media_url" type="url" placeholder="Ссылка на картинку или видео (https://...)" class="sm:col-span-2 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <textarea name="body" rows="3" maxlength="2000" placeholder="Текст карточки (необязательно)" class="sm:col-span-2 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                <input name="link_url" type="text" placeholder="Ссылка для кнопки «Подробнее» (необязательно)" class="sm:col-span-2 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <p id="mediaError" class="hidden sm:col-span-2 text-xs text-red-400"></p>
+                <div class="sm:col-span-2 flex justify-end gap-2">
+                    <button type="button" id="mediaCancel" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition">Опубликовать</button>
+                </div>
+            </form>
+
+            <div id="mediaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+            <p id="mediaEmpty" class="hidden text-sm text-slate-500 bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-6 text-center">Пока ничего нет. Нажмите «Добавить», чтобы опубликовать первую карточку, фото или видео.</p>
+        </section>
+
         <!-- Новые статьи вики (скрыт, если база недоступна) -->
         <section id="latestArticles" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
             <div class="flex items-center justify-between mb-4">
@@ -121,11 +150,144 @@
         </div>
     </footer>
 
+    <script src="/js/auth.js"></script>
     <script>
+        // ---------- Медиа и карточки ----------
+        const mediaSection = document.getElementById('mediaSection');
+        const mediaGrid = document.getElementById('mediaGrid');
+        const mediaForm = document.getElementById('mediaForm');
+        let mediaItems = [];
+        let mediaLoaded = false;
+
+        function youtubeId(url) {
+            const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/);
+            return m ? m[1] : null;
+        }
+
+        function el(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text) e.textContent = text;
+            return e;
+        }
+
+        function renderMediaItem(item) {
+            const card = el('article', 'relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col');
+            if (item.media_url) {
+                if (item.kind === 'video') {
+                    const yt = youtubeId(item.media_url);
+                    const box = el('div', 'aspect-video bg-black');
+                    if (yt) {
+                        const f = el('iframe', 'w-full h-full');
+                        f.src = `https://www.youtube-nocookie.com/embed/${yt}`;
+                        f.allow = 'accelerometer; encrypted-media; gyroscope; picture-in-picture';
+                        f.allowFullscreen = true;
+                        f.loading = 'lazy';
+                        box.append(f);
+                    } else {
+                        const v = el('video', 'w-full h-full');
+                        v.src = item.media_url;
+                        v.controls = true;
+                        v.preload = 'metadata';
+                        box.append(v);
+                    }
+                    card.append(box);
+                } else {
+                    const a = el('a', 'block bg-slate-950');
+                    a.href = item.media_url;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    const img = el('img', item.kind === 'photo' ? 'w-full aspect-[4/3] object-cover hover:opacity-90 transition' : 'w-full aspect-video object-cover');
+                    img.src = item.media_url;
+                    img.alt = item.title || '';
+                    img.loading = 'lazy';
+                    a.append(img);
+                    card.append(a);
+                }
+            }
+            const body = el('div', 'p-4 flex-1 flex flex-col gap-1.5');
+            if (item.title) body.append(el('h3', 'text-sm font-bold text-white', item.title));
+            if (item.body) body.append(el('p', 'text-sm text-slate-400 whitespace-pre-line', item.body));
+            if (item.link_url) {
+                const link = el('a', 'mt-auto pt-2 self-start text-xs font-semibold text-indigo-400 hover:text-indigo-300', 'Подробнее →');
+                link.href = item.link_url;
+                if (/^https?:/.test(item.link_url)) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+                body.append(link);
+            }
+            const date = el('div', 'text-[11px] text-slate-600 pt-1', new Date(item.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }));
+            body.append(date);
+            card.append(body);
+
+            if (window.Auth && Auth.isAdmin) {
+                const del = el('button', 'absolute top-2 right-2 w-8 h-8 rounded-lg bg-slate-950/80 border border-slate-700 text-red-300 hover:bg-red-950 transition flex items-center justify-center');
+                del.type = 'button';
+                del.title = 'Удалить';
+                del.innerHTML = '<i class="ph ph-trash"></i>';
+                del.onclick = async () => {
+                    if (!confirm('Удалить эту запись?')) return;
+                    try {
+                        await Auth.rpc('media_delete', { p_token: Auth.token, p_id: item.id });
+                        mediaItems = mediaItems.filter(x => x.id !== item.id);
+                        renderMedia();
+                    } catch (e) { alert(e.message); }
+                };
+                card.append(del);
+            }
+            return card;
+        }
+
+        function renderMedia() {
+            if (!mediaLoaded) return;
+            const admin = window.Auth && Auth.isAdmin;
+            mediaGrid.innerHTML = '';
+            mediaItems.forEach(item => mediaGrid.append(renderMediaItem(item)));
+            document.getElementById('mediaAddToggle').classList.toggle('hidden', !admin);
+            document.getElementById('mediaEmpty').classList.toggle('hidden', !(admin && mediaItems.length === 0));
+            if (!admin) mediaForm.classList.add('hidden');
+            mediaSection.classList.toggle('hidden', !admin && mediaItems.length === 0);
+        }
+
+        document.getElementById('mediaAddToggle').onclick = () => mediaForm.classList.toggle('hidden');
+        document.getElementById('mediaCancel').onclick = () => { mediaForm.reset(); mediaForm.classList.add('hidden'); };
+        mediaForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const f = mediaForm;
+            const errBox = document.getElementById('mediaError');
+            errBox.classList.add('hidden');
+            if (f.kind.value !== 'card' && !f.media_url.value.trim()) {
+                errBox.textContent = 'Для фото и видео нужна ссылка на файл';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            try {
+                await Auth.rpc('media_add', {
+                    p_token: Auth.token, p_kind: f.kind.value, p_title: f.elements.title.value.trim(), p_body: f.body.value.trim(),
+                    p_media_url: f.media_url.value.trim(), p_link_url: f.link_url.value.trim()
+                });
+                f.reset();
+                f.classList.add('hidden');
+                await loadMedia();
+            } catch (err) {
+                errBox.textContent = err.message;
+                errBox.classList.remove('hidden');
+            }
+        };
+
+        async function loadMedia() {
+            try {
+                mediaItems = await Auth.select('site_media?select=*&order=created_at.desc');
+            } catch (e) { mediaItems = []; }
+            mediaLoaded = true;
+            renderMedia();
+        }
+        loadMedia();
+        Auth.onChange(renderMedia);
+
+        // ---------- Новые статьи вики ----------
         (async () => {
             try {
-                const res = await fetch('https://fqormwsoyczshuoeafxo.supabase.co/rest/v1/wiki_articles?select=id,title,category&order=created_at.desc&limit=6', {
-                    headers: { apikey: 'sb_publishable_144xqWA1DDlACjTIPJYB_A_AMMz7ZQ4' }
+                const res = await fetch(`${Auth.SUPABASE_URL}/rest/v1/wiki_articles?select=id,title,category&order=created_at.desc&limit=6`, {
+                    headers: { apikey: Auth.SUPABASE_KEY }
                 });
                 if (!res.ok) return;
                 const rows = await res.json();

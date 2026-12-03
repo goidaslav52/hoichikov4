@@ -116,6 +116,7 @@
                     <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
                     <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
                     <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Вики</a>
+                    <a href="/forum" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Форум</a>
                     <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
                 </nav>
             </div>
@@ -134,7 +135,7 @@
 
             <!-- Видно только после входа в аккаунт -->
             <div id="adminSidebarControls" class="hidden space-y-2">
-                <button type="button" onclick="openEditor(null)" 
+                <button type="button" id="btnNewArticle" onclick="openEditor(null)"
                     class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2">
                     <i class="ph ph-plus-circle text-base"></i> Новая статья
                 </button>
@@ -441,20 +442,25 @@
             return data;
         }
 
-        function enableAdminMode(token, username, silent = false) {
+        let canEdit = false;
+
+        function enableAdminMode(token, username, silent = false, role = 'user') {
             sessionToken = token;
             currentUser = username;
+            canEdit = role === 'admin' || role === 'editor';
             localStorage.setItem('hoichikov4_session', token);
             document.getElementById('currentUserName').textContent = username;
             document.getElementById('loginBtn').classList.add('hidden');
             document.getElementById('adminSidebarControls').classList.remove('hidden');
-            document.getElementById('adminArticleControls').classList.remove('hidden');
-            if (!silent) showToast(`Вы вошли как ${username}`);
+            document.getElementById('btnNewArticle').classList.toggle('hidden', !canEdit);
+            document.getElementById('adminArticleControls').classList.toggle('hidden', !canEdit);
+            if (!silent) showToast(canEdit ? `Вы вошли как ${username}` : `Вы вошли как ${username}. Править вики могут только редакторы`);
         }
 
         function clearSession() {
             sessionToken = '';
             currentUser = '';
+            canEdit = false;
             localStorage.removeItem('hoichikov4_session');
             document.getElementById('loginBtn').classList.remove('hidden');
             document.getElementById('adminSidebarControls').classList.add('hidden');
@@ -491,7 +497,7 @@
                     p_password: document.getElementById('loginPassword').value
                 });
                 closeLoginModal();
-                enableAdminMode(data.token, data.username);
+                enableAdminMode(data.token, data.username, false, data.role);
             } catch (e) {
                 errBox.textContent = e.message;
                 errBox.classList.remove('hidden');
@@ -503,8 +509,8 @@
         async function restoreSession() {
             if (!sessionToken || !isSupabaseConfigured()) return;
             try {
-                const username = await callRpc('wiki_whoami', { p_token: sessionToken });
-                if (username) enableAdminMode(sessionToken, username, true);
+                const me = await callRpc('wiki_me', { p_token: sessionToken });
+                if (me) enableAdminMode(sessionToken, me.username, true, me.role);
                 else clearSession();
             } catch (e) {
                 console.error(e);
@@ -769,7 +775,7 @@
         }
 
         function openEditor(id) {
-            if (!sessionToken) return;
+            if (!sessionToken || !canEdit) return;
             editingArticleId = id;
             showEditorError('');
             const modal = document.getElementById('editorModal');
@@ -870,7 +876,7 @@
         }
 
         async function deleteArticleDirect(id) {
-            if (!sessionToken || !id) return;
+            if (!sessionToken || !canEdit || !id) return;
             if (Object.keys(wikiArticles).length <= 1) {
                 showEditorError('Нельзя удалить последнюю статью');
                 showToast('Нельзя удалить последнюю статью', true);

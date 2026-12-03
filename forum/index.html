@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Форум — hoichikov4.org</title>
+    <meta name="description" content="Форум hoichikov4.org: обсуждения, вопросы и новости сообщества.">
+    <meta name="theme-color" content="#070d19">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="hoichikov4.org">
+    <meta property="og:title" content="Форум — hoichikov4.org">
+    <meta property="og:description" content="Форум hoichikov4.org: обсуждения, вопросы и новости сообщества.">
+    <meta property="og:url" content="https://hoichikov4.org/forum/">
+    <meta property="og:image" content="https://hoichikov4.org/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { slate: { 850: '#131e32', 950: '#070d19' } } } }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Header Navigation -->
+    <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <a href="/" class="flex items-center gap-3 group">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
+                    <i class="ph ph-buildings text-white text-xl"></i>
+                </div>
+                <div>
+                    <div class="text-base font-bold text-white leading-tight">hoichikov4.org</div>
+                    <div class="text-xs text-slate-400">Форум</div>
+                </div>
+            </a>
+
+            <div class="flex items-center gap-2 flex-wrap justify-center">
+                <div id="authSlot"></div>
+                <nav class="flex items-center gap-2 flex-wrap justify-center">
+                    <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
+                    <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
+                    <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Вики</a>
+                    <a href="/forum" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Форум</a>
+                    <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-5">
+
+        <!-- Список тем -->
+        <section id="viewList" class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-2xl font-extrabold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-indigo-400"></i> Форум</h1>
+                    <p class="text-sm text-slate-400 mt-1">Читать могут все. Чтобы писать, нужен аккаунт.</p>
+                </div>
+                <button type="button" id="btnNewTopic" class="self-start sm:self-auto px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-1.5"><i class="ph ph-plus"></i> Новая тема</button>
+            </div>
+
+            <form id="newTopicForm" class="hidden bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 shadow-xl space-y-3">
+                <input name="title" type="text" maxlength="150" required placeholder="Название темы"
+                    class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <textarea name="body" rows="5" maxlength="5000" required placeholder="Текст первого сообщения"
+                    class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                <p data-error class="hidden text-xs text-red-400"></p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" id="btnCancelTopic" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition">Создать тему</button>
+                </div>
+            </form>
+
+            <div id="topicList" class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl divide-y divide-slate-800 overflow-hidden">
+                <div class="p-6 text-sm text-slate-500 text-center">Загрузка тем...</div>
+            </div>
+        </section>
+
+        <!-- Одна тема -->
+        <section id="viewTopic" class="hidden space-y-4">
+            <a href="#" class="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300"><i class="ph ph-arrow-left"></i> Все темы</a>
+            <h1 id="topicTitle" class="text-2xl font-extrabold text-white break-words"></h1>
+            <div id="postList" class="space-y-3"></div>
+
+            <form id="replyForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                <textarea name="body" rows="4" maxlength="5000" required placeholder="Ваш ответ"
+                    class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                <p data-error class="hidden text-xs text-red-400"></p>
+                <div class="flex justify-end">
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition">Ответить</button>
+                </div>
+            </form>
+            <div id="replyLogin" class="hidden bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-5 text-center text-sm text-slate-400">
+                Чтобы ответить, <button type="button" data-open="login" class="text-indigo-400 hover:underline">войдите</button>
+                или <button type="button" data-open="register" class="text-indigo-400 hover:underline">создайте аккаунт</button>.
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-slate-800 bg-slate-900/60 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <span>© 2026 hoichikov4.org</span>
+            <div class="flex items-center gap-5">
+                <a href="https://t.me/+c8AQnJdoYABhYzk6" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-megaphone"></i> Канал</a>
+                <a href="https://t.me/hoichikov4" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition flex items-center gap-1.5"><i class="ph ph-telegram-logo"></i> Telegram</a>
+                <a href="mailto:GOIDA52@hoichikov4.org" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-envelope-simple"></i> Почта</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/js/auth.js"></script>
+    <script>
+        const $ = id => document.getElementById(id);
+        let currentTopic = null;
+
+        function el(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text != null) e.textContent = text;
+            return e;
+        }
+
+        function timeAgo(iso) {
+            const s = (Date.now() - new Date(iso)) / 1000;
+            if (s < 60) return 'только что';
+            if (s < 3600) return Math.floor(s / 60) + ' мин назад';
+            if (s < 86400) return Math.floor(s / 3600) + ' ч назад';
+            if (s < 86400 * 7) return Math.floor(s / 86400) + ' дн назад';
+            return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        function postsWord(n) {
+            const m10 = n % 10, m100 = n % 100;
+            if (m10 === 1 && m100 !== 11) return 'сообщение';
+            if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'сообщения';
+            return 'сообщений';
+        }
+
+        function showError(form, msg) {
+            const e = form.querySelector('[data-error]');
+            e.textContent = msg || '';
+            e.classList.toggle('hidden', !msg);
+        }
+
+        function requireLogin() {
+            if (Auth.me) return true;
+            Auth.openLogin('register');
+            return false;
+        }
+
+        // ---------- Список тем ----------
+        async function loadTopics() {
+            const list = $('topicList');
+            try {
+                const topics = await Auth.select('forum_topics?select=*&order=last_post_at.desc&limit=200');
+                list.innerHTML = '';
+                if (!topics.length) {
+                    list.append(el('div', 'p-8 text-sm text-slate-500 text-center', 'Тем пока нет. Создайте первую!'));
+                    return;
+                }
+                topics.forEach(t => {
+                    const a = el('a', 'flex items-center gap-4 px-5 py-4 hover:bg-slate-800/50 transition');
+                    a.href = '#topic-' + t.id;
+                    const icon = el('div', 'w-10 h-10 shrink-0 rounded-xl bg-indigo-950 border border-indigo-800/60 text-indigo-400 flex items-center justify-center');
+                    icon.innerHTML = '<i class="ph ph-chat-text text-lg"></i>';
+                    const mid = el('div', 'flex-1 min-w-0');
+                    mid.append(el('div', 'text-sm font-semibold text-slate-100 truncate', t.title));
+                    mid.append(el('div', 'text-[11px] text-slate-500 mt-0.5', `${t.author} · ${timeAgo(t.created_at)}`));
+                    const right = el('div', 'text-right shrink-0');
+                    right.append(el('div', 'text-xs font-semibold text-slate-300', `${t.posts_count} ${postsWord(t.posts_count)}`));
+                    right.append(el('div', 'text-[11px] text-slate-500 mt-0.5', timeAgo(t.last_post_at)));
+                    a.append(icon, mid, right);
+                    list.append(a);
+                });
+            } catch (e) {
+                list.innerHTML = '';
+                list.append(el('div', 'p-8 text-sm text-red-400 text-center', 'Не удалось загрузить форум. Попробуйте обновить страницу позже.'));
+            }
+        }
+
+        $('btnNewTopic').onclick = () => {
+            if (!requireLogin()) return;
+            $('newTopicForm').classList.toggle('hidden');
+            $('newTopicForm').elements.title.focus();
+        };
+        $('btnCancelTopic').onclick = () => { $('newTopicForm').reset(); $('newTopicForm').classList.add('hidden'); };
+        $('newTopicForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const f = e.target;
+            if (!requireLogin()) return;
+            showError(f, '');
+            const btn = f.querySelector('[type=submit]');
+            btn.disabled = true;
+            try {
+                const id = await Auth.rpc('forum_create_topic', { p_token: Auth.token, p_title: f.elements.title.value, p_body: f.body.value });
+                f.reset();
+                f.classList.add('hidden');
+                location.hash = 'topic-' + id;
+            } catch (err) { showError(f, err.message); }
+            finally { btn.disabled = false; }
+        };
+
+        // ---------- Тема ----------
+        async function loadTopic(id) {
+            currentTopic = id;
+            $('topicTitle').textContent = 'Загрузка...';
+            $('postList').innerHTML = '';
+            try {
+                const [topics, posts] = await Promise.all([
+                    Auth.select(`forum_topics?id=eq.${id}&select=*`),
+                    Auth.select(`forum_posts?topic_id=eq.${id}&select=*&order=created_at.asc`)
+                ]);
+                if (!topics.length) {
+                    $('topicTitle').textContent = 'Тема не найдена';
+                    return;
+                }
+                document.title = topics[0].title + ' — Форум hoichikov4.org';
+                $('topicTitle').textContent = topics[0].title;
+                renderPosts(posts);
+            } catch (e) {
+                $('topicTitle').textContent = 'Не удалось загрузить тему';
+            }
+        }
+
+        let lastPosts = [];
+        function renderPosts(posts) {
+            if (posts) lastPosts = posts;
+            const list = $('postList');
+            list.innerHTML = '';
+            lastPosts.forEach((p, i) => {
+                const card = el('article', 'bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl');
+                const head = el('div', 'flex items-center justify-between gap-3 mb-3');
+                const who = el('div', 'flex items-center gap-2.5');
+                const av = el('div', 'w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white text-xs font-bold flex items-center justify-center', p.author.slice(0, 1).toUpperCase());
+                const meta = el('div');
+                meta.append(el('div', 'text-sm font-semibold text-slate-100', p.author));
+                meta.append(el('div', 'text-[11px] text-slate-500', timeAgo(p.created_at) + (i === 0 ? ' · автор темы' : '')));
+                who.append(av, meta);
+                head.append(who);
+                if (Auth.me && (Auth.me.username === p.author || Auth.isAdmin)) {
+                    const del = el('button', 'text-xs text-slate-500 hover:text-red-400 transition flex items-center gap-1');
+                    del.type = 'button';
+                    del.innerHTML = '<i class="ph ph-trash"></i> ' + (i === 0 ? 'Удалить тему' : 'Удалить');
+                    del.onclick = async () => {
+                        if (!confirm(i === 0 ? 'Удалить всю тему со всеми ответами?' : 'Удалить сообщение?')) return;
+                        try {
+                            await Auth.rpc('forum_delete_post', { p_token: Auth.token, p_post_id: p.id });
+                            if (i === 0) location.hash = ''; else loadTopic(currentTopic);
+                        } catch (e) { alert(e.message); }
+                    };
+                    head.append(del);
+                }
+                card.append(head, el('p', 'text-sm text-slate-300 whitespace-pre-line break-words leading-relaxed', p.body));
+                list.append(card);
+            });
+        }
+
+        $('replyForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const f = e.target;
+            if (!requireLogin()) return;
+            showError(f, '');
+            const btn = f.querySelector('[type=submit]');
+            btn.disabled = true;
+            try {
+                await Auth.rpc('forum_reply', { p_token: Auth.token, p_topic_id: currentTopic, p_body: f.body.value });
+                f.reset();
+                await loadTopic(currentTopic);
+            } catch (err) { showError(f, err.message); }
+            finally { btn.disabled = false; }
+        };
+        document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => Auth.openLogin(b.dataset.open));
+
+        // ---------- Маршруты ----------
+        function route() {
+            const m = location.hash.match(/^#topic-(\d+)$/);
+            $('viewList').classList.toggle('hidden', !!m);
+            $('viewTopic').classList.toggle('hidden', !m);
+            window.scrollTo(0, 0);
+            if (m) loadTopic(Number(m[1]));
+            else { document.title = 'Форум — hoichikov4.org'; loadTopics(); }
+        }
+        window.addEventListener('hashchange', route);
+        Auth.onChange(me => {
+            $('replyForm').classList.toggle('hidden', !me);
+            $('replyLogin').classList.toggle('hidden', !!me);
+            if (currentTopic && !$('viewTopic').classList.contains('hidden')) renderPosts();
+        });
+        route();
+    </script>
+</body>
+</html>
