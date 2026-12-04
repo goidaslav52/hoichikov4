@@ -60,6 +60,8 @@
 
             <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl text-xs text-slate-400 space-y-2">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-lightbulb text-amber-400"></i> Подсказки</h2>
+                <p>• Нажмите на логин, чтобы открыть профиль: там видны все сообщения пользователя, и любое можно удалить.</p>
+                <p>• Аккаунт администратора удалить нельзя — сначала смените ему роль.</p>
                 <p>• Закрепить или закрыть тему можно на её странице на форуме (кнопки справа от названия).</p>
                 <p>• Карточки, фото и видео на главной добавляются кнопкой «Добавить» в блоке «Новости и медиа».</p>
                 <p>• Смените пароль администратора на длинный (от 10 символов): меню аккаунта → «Сменить пароль».</p>
@@ -113,7 +115,10 @@
                 const isMe = Auth.me && u.username === Auth.me.username;
                 const tr = el('tr', u.role === 'banned' ? 'bg-red-950/20' : '');
                 const name = el('td', 'px-4 py-3 font-semibold text-slate-100');
-                name.append(el('span', null, u.username));
+                const prof = el('a', 'hover:text-indigo-300 hover:underline', u.username);
+                prof.href = '/forum/#user-' + encodeURIComponent(u.username);
+                prof.title = 'Открыть профиль';
+                name.append(prof);
                 if (isMe) name.append(el('span', 'ml-2 text-[10px] text-slate-500 font-normal', '(вы)'));
                 if (u.sessions > 0) name.append(el('span', 'ml-2 inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 align-middle', ''));
                 const roleTd = el('td', 'px-4 py-3');
@@ -162,6 +167,22 @@
                         } catch (e) { Site.toast(e.message, true); }
                     };
                     act.append(purge);
+                }
+                if (!isMe && u.role !== 'admin') {
+                    const del = el('button', 'ml-3 text-xs text-slate-500 hover:text-red-400 transition inline-flex items-center gap-1');
+                    del.type = 'button';
+                    del.title = 'Удалить аккаунт вместе со всеми сообщениями';
+                    del.innerHTML = '<i class="ph ph-user-minus"></i> <span class="hidden sm:inline">Удалить аккаунт</span>';
+                    del.onclick = async () => {
+                        if (!confirm(`Удалить аккаунт ${u.username} вместе со всеми его темами и сообщениями? Это нельзя отменить.`)) return;
+                        try {
+                            await Auth.rpc('admin_delete_user', { p_token: Auth.token, p_username: u.username });
+                            Site.toast(`Аккаунт ${u.username} удалён`);
+                            await loadUsers();
+                            loadStats();
+                        } catch (e) { Site.toast(e.message, true); }
+                    };
+                    act.append(del);
                 }
                 tr.append(name, roleTd, posts, date, act);
                 tbody.append(tr);
