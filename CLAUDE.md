@@ -7,7 +7,7 @@
 
 - `js/auth.js` — свой вход (таблицы `wiki_accounts`/`wiki_sessions`, токен в `localStorage.hoichikov4_session`),
   `Auth.rpc(name, args)`, меню аккаунта в шапке.
-- `js/voice.js` — голосовой чат на /chat/ (WebRTC, сигналинг через RPC `voice_*`).
+- `js/voice.js` — голосовой чат на /chat/ (WebRTC, сигналинг через RPC `voice_*`, демонстрация экрана, звуки входа/выхода).
 - `js/site.js` — общая шапка: поиск (Ctrl+K), тема, чаты, уведомления, баннер обновления, push.
 - Страницы: `index.html` (главная, медиа), `wiki/`, `forum/`, `chat/`, `admin/`, `parlament.html`.
 - `sw.js` — service worker для push. `supabase/` — SQL-схема, см. `supabase/README.md`.

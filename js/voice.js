@@ -1,6 +1,9 @@
 // Голосовой чат для /chat/: WebRTC «каждый с каждым» (до 8 человек).
 // Голос идёт напрямую между браузерами; Supabase (RPC voice_*) хранит, кто в канале,
 // и передаёт offer/answer. Соединение предлагает тот, чей логин меньше по алфавиту.
+// Демонстрация экрана: в каждом соединении заранее есть видеоканал, экран подставляется
+// в него через replaceTrack (без повторного offer/answer); кто показывает — сообщают
+// друг другу по каналу данных «meta».
 (function () {
     const POLL_MS = 1500;
     const CONNECT_TIMEOUT = 15000;   // столько ждём соединения, потом пробуем заново
@@ -11,6 +14,9 @@
     let state = null;                // { chatId, title, members, muted, deaf, speaking:Set }
     let localStream = null, ice = [], lastSignal = 0, pollTimer = null, polling = false;
     let audioCtx = null, meterTimer = null;
+    let screenStream = null;         // мой экран, если показываю
+    let prevOthers = null;           // кто был в канале в прошлый раз (для звуков входа/выхода)
+    let aloneSince = 0, ringbackTimer = null;
     const meters = new Map();        // логин -> AnalyserNode
 
     const me = () => Auth.me && Auth.me.username;
@@ -45,6 +51,53 @@
         if (now.size !== was.size || [...now].some(n => !was.has(n))) { state.speaking = now; emit(); }
     }
 
+    // ---------- Звуки ----------
+    function ctx() {
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        } catch (e) { audioCtx = null; }
+        return audioCtx;
+    }
+    const SOUNDS = {
+        join: [[523, 0, .12], [784, .1, .18]],            // кто-то зашёл / я подключился
+        leave: [[784, 0, .12], [523, .1, .2]],            // кто-то вышел / я вышел
+        screen: [[880, 0, .08], [1175, .08, .08], [1568, .16, .14]],
+        ringback: [[440, 0, .9], [480, 0, .9]]            // «гудок», пока жду собеседника
+    };
+    function sound(name, vol) {
+        const c = ctx();
+        if (!c || (state && state.deaf)) return;
+        const t0 = c.currentTime + 0.02;
+        SOUNDS[name].forEach(([f, dt, len]) => {
+            const o = c.createOscillator(), g = c.createGain();
+            o.type = 'sine'; o.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, t0 + dt);
+            g.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + dt + 0.02);
+            g.gain.setValueAtTime(vol || 0.12, t0 + dt + Math.max(0.03, len - 0.06));
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + len);
+            o.connect(g).connect(c.destination);
+            o.start(t0 + dt); o.stop(t0 + dt + len + 0.05);
+        });
+    }
+    // Пока в канале никого, кроме меня, — гудки (не дольше 30 секунд)
+    function updateRingback() {
+        const alone = state && state.members.every(m => m.username === me());
+        if (alone && !aloneSince) aloneSince = Date.now();
+        if (!alone) aloneSince = 0;
+        const want = alone && Date.now() - aloneSince < 30000;
+        if (want && !ringbackTimer) { sound('ringback', 0.06); ringbackTimer = setInterval(() => sound('ringback', 0.06), 3000); }
+        if (!want && ringbackTimer) { clearInterval(ringbackTimer); ringbackTimer = null; }
+    }
+    function membersSounds() {
+        const now = new Set(state.members.map(m => m.username).filter(n => n !== me()));
+        if (prevOthers) {
+            if ([...now].some(n => !prevOthers.has(n))) sound('join');
+            else if ([...prevOthers].some(n => !now.has(n))) sound('leave');
+        }
+        prevOthers = now;
+    }
+
     // ---------- WebRTC ----------
     function waitIce(pc) {
         // Без «trickle»: ждём сбора кандидатов и отправляем одно описание
@@ -62,17 +115,30 @@
         if (!p) return;
         try { p.pc.close(); } catch (e) { }
         if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+        if (p.meta) try { p.meta.close(); } catch (e) { }
         dropMeter(name);
         peers.delete(name);
     }
 
-    function makePeer(name, joinedAt, tries) {
+    function makePeer(name, joinedAt, tries, offerer) {
         closePeer(name);
         const pc = new RTCPeerConnection({ iceServers: ice });
-        const p = { pc, audio: null, joinedAt, startedAt: Date.now(), tries: tries || 0 };
+        const p = { pc, audio: null, joinedAt, startedAt: Date.now(), tries: tries || 0, video: null, videoStream: null, remoteScreen: false };
         peers.set(name, p);
         localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+        // Канал данных с заранее известным id — его не нужно отдельно согласовывать
+        p.meta = pc.createDataChannel('meta', { negotiated: true, id: 0 });
+        p.meta.onopen = () => sendMeta(p);
+        p.meta.onmessage = e => {
+            try { const d = JSON.parse(e.data); if ('screen' in d) { p.remoteScreen = !!d.screen; emit(); } } catch (er) { }
+        };
+        if (offerer) attachVideo(p, pc.addTransceiver('video', { direction: 'sendrecv' }));
         pc.ontrack = e => {
+            if (e.track.kind === 'video') {
+                p.videoStream = new MediaStream([e.track]);
+                emit();
+                return;
+            }
             const stream = e.streams[0] || new MediaStream([e.track]);
             if (!p.audio) {
                 p.audio = document.createElement('audio');
@@ -89,13 +155,33 @@
         return p;
     }
 
+    function attachVideo(p, tr) {
+        p.video = tr;
+        if (screenStream) {
+            const t = screenStream.getVideoTracks()[0];
+            tr.sender.replaceTrack(t).catch(() => {});
+            limitBitrate(tr.sender);
+        }
+    }
+    function limitBitrate(sender) {
+        try {
+            const prm = sender.getParameters();
+            if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+            prm.encodings[0].maxBitrate = 1500000;
+            sender.setParameters(prm).catch(() => {});
+        } catch (e) { }
+    }
+    function sendMeta(p) {
+        if (p.meta && p.meta.readyState === 'open') try { p.meta.send(JSON.stringify({ screen: !!screenStream })); } catch (e) { }
+    }
+
     async function sendSignal(to, kind, pc) {
         await Auth.rpc('voice_signal', { p_token: Auth.token, p_chat_id: state.chatId, p_to: to, p_kind: kind, p_payload: JSON.stringify({ type: pc.localDescription.type, sdp: pc.localDescription.sdp }) });
     }
 
     async function offerTo(name, joinedAt, tries) {
         const chatId = state.chatId;
-        const p = makePeer(name, joinedAt, tries);
+        const p = makePeer(name, joinedAt, tries, true);
         try {
             await p.pc.setLocalDescription(await p.pc.createOffer());
             await waitIce(p.pc);
@@ -111,6 +197,8 @@
         if (s.kind === 'offer') {
             const p = makePeer(s.from, member && member.joined_at);
             await p.pc.setRemoteDescription(desc);
+            const tr = p.pc.getTransceivers().find(t => t.receiver.track && t.receiver.track.kind === 'video');
+            if (tr) { tr.direction = 'sendrecv'; attachVideo(p, tr); }
             await p.pc.setLocalDescription(await p.pc.createAnswer());
             await waitIce(p.pc);
             if (peers.get(s.from) !== p) return;
@@ -157,6 +245,8 @@
                 lastSignal = Math.max(lastSignal, s.id);
                 try { await onSignal(s); } catch (e) { console.warn('voice signal', e); }
             }
+            membersSounds();
+            updateRingback();
             sync();
             emit();
         } catch (e) {
@@ -182,9 +272,14 @@
         catch (e) { localStream.getTracks().forEach(t => t.stop()); localStream = null; throw e; }
         ice = Array.isArray(r.ice) ? r.ice : [];
         lastSignal = 0;
-        state = { chatId, title, members: r.members || [], muted: false, deaf: false, speaking: new Set() };
+        state = { chatId, title, members: r.members || [], muted: false, deaf: false, sharing: false, speaking: new Set() };
         addMeter(me(), localStream);
         meterTimer = setInterval(tickMeters, 150);
+        prevOthers = null; aloneSince = 0;
+        sound('join');
+        membersSounds();
+        updateRingback();
+        if (window.Site && Site.stopRing) Site.stopRing();
         sync();
         emit();
         pollTimer = setTimeout(poll, 300);
@@ -194,6 +289,9 @@
         if (!state) return;
         const chatId = state.chatId;
         clearTimeout(pollTimer); clearInterval(meterTimer);
+        clearInterval(ringbackTimer); ringbackTimer = null;
+        stopScreen(true);
+        sound('leave');
         [...peers.keys()].forEach(closePeer);
         dropMeter(me());
         if (localStream) localStream.getTracks().forEach(t => t.stop());
@@ -215,6 +313,43 @@
         peers.forEach(p => { if (p.audio) p.audio.muted = v; });
         if (v && !state.muted) setMuted(true); else emit();
     }
+    // ---------- Демонстрация экрана ----------
+    const canShare = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    async function startScreen() {
+        if (!state || screenStream) return;
+        if (!canShare()) throw new Error('Этот браузер не умеет показывать экран');
+        let st;
+        try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }); }
+        catch (e) { if (e && e.name === 'NotAllowedError') return; throw new Error('Не удалось начать демонстрацию экрана'); }
+        if (!state) { st.getTracks().forEach(t => t.stop()); return; }
+        screenStream = st;
+        const track = st.getVideoTracks()[0];
+        try { track.contentHint = 'detail'; } catch (e) { }
+        track.onended = () => stopScreen();   // нажали «Остановить» в панели браузера
+        state.sharing = true;
+        peers.forEach(p => {
+            if (p.video) { p.video.sender.replaceTrack(track).catch(() => {}); limitBitrate(p.video.sender); }
+            sendMeta(p);
+        });
+        sound('screen');
+        emit();
+    }
+    function stopScreen(quiet) {
+        if (!screenStream) return;
+        screenStream.getTracks().forEach(t => t.stop());
+        screenStream = null;
+        peers.forEach(p => { if (p.video) p.video.sender.replaceTrack(null).catch(() => {}); sendMeta(p); });
+        if (state) state.sharing = false;
+        if (!quiet) emit();
+    }
+    // Кто сейчас показывает экран: [{ username, stream }] (мой — с mine: true)
+    function screens() {
+        const out = [];
+        if (screenStream) out.push({ username: me(), stream: screenStream, mine: true });
+        peers.forEach((p, name) => { if (p.remoteScreen && p.videoStream) out.push({ username: name, stream: p.videoStream }); });
+        return out;
+    }
+
     function peerState(name) {
         const p = peers.get(name);
         return p ? p.pc.connectionState : null;
@@ -234,7 +369,7 @@
     addEventListener('beforeunload', e => { if (state) { e.preventDefault(); e.returnValue = ''; } });
 
     window.Voice = {
-        join, leave, setMuted, setDeaf, peerState,
+        join, leave, setMuted, setDeaf, peerState, startScreen, stopScreen, screens, canShare,
         get state() { return state; },
         onChange(fn) { listeners.push(fn); }
     };
