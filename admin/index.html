@@ -48,6 +48,7 @@
                             <tr>
                                 <th class="text-left font-semibold px-4 py-2.5">Логин</th>
                                 <th class="text-left font-semibold px-4 py-2.5">Роль</th>
+                                <th class="text-left font-semibold px-4 py-2.5">Голоса</th>
                                 <th class="text-right font-semibold px-4 py-2.5 hidden sm:table-cell">Сообщений</th>
                                 <th class="text-left font-semibold px-4 py-2.5 hidden md:table-cell">Регистрация</th>
                                 <th class="px-4 py-2.5"></th>
@@ -60,6 +61,7 @@
 
             <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl text-xs text-slate-400 space-y-2">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-lightbulb text-amber-400"></i> Подсказки</h2>
+                <p>• Голосовать (плюсы и минусы) могут аккаунты старше суток и все админы. Новому аккаунту можно разрешить раньше — кнопка «Разрешить» в колонке «Голоса».</p>
                 <p>• Нажмите на логин, чтобы открыть профиль: там видны все сообщения пользователя, и любое можно удалить.</p>
                 <p>• 👑 Главный администратор — Goidaslav52. Его роль нельзя сменить, его нельзя заблокировать или удалить, а его сообщения не могут трогать другие админы.</p>
                 <p>• Назначать, снимать и удалять администраторов может только главный администратор.</p>
@@ -106,6 +108,34 @@
         async function loadUsers() {
             users = await Auth.rpc('admin_list_users', { p_token: Auth.token });
             renderUsers();
+        }
+
+        // Голосование: админы — без ограничений; аккаунты старше суток — можно; новым можно разрешить вручную
+        function voteCell(u) {
+            const td = el('td', 'px-4 py-3 text-xs whitespace-nowrap');
+            if (u.role === 'banned') { td.append(el('span', 'text-slate-600', '—')); return td; }
+            if (u.role === 'admin') { td.append(el('span', 'text-amber-300', 'без ограничений')); return td; }
+            const ageH = (Date.now() - new Date(u.created_at)) / 3600e3;
+            if (ageH >= 24) { td.append(el('span', 'text-emerald-400', '✓ можно')); return td; }
+            const left = Math.max(1, Math.ceil(24 - ageH));
+            const btn = el('button', 'px-2 py-1 rounded-lg border text-[11px] font-semibold transition ' +
+                (u.vote_ok ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                           : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'));
+            btn.type = 'button';
+            btn.textContent = u.vote_ok ? '✓ разрешено' : 'Разрешить';
+            btn.title = u.vote_ok ? 'Нажмите, чтобы отменить разрешение' : `Сам сможет голосовать через ${left} ч`;
+            btn.onclick = async () => {
+                btn.disabled = true;
+                try {
+                    await Auth.rpc('admin_set_vote_ok', { p_token: Auth.token, p_username: u.username, p_allow: !u.vote_ok });
+                    u.vote_ok = !u.vote_ok;
+                    Site.toast(u.vote_ok ? `${u.username} может голосовать` : `${u.username}: разрешение отменено`);
+                    renderUsers();
+                } catch (e) { Site.toast(e.message, true); btn.disabled = false; }
+            };
+            td.append(btn);
+            if (!u.vote_ok) td.append(el('div', 'text-[10px] text-slate-500 mt-0.5', `сам — через ${left} ч`));
+            return td;
         }
 
         function renderUsers() {
@@ -191,13 +221,13 @@
                     };
                     act.append(del);
                 }
-                tr.append(name, roleTd, posts, date, act);
+                tr.append(name, roleTd, voteCell(u), posts, date, act);
                 tbody.append(tr);
             });
             if (!tbody.children.length) {
                 const tr = el('tr');
                 const td = el('td', 'px-4 py-6 text-center text-xs text-slate-500', 'Никого не найдено');
-                td.colSpan = 5;
+                td.colSpan = 6;
                 tr.append(td);
                 tbody.append(tr);
             }
