@@ -323,15 +323,22 @@
         const nearBottom = (px = 120) => { const b = $('msgs'); return b.scrollHeight - b.scrollTop - b.clientHeight < px; };
         const scrollBottom = () => { const b = $('msgs'); b.scrollTop = b.scrollHeight; };
 
-        function readUpTo() {
-            // До какого сообщения прочитали остальные (для галочек ✓✓)
-            if (!info) return 0;
+        function readChecker() {
+            // Прочитано ли сообщение (для галочек ✓✓): хотя бы один другой участник дочитал до него.
+            // В группе не считаем тех, кто вступил уже после сообщения (joined_msg_id из v12.sql).
+            if (!info) return () => false;
             const others = info.members.filter(m => m.username !== Auth.me.username);
-            if (!others.length) return 0;
-            return info.kind === 'dm' ? others[0].last_read_id : Math.max(...others.map(m => m.last_read_id));
+            return m => others.some(o => (o.last_read_id || 0) >= m.id && (o.joined_msg_id || 0) < m.id);
+        }
+
+        let lastSig = '';
+        function renderSig() {
+            const reads = info ? info.members.map(m => m.username + ':' + m.last_read_id + ':' + (m.joined_msg_id || 0)).join(',') : '';
+            return reads + '|' + messages.map(m => m.id + (m.deleted ? 'd' : '') + (m.edited_at || '')).join(',');
         }
 
         function renderMessages(toBottom) {
+            lastSig = renderSig();
             const box = $('msgs');
             const keep = !toBottom && nearBottom();
             const prevTop = box.scrollTop;
@@ -344,7 +351,7 @@
             }
             if (!messages.length) box.append(el('div', 'text-center text-sm text-slate-500 py-10', 'Сообщений пока нет. Напишите первым!'));
             const me = Auth.me.username;
-            const read = readUpTo();
+            const isRead = readChecker();
             let lastDay = '', prev = null;
             messages.forEach(m => {
                 const d = new Date(m.created_at);
@@ -397,8 +404,9 @@
                 if (m.edited_at && !m.deleted) meta.append(el('span', null, 'изм.'));
                 meta.append(el('span', null, hm(d)));
                 if (mine && !m.deleted) {
-                    const ok = el('i', 'ph ' + (m.id <= read ? 'ph-checks' : 'ph-check') + ' text-xs');
-                    ok.title = m.id <= read ? 'Прочитано' : 'Отправлено';
+                    const seen = isRead(m);
+                    const ok = el('i', 'ph ' + (seen ? 'ph-checks' : 'ph-check') + ' text-xs');
+                    ok.title = seen ? 'Прочитано' : 'Отправлено';
                     meta.append(ok);
                 }
                 bubble.append(meta);
@@ -477,16 +485,23 @@
         });
         $('btnDown').onclick = () => { $('msgs').scrollTo({ top: $('msgs').scrollHeight, behavior: 'smooth' }); };
 
-        let lastMarked = 0;
+        // Последнее отмеченное прочитанным сообщение — отдельно для каждого чата
+        // (id сообщений общие для всех чатов, поэтому одна переменная на всё не годится)
+        const lastMarked = new Map();
         function markRead() {
-            if (!current || !messages.length || document.hidden) return;
+            // Только если человек действительно смотрит: вкладка видна, окно в фокусе, лента внизу
+            if (!current || !messages.length || document.hidden || !document.hasFocus() || !nearBottom()) return;
+            const id = current;
             const last = messages[messages.length - 1].id;
-            if (last <= lastMarked && lastMarked) return;
-            lastMarked = last;
-            const c = chats.find(x => x.id === current);
+            if (last <= (lastMarked.get(id) || 0)) return;
+            lastMarked.set(id, last);
+            const c = chats.find(x => x.id === id);
             if (c && c.unread) { c.unread = 0; renderList(); }
-            Auth.rpc('chat_read', { p_token: Auth.token, p_chat_id: current, p_last_id: last }).then(() => Site.refreshChats && Site.refreshChats()).catch(() => {});
+            Auth.rpc('chat_read', { p_token: Auth.token, p_chat_id: id, p_last_id: last })
+                .then(() => Site.refreshChats && Site.refreshChats())
+                .catch(() => { if (lastMarked.get(id) === last) lastMarked.delete(id); }); // повторим при следующем случае
         }
+        addEventListener('focus', () => { if (Auth.me && current) markRead(); });
 
         // ---------- Отправка ----------
         function setReply(m) {
@@ -602,7 +617,12 @@
                 last.forEach(m => { if (!messages.some(x => x.id === m.id)) messages.push(m); });
                 messages.sort((a, b) => a.id - b.id);
                 setHeader();
-                if (!$('msgs').querySelector(':focus')) renderMessages(false);
+                // Перерисовываем, только если что-то поменялось (галочки, правки, удаления),
+                // и не сбиваем выделение текста в ленте
+                const sig = renderSig();
+                const sel = getSelection();
+                const selecting = sel && !sel.isCollapsed && $('msgs').contains(sel.anchorNode);
+                if (sig !== lastSig && !selecting) renderMessages(false);
             } catch (e) {
                 if (/доступа/.test(e.message) && current === id) { toast('Вы больше не участник этого чата', true); location.hash = ''; loadList(); }
             }
