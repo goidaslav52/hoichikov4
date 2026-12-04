@@ -9,6 +9,7 @@
         { id: 'parlament', href: '/parlament', label: 'Парламент', icon: 'ph-chart-pie-slice' },
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
+        { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
         { id: 'contact', href: '/contact', label: 'Связь', icon: 'ph-paper-plane-tilt' }
     ];
     const LINKS = [
