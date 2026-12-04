@@ -26,6 +26,7 @@
         html.light .bubble-mine, html.light .bubble-mine * { color: #fff !important; }
         html.light #chatBg { background-color: #e2e8f0 !important; }
         .msg-row:hover .msg-actions { opacity: 1; }
+        .speaking { box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #34d399; }
         .spoiler { background: #475569; color: transparent; border-radius: 4px; padding: 0 3px; cursor: pointer; }
     </style>
 </head>
@@ -60,6 +61,7 @@
                     </div>
                 </div>
             </div>
+            <div id="voiceMini" class="hidden border-b border-slate-800 bg-emerald-950/40 px-3 py-2 flex items-center gap-2"></div>
             <div id="chatList" class="flex-1 overflow-y-auto"></div>
         </aside>
 
@@ -76,8 +78,10 @@
                         <div id="convTitle" class="text-sm font-bold text-white truncate"></div>
                         <div id="convSub" class="text-[11px] text-slate-500 truncate"></div>
                     </button>
+                    <button type="button" id="btnVoice" class="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 flex items-center justify-center" title="Голосовой чат"><i class="ph ph-phone text-xl"></i></button>
                     <button type="button" id="btnInfo" class="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 flex items-center justify-center" title="О чате"><i class="ph ph-info text-xl"></i></button>
                 </div>
+                <div id="voicePanel" class="hidden border-b border-slate-800 bg-emerald-950/30 px-3 py-2"></div>
                 <div id="chatBg" class="flex-1 min-h-0 relative bg-slate-950/60">
                     <div id="msgs" class="absolute inset-0 overflow-y-auto px-2 sm:px-4 py-3 space-y-1"></div>
                     <button type="button" id="btnDown" class="hidden absolute right-4 bottom-4 w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-slate-200 shadow-xl flex items-center justify-center" aria-label="Вниз"><i class="ph ph-arrow-down"></i></button>
@@ -109,6 +113,7 @@
     </div>
 
     <script src="/js/auth.js?v=7"></script>
+    <script src="/js/voice.js?v=1"></script>
     <script>
         const $ = id => document.getElementById(id);
         function el(tag, cls, text) {
@@ -129,6 +134,7 @@
         let allUsers = null;
         let loadingOlder = false, noOlder = false;
         let pollTimer = null, listTimer = null, fullTimer = null;
+        let voiceActive = new Map(); // id чата -> кто в голосовом (обновляется вместе со списком)
 
         // ---------- Аватарки ----------
         const avatarCache = new Map();
@@ -205,7 +211,14 @@
 
         // ---------- Список чатов ----------
         async function loadList() {
-            try { chats = await Auth.rpc('chat_list', { p_token: Auth.token }); } catch (e) { return; }
+            try {
+                const [list, va] = await Promise.all([
+                    Auth.rpc('chat_list', { p_token: Auth.token }),
+                    Auth.rpc('voice_active', { p_token: Auth.token }).catch(() => null)
+                ]);
+                chats = list;
+                if (va) { voiceActive = new Map(va.map(x => [x.chat_id, x.users])); renderVoice(); }
+            } catch (e) { return; }
             renderList();
         }
         function lastPreview(c) {
@@ -233,7 +246,15 @@
                 const t = el('div', 'flex-1 min-w-0 text-sm font-semibold text-slate-100 truncate flex items-center gap-1.5');
                 if (c.kind === 'group') t.append(el('i', 'ph ph-users-three text-slate-500 shrink-0'));
                 t.append(el('span', 'truncate', c.title || 'Без названия'));
-                top.append(t, el('span', 'text-[11px] text-slate-500 shrink-0', shortTime(c.last_at || c.last_message_at)));
+                top.append(t);
+                const vc = voiceActive.get(c.id);
+                if (vc && vc.length) {
+                    const v = el('span', 'shrink-0 inline-flex items-center gap-0.5 px-1.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold');
+                    v.title = 'Сейчас в голосовом: ' + vc.join(', ');
+                    v.innerHTML = '<i class="ph ph-speaker-high"></i>'; v.append(String(vc.length));
+                    top.append(v);
+                }
+                top.append(el('span', 'text-[11px] text-slate-500 shrink-0', shortTime(c.last_at || c.last_message_at)));
                 const bot = el('div', 'flex items-center gap-2 mt-0.5');
                 bot.append(el('div', 'flex-1 min-w-0 text-xs text-slate-400 truncate' + (c.last_deleted ? ' italic' : ''), lastPreview(c)));
                 if (c.unread > 0) bot.append(el('span', 'min-w-[1.25rem] h-5 px-1.5 rounded-full bg-indigo-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0', c.unread > 99 ? '99+' : String(c.unread)));
@@ -267,6 +288,7 @@
             $('msgs').innerHTML = '<div class="text-center text-xs text-slate-500 py-6">Загрузка...</div>';
             const c = chats.find(x => x.id === id);
             setHeader(c ? { title: c.title, kind: c.kind, peer_avatar: c.peer_avatar, members: c.members } : { title: '...', kind: 'dm' });
+            renderVoice();
             showPane(true);
             renderList();
             try {
@@ -279,6 +301,7 @@
                 messages = msgs;
                 noOlder = msgs.length < 80;
                 setHeader();
+                renderVoice();
                 renderMessages(true);
                 markRead();
                 if (!isMobile()) $('msgInput').focus();
@@ -315,6 +338,7 @@
             $('convBox').classList.add('hidden');
             $('convEmpty').classList.remove('hidden');
             document.title = 'Чаты — hoichikov4.org';
+            renderVoice();
             showPane(false);
             renderList();
         }
@@ -657,6 +681,116 @@
             if (current) { pollNew(false); refreshFull(); markRead(); }
         });
 
+        // ---------- Голосовой чат ----------
+        function iconBtn(icon, title, fn, cls) {
+            const b = el('button', 'w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition ' + (cls || 'bg-slate-800 hover:bg-slate-700 text-slate-200'));
+            b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+            b.innerHTML = `<i class="ph ${icon} text-lg"></i>`;
+            b.onclick = e => { e.stopPropagation(); fn(); };
+            return b;
+        }
+        function voiceControls(box, vs) {
+            box.append(
+                iconBtn(vs.muted ? 'ph-microphone-slash' : 'ph-microphone', vs.muted ? 'Включить микрофон' : 'Выключить микрофон', () => Voice.setMuted(!vs.muted), vs.muted ? 'bg-red-600/80 hover:bg-red-600 text-white' : null),
+                iconBtn(vs.deaf ? 'ph-speaker-slash' : 'ph-speaker-high', vs.deaf ? 'Включить звук' : 'Выключить звук', () => Voice.setDeaf(!vs.deaf), vs.deaf ? 'bg-red-600/80 hover:bg-red-600 text-white' : null),
+                iconBtn('ph-phone-x', 'Выйти из голосового', () => Voice.leave(), 'bg-red-600 hover:bg-red-500 text-white'));
+        }
+        async function joinVoice(id) {
+            const vs = Voice.state;
+            if (vs && vs.chatId === id) return;
+            if (vs && !confirm(`Вы в голосовом «${vs.title}». Перейти в этот?`)) return;
+            const c = chats.find(x => x.id === id);
+            $('btnVoice').disabled = true;
+            try { await Voice.join(id, (info && current === id ? info.title : c && c.title) || 'чат'); }
+            catch (e) { toast(e.message, true); }
+            finally { $('btnVoice').disabled = false; }
+            pollNew(false);
+        }
+        function renderVoice() {
+            const vs = Voice.state;
+            const inHere = !!(vs && current && vs.chatId === current);
+            const btn = $('btnVoice');
+            btn.className = 'w-9 h-9 rounded-lg flex items-center justify-center ' + (inHere ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'text-slate-300 hover:bg-slate-800');
+            btn.title = inHere ? 'Вы в голосовом чате' : 'Голосовой чат';
+
+            // Панель над перепиской
+            const panel = $('voicePanel');
+            panel.innerHTML = '';
+            const here = !current ? [] : inHere ? vs.members : (voiceActive.get(current) || []).map(u => ({ username: u }));
+            if (current && (here.length || inHere)) {
+                const row = el('div', 'flex items-center gap-2');
+                const label = el('div', 'shrink-0 text-xs font-bold text-emerald-300 flex items-center gap-1.5');
+                label.innerHTML = '<i class="ph ph-speaker-high text-base"></i>';
+                label.append(isMobile() ? String(here.length) : 'Голосовой · ' + here.length);
+                const people = el('div', 'flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto py-1 px-1');
+                here.forEach(m => {
+                    const mem = info && info.members.find(x => x.username === m.username);
+                    const wrap = el('div', 'relative shrink-0');
+                    const av = avatarEl(m.username, m.avatar_url || (mem && mem.avatar_url), 'w-8 h-8 text-xs');
+                    const st = inHere && m.username !== Auth.me.username ? Voice.peerState(m.username) : 'connected';
+                    if (inHere && vs.speaking.has(m.username)) av.classList.add('speaking');
+                    if (st !== 'connected') av.classList.add('opacity-40');
+                    wrap.title = m.username + (m.muted ? ' · микрофон выключен' : '') + (st !== 'connected' ? ' · подключение...' : '');
+                    wrap.append(av);
+                    if (m.muted) wrap.append(el('i', 'ph ph-microphone-slash absolute -bottom-1 -right-1 text-[11px] bg-slate-900 text-red-400 rounded-full p-0.5'));
+                    people.append(wrap);
+                });
+                row.append(label, people);
+                if (inHere) voiceControls(row, vs);
+                else {
+                    const j = el('button', 'shrink-0 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5');
+                    j.type = 'button'; j.innerHTML = '<i class="ph ph-phone"></i> Войти';
+                    j.onclick = () => joinVoice(current);
+                    row.append(j);
+                }
+                panel.append(row);
+                panel.classList.remove('hidden');
+            } else if (current && vs) {
+                // Вы в голосовом другого чата
+                const row = el('div', 'flex items-center gap-2 text-xs');
+                const a = el('a', 'flex-1 min-w-0 truncate text-emerald-300 font-semibold hover:underline');
+                a.href = '#' + vs.chatId;
+                a.innerHTML = '<i class="ph ph-speaker-high"></i> ';
+                a.append('Вы в голосовом «' + vs.title + '»');
+                row.append(a);
+                voiceControls(row, vs);
+                panel.append(row);
+                panel.classList.remove('hidden');
+            } else panel.classList.add('hidden');
+
+            // Плашка над списком чатов
+            const mini = $('voiceMini');
+            mini.innerHTML = '';
+            mini.classList.toggle('hidden', !vs);
+            if (vs) {
+                const a = el('a', 'flex-1 min-w-0');
+                a.href = '#' + vs.chatId;
+                a.append(el('div', 'text-xs font-bold text-emerald-300 flex items-center gap-1.5', ''));
+                a.firstChild.innerHTML = '<i class="ph ph-speaker-high"></i> Голосовой подключён';
+                a.append(el('div', 'text-[11px] text-slate-400 truncate', vs.title + ' · ' + vs.members.length + ' ' + membersWord(vs.members.length)));
+                mini.append(a);
+                voiceControls(mini, vs);
+            }
+        }
+        let voiceSig = '';
+        Voice.onChange(vs => {
+            // Свежий состав своего канала — сразу в значок списка
+            const sig = vs ? vs.chatId + ':' + vs.members.map(m => m.username).join(',') : '';
+            if (sig !== voiceSig) {
+                if (voiceSig && !vs) { const old = Number(voiceSig.split(':')[0]); const left = (voiceActive.get(old) || []).filter(u => u !== Auth.me.username); left.length ? voiceActive.set(old, left) : voiceActive.delete(old); }
+                if (vs) voiceActive.set(vs.chatId, vs.members.map(m => m.username));
+                voiceSig = sig;
+                renderList();
+            }
+            renderVoice();
+        });
+        $('btnVoice').onclick = () => {
+            if (!current) return;
+            const vs = Voice.state;
+            if (vs && vs.chatId === current) { if (confirm('Выйти из голосового чата?')) Voice.leave(); }
+            else joinVoice(current);
+        };
+
         // ---------- Модальные окна ----------
         function openModal(title, build) {
             $('modalTitle').textContent = title;
@@ -886,6 +1020,7 @@
             $('needLogin').classList.toggle('hidden', !!me);
             if (!me) {
                 started = false;
+                Voice.leave();
                 stopPolling(); clearInterval(listTimer);
                 ['listPane', 'convPane'].forEach(id => { $(id).classList.add('hidden'); $(id).classList.remove('flex'); });
                 return;
