@@ -1,1 +1,6 @@
-supabase/
+# Оригинал с паролем администратора — никогда не коммитить.
+# Публичная копия без пароля: supabase/accounts.public.sql
+supabase/accounts.sql
+supabase/*.secret.sql
+.env
+.env.*
