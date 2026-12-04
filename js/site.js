@@ -122,6 +122,10 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <button type="button" id="siteSearchBtn" class="${ICON_BTN}" aria-label="Поиск по сайту" title="Поиск (Ctrl+K)"><i class="ph ph-magnifying-glass text-lg"></i></button>
       <button type="button" id="siteThemeBtn" class="hidden sm:flex ${ICON_BTN}" aria-label="Сменить тему" title="Светлая / тёмная тема"><i class="ph ph-sun text-lg"></i></button>
+      <a id="chatBtn" href="/chat/" class="hidden ${ICON_BTN} relative${page === 'chat' ? ' !bg-indigo-600 !border-indigo-500' : ''}" aria-label="Чаты" title="Личные сообщения и группы">
+        <i class="ph ph-chats-teardrop text-lg"></i>
+        <span data-badge class="site-badge hidden absolute -top-1 -right-1 px-1 rounded-full bg-indigo-500 text-white text-[10px] font-bold flex items-center justify-center"></span>
+      </a>
       <div id="notifSlot" class="relative hidden"></div>
       <div id="authSlot"></div>
       <nav class="hidden lg:flex items-center gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
@@ -396,6 +400,19 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         const A = window.Auth;
         if (!A || !A.me) return;
         try { setBadge(await A.rpc('notif_unread', { p_token: A.token })); } catch (e) { /* позже */ }
+        refreshChats();
+    }
+
+    // Непрочитанные сообщения в чатах — счётчик на значке чатов
+    async function refreshChats() {
+        const A = window.Auth, btn = $('chatBtn');
+        if (!A || !A.me || !btn) return;
+        try {
+            const n = await A.rpc('chat_unread_total', { p_token: A.token });
+            const b = btn.querySelector('[data-badge]');
+            b.textContent = n > 99 ? '99+' : String(n);
+            b.classList.toggle('hidden', !n);
+        } catch (e) { /* позже */ }
     }
 
     async function renderNotifMenu() {
@@ -433,7 +450,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
             return;
         }
         if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Пока ничего нет. Здесь появятся ответы, упоминания и оценки ваших сообщений.</div>'; return; }
-        const ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text' };
+        const ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text', message: 'ph-chats-teardrop' };
         list.innerHTML = '';
         items.forEach(n => {
             const a = document.createElement('a');
@@ -481,6 +498,7 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
         let lastUser = null;
         A.onChange(async me => {
             slot.classList.toggle('hidden', !me);
+            $('chatBtn').classList.toggle('hidden', !me);
             clearInterval(notifTimer);
             if (!me) {
                 setBadge(0);
@@ -506,5 +524,5 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupNotifications);
     else setTimeout(setupNotifications, 0);
 
-    window.Site = { toast, openSearch, enablePush, timeAgo };
+    window.Site = { toast, openSearch, enablePush, timeAgo, refreshChats };
 })();
