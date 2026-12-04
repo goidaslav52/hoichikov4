@@ -323,18 +323,39 @@
         const nearBottom = (px = 120) => { const b = $('msgs'); return b.scrollHeight - b.scrollTop - b.clientHeight < px; };
         const scrollBottom = () => { const b = $('msgs'); b.scrollTop = b.scrollHeight; };
 
-        function readChecker() {
-            // Прочитано ли сообщение (для галочек ✓✓): хотя бы один другой участник дочитал до него.
-            // В группе не считаем тех, кто вступил уже после сообщения (joined_msg_id из v12.sql).
-            if (!info) return () => false;
-            const others = info.members.filter(m => m.username !== Auth.me.username);
-            return m => others.some(o => (o.last_read_id || 0) >= m.id && (o.joined_msg_id || 0) < m.id);
-        }
-
         let lastSig = '';
         function renderSig() {
             const reads = info ? info.members.map(m => m.username + ':' + m.last_read_id + ':' + (m.joined_msg_id || 0)).join(',') : '';
             return reads + '|' + messages.map(m => m.id + (m.deleted ? 'd' : '') + (m.edited_at || '')).join(',');
+        }
+
+        function readersOf(m) {
+            // Кто из остальных участников дочитал до сообщения m (по last_read_id).
+            // Тех, кто вступил в группу уже после сообщения, не считаем (joined_msg_id из v12.sql).
+            // ✓✓ ставится, если прочитал хотя бы один.
+            const others = info ? info.members.filter(x => x.username !== Auth.me.username && (x.joined_msg_id || 0) < m.id) : [];
+            return { others, readers: others.filter(x => (x.last_read_id || 0) >= m.id) };
+        }
+
+        function showReaders(m) {
+            const { others, readers } = readersOf(m);
+            const unread = others.filter(x => x.last_read_id < m.id);
+            openModal(`Прочитали ${readers.length} из ${others.length}`, body => {
+                const section = (title, list, icon) => {
+                    if (!list.length) return;
+                    body.append(el('div', 'px-1 pt-2 pb-1 text-[11px] uppercase tracking-wide font-bold text-slate-500', title));
+                    list.forEach(u => {
+                        const a = el('a', 'flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-slate-800 text-sm text-slate-200');
+                        a.href = '/forum/#user-' + encodeURIComponent(u.username);
+                        a.append(avatarEl(u.username, u.avatar_url, 'w-8 h-8 text-xs'), el('span', 'flex-1 truncate', u.username));
+                        const i = el('i', 'ph ' + icon + ' text-base'); a.append(i);
+                        body.append(a);
+                    });
+                };
+                if (!others.length) body.append(el('div', 'text-sm text-slate-500 py-4 text-center', 'В группе больше никого нет'));
+                section('Прочитали', readers, 'ph-checks text-indigo-400');
+                section('Ещё не прочитали', unread, 'ph-check text-slate-500');
+            });
         }
 
         function renderMessages(toBottom) {
@@ -351,7 +372,6 @@
             }
             if (!messages.length) box.append(el('div', 'text-center text-sm text-slate-500 py-10', 'Сообщений пока нет. Напишите первым!'));
             const me = Auth.me.username;
-            const isRead = readChecker();
             let lastDay = '', prev = null;
             messages.forEach(m => {
                 const d = new Date(m.created_at);
@@ -404,10 +424,20 @@
                 if (m.edited_at && !m.deleted) meta.append(el('span', null, 'изм.'));
                 meta.append(el('span', null, hm(d)));
                 if (mine && !m.deleted) {
-                    const seen = isRead(m);
+                    const { readers, others } = readersOf(m);
+                    const seen = readers.length > 0;
                     const ok = el('i', 'ph ' + (seen ? 'ph-checks' : 'ph-check') + ' text-xs');
                     ok.title = seen ? 'Прочитано' : 'Отправлено';
-                    meta.append(ok);
+                    if (info && info.kind === 'group') {
+                        // В группах — кнопка со списком «кто прочитал»
+                        const rb = el('button', 'inline-flex items-center gap-0.5 hover:text-white rounded px-0.5 -mx-0.5');
+                        rb.type = 'button';
+                        rb.title = `Прочитали ${readers.length} из ${others.length} — нажмите, чтобы посмотреть`;
+                        rb.append(ok);
+                        if (readers.length) rb.append(el('span', null, String(readers.length)));
+                        rb.onclick = e => { e.stopPropagation(); showReaders(m); };
+                        meta.append(rb);
+                    } else meta.append(ok);
                 }
                 bubble.append(meta);
 
@@ -449,6 +479,7 @@
                 };
                 btn('ph-arrow-bend-up-left', 'Ответить', () => setReply(m));
                 btn('ph-copy', 'Копировать текст', () => navigator.clipboard && navigator.clipboard.writeText(m.body).then(() => toast('Скопировано')));
+                if (mine && info && info.kind === 'group') btn('ph-checks', 'Кто прочитал', () => showReaders(m));
                 if (mine) btn('ph-pencil-simple', 'Изменить', () => startEdit(m));
                 if (mine || (info && ['owner', 'admin'].includes(info.my_role))) btn('ph-trash', 'Удалить', () => delMessage(m), 'text-red-400');
             });
