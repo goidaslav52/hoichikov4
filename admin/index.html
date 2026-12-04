@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админ-панель — hoichikov4.org</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#070d19">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { slate: { 850: '#131e32', 950: '#070d19' } } } }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <script src="/js/site.js?v=1" data-page="admin" data-subtitle="Админ-панель"></script>
+
+    <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        <h1 class="text-2xl font-extrabold text-white flex items-center gap-2"><i class="ph ph-gauge text-amber-400"></i> Админ-панель</h1>
+
+        <div id="noAccess" class="hidden bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-8 text-center space-y-3">
+            <p class="text-sm text-slate-400">Эта страница только для администратора.</p>
+            <button type="button" id="btnLogin" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition">Войти</button>
+        </div>
+
+        <div id="panel" class="hidden space-y-6">
+            <!-- Статистика -->
+            <section id="stats" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></section>
+
+            <!-- Пользователи -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-users text-indigo-400"></i> Пользователи</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Редактор может править вики. Заблокированный не может войти и писать на форуме.</p>
+                    </div>
+                    <input type="search" id="userSearch" placeholder="Поиск по логину..."
+                        class="w-full sm:w-56 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-[11px] uppercase tracking-wider text-slate-500 bg-slate-950/50">
+                            <tr>
+                                <th class="text-left font-semibold px-4 py-2.5">Логин</th>
+                                <th class="text-left font-semibold px-4 py-2.5">Роль</th>
+                                <th class="text-right font-semibold px-4 py-2.5 hidden sm:table-cell">Сообщений</th>
+                                <th class="text-left font-semibold px-4 py-2.5 hidden md:table-cell">Регистрация</th>
+                                <th class="px-4 py-2.5"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="userRows" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl text-xs text-slate-400 space-y-2">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-lightbulb text-amber-400"></i> Подсказки</h2>
+                <p>• Закрепить или закрыть тему можно на её странице на форуме (кнопки справа от названия).</p>
+                <p>• Карточки, фото и видео на главной добавляются кнопкой «Добавить» в блоке «Новости и медиа».</p>
+                <p>• Смените пароль администратора на длинный (от 10 символов): меню аккаунта → «Сменить пароль».</p>
+            </section>
+        </div>
+    </main>
+
+    <div id="siteFooter"></div>
+
+    <script src="/js/auth.js?v=3"></script>
+    <script>
+        const $ = id => document.getElementById(id);
+        const ROLES = ['user', 'editor', 'admin', 'banned'];
+        let users = [];
+
+        function el(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text != null) e.textContent = text;
+            return e;
+        }
+
+        async function count(table) {
+            try { return (await Auth.select(`${table}?select=id`)).length; } catch (e) { return '—'; }
+        }
+
+        async function loadStats() {
+            const [articles, topics, posts, media] = await Promise.all(['wiki_articles', 'forum_topics', 'forum_posts', 'site_media'].map(count));
+            const items = [['Пользователи', users.length, 'ph-users'], ['Статьи', articles, 'ph-book-open-text'], ['Темы', topics, 'ph-chats-circle'], ['Сообщения', posts, 'ph-chat-text'], ['Медиа', media, 'ph-images']];
+            $('stats').innerHTML = '';
+            items.forEach(([label, value, icon]) => {
+                const card = el('div', 'bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl');
+                const top = el('div', 'text-[11px] text-slate-500 flex items-center gap-1.5');
+                top.innerHTML = `<i class="ph ${icon}"></i>`;
+                top.append(label);
+                card.append(top, el('div', 'text-2xl font-extrabold text-white mt-1 font-mono', String(value)));
+                $('stats').append(card);
+            });
+        }
+
+        async function loadUsers() {
+            users = await Auth.rpc('admin_list_users', { p_token: Auth.token });
+            renderUsers();
+        }
+
+        function renderUsers() {
+            const q = $('userSearch').value.trim().toLowerCase();
+            const tbody = $('userRows');
+            tbody.innerHTML = '';
+            users.filter(u => !q || u.username.toLowerCase().includes(q)).forEach(u => {
+                const isMe = Auth.me && u.username === Auth.me.username;
+                const tr = el('tr', u.role === 'banned' ? 'bg-red-950/20' : '');
+                const name = el('td', 'px-4 py-3 font-semibold text-slate-100');
+                name.append(el('span', null, u.username));
+                if (isMe) name.append(el('span', 'ml-2 text-[10px] text-slate-500 font-normal', '(вы)'));
+                if (u.sessions > 0) name.append(el('span', 'ml-2 inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 align-middle', ''));
+                const roleTd = el('td', 'px-4 py-3');
+                const sel = el('select', 'bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs outline-none disabled:opacity-50');
+                ROLES.forEach(r => {
+                    const o = el('option', null, Auth.ROLE_LABEL[r]);
+                    o.value = r;
+                    if (r === u.role) o.selected = true;
+                    sel.append(o);
+                });
+                sel.disabled = isMe;
+                sel.title = isMe ? 'Свою роль менять нельзя' : '';
+                sel.onchange = async () => {
+                    const role = sel.value;
+                    if (role === 'banned' && !confirm(`Заблокировать ${u.username}? Он выйдет со всех устройств.`)) { sel.value = u.role; return; }
+                    if (role === 'admin' && !confirm(`Сделать ${u.username} администратором? Он получит полный доступ.`)) { sel.value = u.role; return; }
+                    sel.disabled = true;
+                    try {
+                        await Auth.rpc('admin_set_role', { p_token: Auth.token, p_username: u.username, p_role: role });
+                        u.role = role;
+                        if (role === 'banned') u.sessions = 0;
+                        Site.toast(`${u.username}: ${Auth.ROLE_LABEL[role]}`);
+                        renderUsers();
+                    } catch (e) {
+                        Site.toast(e.message, true);
+                        sel.value = u.role;
+                        sel.disabled = false;
+                    }
+                };
+                roleTd.append(sel);
+                const posts = el('td', 'px-4 py-3 text-right font-mono text-slate-400 hidden sm:table-cell', String(u.posts));
+                const date = el('td', 'px-4 py-3 text-xs text-slate-500 hidden md:table-cell', new Date(u.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }));
+                const act = el('td', 'px-4 py-3 text-right');
+                if (!isMe && u.posts > 0) {
+                    const purge = el('button', 'text-xs text-slate-500 hover:text-red-400 transition inline-flex items-center gap-1');
+                    purge.type = 'button';
+                    purge.title = 'Удалить все темы и сообщения пользователя';
+                    purge.innerHTML = '<i class="ph ph-broom"></i> <span class="hidden sm:inline">Удалить сообщения</span>';
+                    purge.onclick = async () => {
+                        if (!confirm(`Удалить ВСЕ темы и сообщения ${u.username}? Это нельзя отменить.`)) return;
+                        try {
+                            const n = await Auth.rpc('admin_purge_user_posts', { p_token: Auth.token, p_username: u.username });
+                            Site.toast(`Удалено: ${n}`);
+                            await loadUsers();
+                            loadStats();
+                        } catch (e) { Site.toast(e.message, true); }
+                    };
+                    act.append(purge);
+                }
+                tr.append(name, roleTd, posts, date, act);
+                tbody.append(tr);
+            });
+            if (!tbody.children.length) {
+                const tr = el('tr');
+                const td = el('td', 'px-4 py-6 text-center text-xs text-slate-500', 'Никого не найдено');
+                td.colSpan = 5;
+                tr.append(td);
+                tbody.append(tr);
+            }
+        }
+
+        $('userSearch').addEventListener('input', renderUsers);
+        $('btnLogin').onclick = () => Auth.openLogin('login');
+
+        Auth.ready.then(() => Auth.onChange(async () => {
+            const ok = Auth.isAdmin;
+            $('noAccess').classList.toggle('hidden', ok);
+            $('panel').classList.toggle('hidden', !ok);
+            if (!ok) return;
+            try { await loadUsers(); } catch (e) { Site.toast(e.message, true); }
+            loadStats();
+        }));
+    </script>
+</body>
+</html>

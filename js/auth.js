@@ -1,10 +1,18 @@
-// Общий вход и регистрация для hoichikov4.org.
-// Кнопка «Войти» / имя пользователя рисуется в элементе #authSlot.
+// Общий вход, регистрация и меню аккаунта для hoichikov4.org.
+// Кнопка «Войти» / меню пользователя рисуется в #authSlot (его создаёт js/site.js).
 (function () {
     const SUPABASE_URL = 'https://fqormwsoyczshuoeafxo.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_144xqWA1DDlACjTIPJYB_A_AMMz7ZQ4';
     const STORAGE_KEY = 'hoichikov4_session';
+    const ROLE_LABEL = { admin: 'Администратор', editor: 'Редактор', user: 'Участник', banned: 'Заблокирован' };
+    const ROLE_ICON = { admin: 'ph-shield-check text-amber-400', editor: 'ph-pencil-simple-line text-emerald-400' };
+    const INPUT = 'w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none';
     const listeners = [];
+
+    const store = {
+        get() { try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { return ''; } },
+        set(v) { try { v ? localStorage.setItem(STORAGE_KEY, v) : localStorage.removeItem(STORAGE_KEY); } catch (e) { /* хранилище недоступно */ } }
+    };
 
     async function rpc(name, params) {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
@@ -23,16 +31,23 @@
         return res.json();
     }
 
+    function toast(msg, isError) {
+        if (window.Site && Site.toast) Site.toast(msg, isError); else alert(msg);
+    }
+
     const Auth = {
-        SUPABASE_URL, SUPABASE_KEY, rpc, select,
-        token: localStorage.getItem(STORAGE_KEY) || '',
+        SUPABASE_URL, SUPABASE_KEY, ROLE_LABEL, rpc, select,
+        token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },
+        get canEdit() { return !!this.me && (this.me.role === 'admin' || this.me.role === 'editor'); },
         onChange(fn) { listeners.push(fn); fn(this.me); },
         openLogin(tab) { openModal(tab || 'login'); },
+        openChangePassword() { openPasswordModal(); },
         async logout() {
             const t = Auth.token;
             setSession('', null);
+            toast('Вы вышли из аккаунта');
             try { await rpc('wiki_logout', { p_token: t }); } catch (e) { console.error(e); }
         }
     };
@@ -41,93 +56,136 @@
     function setSession(token, me) {
         Auth.token = token;
         Auth.me = me;
-        if (token) localStorage.setItem(STORAGE_KEY, token); else localStorage.removeItem(STORAGE_KEY);
+        store.set(token);
         renderSlot();
         listeners.forEach(fn => fn(me));
     }
 
-    // ---------- Кнопка в шапке ----------
+    function node(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+
+    // ---------- Кнопка и меню в шапке ----------
+    let menuEl = null, menuBtn = null;
+    function closeMenu() {
+        if (!menuEl) return;
+        menuEl.classList.add('hidden');
+        menuBtn.setAttribute('aria-expanded', 'false');
+    }
+    document.addEventListener('click', e => { if (menuEl && !e.target.closest('#authSlot')) closeMenu(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+
     function renderSlot() {
         const slot = document.getElementById('authSlot');
         if (!slot) return;
         slot.innerHTML = '';
-        const btnCls = 'px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1.5';
+        menuEl = menuBtn = null;
         if (!Auth.me) {
-            const b = document.createElement('button');
+            const b = node('button', 'h-10 px-3.5 text-xs font-semibold rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1.5 whitespace-nowrap');
             b.type = 'button';
-            b.className = btnCls;
-            b.innerHTML = '<i class="ph ph-sign-in"></i> Войти';
+            b.innerHTML = '<i class="ph ph-sign-in text-base"></i> Войти';
             b.onclick = () => openModal('login');
             slot.append(b);
             return;
         }
-        const wrap = document.createElement('div');
-        wrap.className = 'flex items-center gap-1.5';
-        const name = document.createElement('span');
-        name.className = 'px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800/60 text-slate-200 flex items-center gap-1.5';
-        name.innerHTML = `<i class="ph ${Auth.isAdmin ? 'ph-shield-check text-amber-400' : 'ph-user-circle text-indigo-400'}"></i>`;
-        name.append(document.createTextNode(Auth.me.username));
-        const out = document.createElement('button');
-        out.type = 'button';
-        out.title = 'Выйти';
-        out.className = 'px-2.5 py-2 text-xs rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 transition';
-        out.innerHTML = '<i class="ph ph-sign-out"></i>';
-        out.onclick = () => Auth.logout();
-        wrap.append(name, out);
+        const wrap = node('div', 'relative');
+        menuBtn = node('button', 'h-10 px-2.5 sm:px-3 text-xs font-semibold rounded-lg bg-slate-800/70 border border-slate-700/70 text-slate-200 hover:bg-slate-800 transition flex items-center gap-1.5');
+        menuBtn.type = 'button';
+        menuBtn.title = Auth.me.username;
+        menuBtn.setAttribute('aria-haspopup', 'menu');
+        menuBtn.setAttribute('aria-expanded', 'false');
+        menuBtn.append(node('i', 'ph text-lg ' + (ROLE_ICON[Auth.me.role] || 'ph-user-circle text-indigo-400')));
+        menuBtn.append(node('span', 'hidden sm:inline max-w-[9rem] truncate', Auth.me.username));
+        menuBtn.append(node('i', 'ph ph-caret-down text-slate-400'));
+
+        menuEl = node('div', 'hidden absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50');
+        menuEl.setAttribute('role', 'menu');
+        const head = node('div', 'px-3.5 py-2 border-b border-slate-800 mb-1');
+        head.append(node('div', 'text-sm font-semibold text-white truncate', Auth.me.username));
+        head.append(node('div', 'text-[11px] text-slate-400', ROLE_LABEL[Auth.me.role] || Auth.me.role));
+        menuEl.append(head);
+        const item = (icon, label, action) => {
+            const isLink = typeof action === 'string';
+            const el = node(isLink ? 'a' : 'button', 'w-full text-left px-3.5 py-2 text-sm text-slate-200 hover:bg-slate-800 transition flex items-center gap-2.5');
+            el.setAttribute('role', 'menuitem');
+            if (isLink) el.href = action; else { el.type = 'button'; el.onclick = () => { closeMenu(); action(); }; }
+            el.append(node('i', 'ph ' + icon + ' text-base text-slate-400'), document.createTextNode(label));
+            return el;
+        };
+        if (Auth.isAdmin) menuEl.append(item('ph-gauge', 'Админ-панель', '/admin/'));
+        menuEl.append(item('ph-key', 'Сменить пароль', openPasswordModal));
+        menuEl.append(item('ph-sign-out', 'Выйти', () => Auth.logout()));
+
+        menuBtn.onclick = () => {
+            const open = menuEl.classList.contains('hidden');
+            menuEl.classList.toggle('hidden', !open);
+            menuBtn.setAttribute('aria-expanded', String(open));
+        };
+        wrap.append(menuBtn, menuEl);
         slot.append(wrap);
     }
 
+    // ---------- Общая заготовка окна ----------
+    function makeDialog(inner) {
+        const d = node('div', 'hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4');
+        d.innerHTML = `<form class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">${inner}</form>`;
+        document.body.append(d);
+        d.addEventListener('mousedown', e => { if (e.target === d) hideDialog(d); });
+        d.querySelector('[data-cancel]').onclick = () => hideDialog(d);
+        return d;
+    }
+    function hideDialog(d) {
+        d.classList.add('hidden');
+        d.querySelector('form').reset();
+    }
+    function showDialogError(d, msg) {
+        const el = d.querySelector('[data-error]');
+        el.textContent = msg || '';
+        el.classList.toggle('hidden', !msg);
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        [modal, pwModal].forEach(d => { if (d && !d.classList.contains('hidden')) hideDialog(d); });
+    });
+
     // ---------- Окно входа / регистрации ----------
     let modal;
+    let currentTab = 'login';
     function buildModal() {
-        modal = document.createElement('div');
-        modal.className = 'hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4';
-        modal.innerHTML = `
-        <form class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+        modal = makeDialog(`
             <div class="grid grid-cols-2 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-xs font-semibold">
                 <button type="button" data-tab="login" class="py-2 rounded-lg transition">Вход</button>
                 <button type="button" data-tab="register" class="py-2 rounded-lg transition">Регистрация</button>
             </div>
-            <input name="username" type="text" placeholder="Логин" autocomplete="username" required
-                class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-            <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required
-                class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-            <input name="password2" type="password" placeholder="Повторите пароль" autocomplete="new-password"
-                class="hidden w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-            <p data-hint class="hidden text-[11px] text-slate-500">Логин: 3–20 символов (латиница, цифры, _). Пароль: от 6 символов.</p>
+            <input name="username" type="text" placeholder="Логин" autocomplete="username" required maxlength="20" autocapitalize="off" spellcheck="false" class="${INPUT}">
+            <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required maxlength="72" class="${INPUT}">
+            <input name="password2" type="password" placeholder="Повторите пароль" autocomplete="new-password" maxlength="72" class="hidden ${INPUT}">
+            <p data-hint class="hidden text-[11px] text-slate-500">Логин: 3–20 символов (латиница, цифры, _). Пароль: от 6 символов и не совпадает с логином.</p>
             <p data-error class="hidden text-xs text-red-400"></p>
             <div class="flex justify-end gap-2">
                 <button type="button" data-cancel class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
-                <button type="submit" data-submit class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition">Войти</button>
-            </div>
-        </form>`;
-        document.body.append(modal);
-        const form = modal.querySelector('form');
-        modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-        modal.querySelector('[data-cancel]').onclick = closeModal;
+                <button type="submit" data-submit class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition">Войти</button>
+            </div>`);
         modal.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
-        form.onsubmit = submit;
+        modal.querySelector('form').onsubmit = submitLogin;
     }
 
-    let currentTab = 'login';
     function setTab(tab) {
         currentTab = tab;
         modal.querySelectorAll('[data-tab]').forEach(b => {
             b.className = 'py-2 rounded-lg transition ' + (b.dataset.tab === tab ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white');
         });
         const reg = tab === 'register';
-        modal.querySelector('[name=password2]').classList.toggle('hidden', !reg);
-        modal.querySelector('[name=password2]').required = reg;
+        const p2 = modal.querySelector('[name=password2]');
+        p2.classList.toggle('hidden', !reg);
+        p2.required = reg;
         modal.querySelector('[name=password]').autocomplete = reg ? 'new-password' : 'current-password';
         modal.querySelector('[data-hint]').classList.toggle('hidden', !reg);
         modal.querySelector('[data-submit]').textContent = reg ? 'Создать аккаунт' : 'Войти';
-        showError('');
-    }
-
-    function showError(msg) {
-        const el = modal.querySelector('[data-error]');
-        el.textContent = msg;
-        el.classList.toggle('hidden', !msg);
+        showDialogError(modal, '');
     }
 
     function openModal(tab) {
@@ -137,31 +195,68 @@
         modal.querySelector('[name=username]').focus();
     }
 
-    function closeModal() {
-        modal.classList.add('hidden');
-        modal.querySelector('form').reset();
-    }
-
-    async function submit(e) {
+    async function submitLogin(e) {
         e.preventDefault();
         const f = e.target;
         const btn = f.querySelector('[data-submit]');
-        showError('');
+        showDialogError(modal, '');
         if (currentTab === 'register' && f.password.value !== f.password2.value) {
-            showError('Пароли не совпадают');
+            showDialogError(modal, 'Пароли не совпадают');
             return;
         }
         btn.disabled = true;
         try {
             const fn = currentTab === 'register' ? 'account_register' : 'wiki_login';
             const data = await rpc(fn, { p_username: f.username.value, p_password: f.password.value });
-            closeModal();
+            const wasRegister = currentTab === 'register';
+            hideDialog(modal);
             setSession(data.token, { username: data.username, role: data.role });
+            toast(wasRegister ? `Аккаунт ${data.username} создан` : `Вы вошли как ${data.username}`);
         } catch (err) {
-            showError(err.message);
+            showDialogError(modal, err.message);
         } finally {
             btn.disabled = false;
         }
+    }
+
+    // ---------- Смена пароля ----------
+    let pwModal;
+    function openPasswordModal() {
+        if (!Auth.me) { openModal('login'); return; }
+        if (!pwModal) {
+            pwModal = makeDialog(`
+                <h2 class="text-lg font-bold text-white flex items-center gap-2"><i class="ph ph-key text-indigo-400"></i> Смена пароля</h2>
+                <input name="old" type="password" placeholder="Текущий пароль" autocomplete="current-password" required maxlength="72" class="${INPUT}">
+                <input name="new1" type="password" placeholder="Новый пароль (лучше от 10 символов)" autocomplete="new-password" required minlength="6" maxlength="72" class="${INPUT}">
+                <input name="new2" type="password" placeholder="Повторите новый пароль" autocomplete="new-password" required maxlength="72" class="${INPUT}">
+                <p class="text-[11px] text-slate-500">После смены пароля на других устройствах нужно будет войти заново.</p>
+                <p data-error class="hidden text-xs text-red-400"></p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" data-cancel class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
+                    <button type="submit" data-submit class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition">Сменить</button>
+                </div>`);
+            pwModal.querySelector('form').onsubmit = async e => {
+                e.preventDefault();
+                const f = e.target;
+                showDialogError(pwModal, '');
+                if (f.new1.value !== f.new2.value) { showDialogError(pwModal, 'Новые пароли не совпадают'); return; }
+                if (f.new1.value.length < 6) { showDialogError(pwModal, 'Новый пароль должен быть не короче 6 символов'); return; }
+                const btn = f.querySelector('[data-submit]');
+                btn.disabled = true;
+                try {
+                    await rpc('account_change_password', { p_token: Auth.token, p_old: f.old.value, p_new: f.new1.value });
+                    hideDialog(pwModal);
+                    toast('Пароль изменён');
+                } catch (err) {
+                    showDialogError(pwModal, err.message);
+                } finally {
+                    btn.disabled = false;
+                }
+            };
+        }
+        showDialogError(pwModal, '');
+        pwModal.classList.remove('hidden');
+        pwModal.querySelector('[name=old]').focus();
     }
 
     // ---------- Старт ----------
@@ -175,7 +270,7 @@
     })();
 
     if (location.hash === '#login') {
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + location.search);
         Auth.ready.then(() => { if (!Auth.me) openModal('login'); });
     }
 })();

@@ -4,21 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>hoichikov4.org — база знаний и парламент</title>
-    <meta name="description" content="Вики-энциклопедия, генератор диаграмм парламента и контакты hoichikov4.org.">
+    <meta name="description" content="Вики-энциклопедия, генератор диаграмм парламента, форум и контакты hoichikov4.org.">
     <meta name="theme-color" content="#070d19">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="hoichikov4.org">
     <meta property="og:title" content="hoichikov4.org — база знаний и парламент">
-    <meta property="og:description" content="Вики-энциклопедия, генератор диаграмм парламента и контакты hoichikov4.org.">
+    <meta property="og:description" content="Вики-энциклопедия, генератор диаграмм парламента, форум и контакты hoichikov4.org.">
     <meta property="og:url" content="https://hoichikov4.org/">
     <meta property="og:image" content="https://hoichikov4.org/og.png">
     <meta name="twitter:card" content="summary_large_image">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Phosphor Icons -->
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -40,31 +39,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <!-- Header Navigation -->
-    <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <a href="/" class="flex items-center gap-3 group">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
-                    <i class="ph ph-buildings text-white text-xl"></i>
-                </div>
-                <div>
-                    <div class="text-base font-bold text-white leading-tight">hoichikov4.org</div>
-                    <div class="text-xs text-slate-400">База знаний</div>
-                </div>
-            </a>
-
-            <div class="flex items-center gap-2 flex-wrap justify-center">
-                <div id="authSlot"></div>
-                <nav class="flex items-center gap-2 flex-wrap justify-center">
-                    <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Главная</a>
-                    <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Парламент</a>
-                    <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Вики</a>
-                    <a href="/forum" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Форум</a>
-                    <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
-                </nav>
-            </div>
-        </div>
-    </header>
+    <script src="/js/site.js?v=1" data-page="home" data-subtitle="База знаний"></script>
 
     <!-- Main Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10">
@@ -74,7 +49,7 @@
             <div class="relative max-w-2xl space-y-4">
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-950 border border-indigo-800/70 text-indigo-300 text-[11px] font-semibold"><i class="ph ph-sparkle"></i> hoichikov4.org</span>
                 <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">База знаний и парламент</h1>
-                <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Вики-энциклопедия о государствах, городах и истории, генератор диаграмм парламента и связь с автором — всё в одном месте.</p>
+                <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Вики-энциклопедия о государствах, городах и истории, генератор диаграмм парламента, форум сообщества и связь с автором — всё в одном месте.</p>
                 <div class="flex flex-wrap gap-3 pt-2">
                     <a href="/wiki" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2"><i class="ph ph-book-open-text"></i> Открыть вики</a>
                     <a href="/parlament" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl border border-slate-700 transition flex items-center gap-2"><i class="ph ph-chart-pie-slice"></i> Собрать парламент</a>
@@ -83,7 +58,7 @@
         </section>
 
         <!-- Разделы -->
-        <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <a href="/wiki" class="group bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
                 <div class="w-12 h-12 rounded-xl bg-indigo-950 border border-indigo-800/60 text-indigo-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-book-open-text"></i></div>
                 <h2 class="text-lg font-bold text-white flex items-center gap-2">Вики <i class="ph ph-arrow-right text-slate-500 group-hover:text-indigo-400 group-hover:translate-x-1 transition"></i></h2>
@@ -93,6 +68,11 @@
                 <div class="w-12 h-12 rounded-xl bg-violet-950 border border-violet-800/60 text-violet-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-chart-pie-slice"></i></div>
                 <h2 class="text-lg font-bold text-white flex items-center gap-2">Парламент <i class="ph ph-arrow-right text-slate-500 group-hover:text-violet-400 group-hover:translate-x-1 transition"></i></h2>
                 <p class="text-sm text-slate-400 mt-1.5">Генератор диаграмм парламента: фракции, пресеты до 5000 мест, экспорт в SVG и PNG.</p>
+            </a>
+            <a href="/forum/" class="group bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
+                <div class="w-12 h-12 rounded-xl bg-emerald-950 border border-emerald-800/60 text-emerald-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-chats-circle"></i></div>
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">Форум <i class="ph ph-arrow-right text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition"></i></h2>
+                <p class="text-sm text-slate-400 mt-1.5">Обсуждения, вопросы и новости сообщества. Читать могут все, писать — после регистрации.</p>
             </a>
             <a href="/contact" class="group bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
                 <div class="w-12 h-12 rounded-xl bg-sky-950 border border-sky-800/60 text-sky-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-telegram-logo"></i></div>
@@ -129,28 +109,30 @@
             <p id="mediaEmpty" class="hidden text-sm text-slate-500 bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-6 text-center">Пока ничего нет. Нажмите «Добавить», чтобы опубликовать первую карточку, фото или видео.</p>
         </section>
 
-        <!-- Новые статьи вики (скрыт, если база недоступна) -->
-        <section id="latestArticles" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-clock-counter-clockwise text-indigo-400"></i> Новые статьи</h2>
-                <a href="/wiki" class="text-xs text-indigo-400 hover:text-indigo-300">Все статьи →</a>
-            </div>
-            <div id="latestList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-        </section>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            <!-- Новые статьи вики (скрыт, если база недоступна) -->
+            <section id="latestArticles" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-clock-counter-clockwise text-indigo-400"></i> Новые статьи</h2>
+                    <a href="/wiki/" class="text-xs text-indigo-400 hover:text-indigo-300">Все статьи →</a>
+                </div>
+                <div id="latestList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </section>
+
+            <!-- Новое на форуме (скрыт, если тем нет) -->
+            <section id="latestTopics" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-emerald-400"></i> Новое на форуме</h2>
+                    <a href="/forum/" class="text-xs text-indigo-400 hover:text-indigo-300">Весь форум →</a>
+                </div>
+                <div id="topicsList" class="divide-y divide-slate-800"></div>
+            </section>
+        </div>
     </main>
 
-    <footer class="border-t border-slate-800 bg-slate-900/60 mt-8">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <span>© 2026 hoichikov4.org</span>
-            <div class="flex items-center gap-5">
-                <a href="https://t.me/+c8AQnJdoYABhYzk6" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-megaphone"></i> Канал</a>
-                <a href="https://t.me/hoichikov4" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition flex items-center gap-1.5"><i class="ph ph-telegram-logo"></i> Telegram</a>
-                <a href="mailto:GOIDA52@hoichikov4.org" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-envelope-simple"></i> Почта</a>
-            </div>
-        </div>
-    </footer>
+    <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=2"></script>
+    <script src="/js/auth.js?v=3"></script>
     <script>
         // ---------- Медиа и карточки ----------
         const mediaSection = document.getElementById('mediaSection');
@@ -308,6 +290,33 @@
                 });
                 document.getElementById('latestArticles').classList.remove('hidden');
             } catch (e) { /* база недоступна — блок остаётся скрытым */ }
+        })();
+
+        // ---------- Новое на форуме ----------
+        (async () => {
+            try {
+                const topics = await Auth.select('forum_topics?select=id,title,author,posts_count,last_post_at&order=last_post_at.desc&limit=5');
+                if (!topics.length) return;
+                const ago = iso => {
+                    const s = (Date.now() - new Date(iso)) / 1000;
+                    if (s < 3600) return Math.max(1, Math.floor(s / 60)) + ' мин назад';
+                    if (s < 86400) return Math.floor(s / 3600) + ' ч назад';
+                    if (s < 86400 * 7) return Math.floor(s / 86400) + ' дн назад';
+                    return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+                };
+                const list = document.getElementById('topicsList');
+                topics.forEach(t => {
+                    const a = el('a', 'flex items-center justify-between gap-3 py-2.5 group');
+                    a.href = '/forum/#topic-' + t.id;
+                    const left = el('div', 'min-w-0');
+                    left.append(el('div', 'text-sm font-semibold text-slate-200 group-hover:text-indigo-300 truncate transition', t.title));
+                    left.append(el('div', 'text-[11px] text-slate-500 mt-0.5', `${t.author} · ${ago(t.last_post_at)}`));
+                    const cnt = el('span', 'shrink-0 text-[11px] font-mono text-slate-400 bg-slate-950 border border-slate-800 rounded-md px-2 py-0.5', String(t.posts_count));
+                    a.append(left, cnt);
+                    list.append(a);
+                });
+                document.getElementById('latestTopics').classList.remove('hidden');
+            } catch (e) { /* форум недоступен — блок скрыт */ }
         })();
     </script>
 </body>

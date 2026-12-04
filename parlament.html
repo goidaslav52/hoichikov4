@@ -17,8 +17,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Phosphor Icons -->
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -61,67 +60,26 @@
         <span id="toastMsg" class="text-sm font-medium">Действие выполнено</span>
     </div>
 
-    <!-- Header Navigation -->
-    <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <a href="/" class="flex items-center gap-3 group">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
-                    <i class="ph ph-buildings text-white text-xl"></i>
-                </div>
-                <div>
-                    <div class="text-base font-bold text-white leading-tight">hoichikov4.org</div>
-                    <div class="text-xs text-slate-400">Генератор парламента</div>
-                </div>
-            </a>
-
-            <div class="flex items-center gap-2 flex-wrap justify-center">
-
-                <!-- Presets Dropdown -->
-                <div class="relative inline-block text-left group">
-                    <button type="button" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition flex items-center gap-2 shadow-sm">
-                        <i class="ph ph-sparkle text-amber-400 text-sm"></i>
-                        <span>Пресеты</span>
-                        <i class="ph ph-caret-down text-slate-400"></i>
-                    </button>
-                    <div class="hidden group-hover:block group-focus-within:block absolute right-0 mt-1 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 py-1.5 backdrop-blur-xl">
-                        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">Масштаб 5000 Мест</div>
-                        <button type="button" onclick="loadPreset('danorisia5000')" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-xs text-slate-200 flex items-center justify-between transition">
-                            <span class="font-medium text-indigo-300">Данорисия (Собрание)</span>
-                            <span class="text-[10px] bg-indigo-950 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded font-mono">5000 мест</span>
-                        </button>
-                        <button type="button" onclick="loadPreset('wikipedia_bw5000')" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-xs text-slate-200 flex items-center justify-between transition">
-                            <span class="font-medium text-amber-300">Сетка Википедии (Ч/Б)</span>
-                            <span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded font-mono">5000 мест</span>
-                        </button>
-                        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 mt-1">Реальные и Стандартные</div>
-                        <button type="button" onclick="loadPreset('danorisia450')" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-xs text-slate-200 flex items-center justify-between transition">
-                            <span class="font-medium">Данорисия (Палата)</span>
-                            <span class="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded font-mono">450 мест</span>
-                        </button>
-                        <button type="button" onclick="loadPreset('bundestag')" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-xs text-slate-200 flex items-center justify-between transition">
-                            <span class="font-medium">Бундестаг (ФРГ)</span>
-                            <span class="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-mono">736 мест</span>
-                        </button>
-                        <button type="button" onclick="loadPreset('eu')" class="w-full text-left px-3.5 py-2 hover:bg-slate-800 text-xs text-slate-200 flex items-center justify-between transition">
-                            <span class="font-medium">Европарламент</span>
-                            <span class="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-mono">720 мест</span>
-                        </button>
-                    </div>
-                </div>
-                <div id="authSlot"></div>
-                <nav class="flex items-center gap-2 flex-wrap justify-center">
-                    <a href="/" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Главная</a>
-                    <a href="/parlament" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">Парламент</a>
-                    <a href="/wiki" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Вики</a>
-                    <a href="/forum" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Форум</a>
-                    <a href="/contact" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">Связь</a>
-                </nav>
-            </div>
-        </div>
-    </header>
+    <script src="/js/site.js?v=1" data-page="parlament" data-subtitle="Генератор парламента"></script>
 
     <!-- Main Content Layout -->
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Пресеты и действия -->
+        <div class="lg:col-span-12 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-xl flex flex-col md:flex-row md:items-center gap-3">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 -mx-1 px-1">
+                <span class="shrink-0 text-xs font-semibold text-slate-400 flex items-center gap-1.5"><i class="ph ph-sparkle text-amber-400"></i> Пресеты:</span>
+                <button type="button" onclick="loadPreset('danorisia5000')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-indigo-300 font-medium transition">Данорисия · 5000</button>
+                <button type="button" onclick="loadPreset('wikipedia_bw5000')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-amber-300 font-medium transition">Сетка Ч/Б · 5000</button>
+                <button type="button" onclick="loadPreset('danorisia450')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-200 font-medium transition">Данорисия · 450</button>
+                <button type="button" onclick="loadPreset('bundestag')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-200 font-medium transition">Бундестаг · 736</button>
+                <button type="button" onclick="loadPreset('eu')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-200 font-medium transition">Европарламент · 720</button>
+            </div>
+            <div class="flex items-center gap-2 md:ml-auto shrink-0">
+                <button type="button" onclick="shareLink()" class="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-share-network"></i> Поделиться</button>
+                <button type="button" onclick="if (confirm('Сбросить схему к стандартной?')) loadPreset('danorisia5000')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-arrow-counter-clockwise"></i> Сбросить</button>
+            </div>
+        </div>
 
         <!-- Left Column: Controls & Party Editor -->
         <div class="lg:col-span-5 flex flex-col gap-6">
@@ -253,7 +211,7 @@
                             <input type="range" id="cfgRows" min="3" max="80" step="1" value="39" oninput="updateDiagram(true)" class="flex-1 accent-indigo-500 bg-slate-800 rounded-lg cursor-pointer h-1.5">
                             <label class="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer shrink-0">
                                 <input type="checkbox" id="cfgAutoRows" checked onchange="toggleAutoRows()" class="rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-0">
-                                Auto
+                                Авто
                             </label>
                         </div>
                     </div>
@@ -264,13 +222,13 @@
         <!-- Right Column: Diagram Viewer & Export -->
         <div class="lg:col-span-7 flex flex-col gap-4">
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col flex-1">
-                <div class="flex items-center justify-between mb-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                     <div class="flex items-center gap-2">
                         <i class="ph ph-eye text-indigo-400 text-lg"></i>
                         <h2 class="text-base font-bold text-white">Просмотр Диаграммы</h2>
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <button type="button" onclick="copySVGCode()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition flex items-center gap-1.5">
                             <i class="ph ph-copy text-sm"></i> Код SVG
                         </button>
@@ -278,7 +236,7 @@
                             <i class="ph ph-download-simple text-sm"></i> SVG
                         </button>
                         <button type="button" onclick="downloadPNG()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/30">
-                            <i class="ph ph-image text-sm"></i> Скачать PNG (3200x2100)
+                            <i class="ph ph-image text-sm"></i> Скачать PNG
                         </button>
                     </div>
                 </div>
@@ -297,16 +255,7 @@
         </div>
     </main>
 
-    <footer class="border-t border-slate-800 bg-slate-900/60 mt-8">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <span>© 2026 hoichikov4.org</span>
-            <div class="flex items-center gap-5">
-                <a href="https://t.me/+c8AQnJdoYABhYzk6" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-megaphone"></i> Канал</a>
-                <a href="https://t.me/hoichikov4" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition flex items-center gap-1.5"><i class="ph ph-telegram-logo"></i> Telegram</a>
-                <a href="mailto:GOIDA52@hoichikov4.org" class="hover:text-indigo-400 transition flex items-center gap-1.5"><i class="ph ph-envelope-simple"></i> Почта</a>
-            </div>
-        </div>
-    </footer>
+    <div id="siteFooter"></div>
 
     <script>
         let parties = [
@@ -320,10 +269,99 @@
 
         let draggedIndex = null;
 
+        const MAX_PARTY_SEATS = 10000;
+        const MAX_TOTAL_SEATS = 20000;
+        const MAX_PARTIES = 60;
+        const STATE_KEY = 'hoichikov4_parlament';
+        let svgHeight = 1050;
+        let saveTimer = null;
+
         window.onload = function() {
+            const fromLink = loadStateFromHash();
+            if (!fromLink) loadStateFromStorage();
+            toggleAutoRows();
             renderPartyList();
             updateDiagram();
+            if (fromLink) showToast('Схема загружена по ссылке');
         };
+
+        // ---------- Сохранение: в браузере и ссылкой ----------
+        function getState() {
+            return {
+                parties: parties.map(p => ({ name: p.name, seats: p.seats, color: p.color })),
+                title: document.getElementById('cfgTitle').value,
+                subtitle: document.getElementById('cfgSubtitle').value,
+                shape: document.getElementById('cfgShape').value,
+                bg: document.getElementById('cfgBg').value,
+                size: document.getElementById('cfgSize').value,
+                rows: document.getElementById('cfgRows').value,
+                autoRows: document.getElementById('cfgAutoRows').checked
+            };
+        }
+
+        function applyState(s) {
+            if (!s || !Array.isArray(s.parties)) return false;
+            const clean = s.parties.slice(0, MAX_PARTIES).map((p, i) => ({
+                id: Date.now() + i,
+                name: String(p.name || 'Без названия').slice(0, 60),
+                seats: Math.min(MAX_PARTY_SEATS, Math.max(1, parseInt(p.seats, 10) || 1)),
+                color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#64748b'
+            }));
+            let total = 0;
+            parties = clean.filter(p => (total += p.seats) <= MAX_TOTAL_SEATS);
+            const setVal = (id, v, allowed) => { if (v != null && (!allowed || allowed.includes(String(v)))) document.getElementById(id).value = String(v).slice(0, 120); };
+            setVal('cfgTitle', s.title);
+            setVal('cfgSubtitle', s.subtitle);
+            setVal('cfgShape', s.shape, ['circle', 'square', 'rounded']);
+            setVal('cfgBg', s.bg, ['#000000', '#0f172a', '#ffffff', 'transparent']);
+            if (s.size >= 0.4 && s.size <= 2.2) setVal('cfgSize', s.size);
+            if (s.rows >= 3 && s.rows <= 80) setVal('cfgRows', s.rows);
+            document.getElementById('cfgAutoRows').checked = s.autoRows !== false;
+            return true;
+        }
+
+        function saveState() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                try { localStorage.setItem(STATE_KEY, JSON.stringify(getState())); } catch (e) { /* хранилище недоступно */ }
+            }, 400);
+        }
+
+        function loadStateFromStorage() {
+            try { const raw = localStorage.getItem(STATE_KEY); if (raw) applyState(JSON.parse(raw)); } catch (e) { /* испорченные данные */ }
+        }
+
+        function encodeState() {
+            const bytes = new TextEncoder().encode(JSON.stringify(getState()));
+            let bin = '';
+            bytes.forEach(b => bin += String.fromCharCode(b));
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function loadStateFromHash() {
+            const m = location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
+            if (!m) return false;
+            try {
+                const bin = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+                const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+                history.replaceState(null, '', location.pathname);
+                return applyState(JSON.parse(json));
+            } catch (e) {
+                showToast('Ссылка на схему повреждена');
+                return false;
+            }
+        }
+
+        function shareLink() {
+            const url = location.origin + location.pathname + '#s=' + encodeState();
+            const ok = () => showToast('Ссылка на схему скопирована');
+            if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, () => prompt('Скопируйте ссылку:', url));
+            else prompt('Скопируйте ссылку:', url);
+        }
+
+        function totalSeatsExcept(index) {
+            return parties.reduce((sum, p, i) => i === index ? sum : sum + p.seats, 0);
+        }
 
         function showToast(msg) {
             const toast = document.getElementById('toast');
@@ -346,8 +384,11 @@
                 showToast('Заполните название и число мест');
                 return;
             }
+            if (parties.length >= MAX_PARTIES) { showToast(`Не больше ${MAX_PARTIES} фракций`); return; }
+            if (seats > MAX_PARTY_SEATS) { showToast(`У фракции не больше ${MAX_PARTY_SEATS.toLocaleString('ru-RU')} мест`); return; }
+            if (totalSeatsExcept(-1) + seats > MAX_TOTAL_SEATS) { showToast(`Всего не больше ${MAX_TOTAL_SEATS.toLocaleString('ru-RU')} мест`); return; }
 
-            parties.push({ id: Date.now(), name, seats, color });
+            parties.push({ id: Date.now(), name: name.slice(0, 60), seats, color });
             nameInput.value = ''; seatsInput.value = '';
             renderPartyList(); updateDiagram();
             showToast(`Фракция «${name}» добавлена`);
@@ -394,11 +435,15 @@
         }
 
         function updateSeats(index, value) {
-            const seats = parseInt(value, 10);
-            if (!isNaN(seats) && seats >= 1) { parties[index].seats = seats; updateDiagram(); }
+            let seats = parseInt(value, 10);
+            if (isNaN(seats) || seats < 1) { renderPartyList(); return; }
+            const limit = Math.min(MAX_PARTY_SEATS, MAX_TOTAL_SEATS - totalSeatsExcept(index));
+            if (seats > limit) { seats = Math.max(1, limit); showToast(`Максимум для этой фракции: ${seats.toLocaleString('ru-RU')}`); }
+            parties[index].seats = seats;
+            renderPartyList(); updateDiagram();
         }
 
-        function updatePartyName(index, value) { parties[index].name = value.trim() || 'Без названия'; updateDiagram(); }
+        function updatePartyName(index, value) { parties[index].name = value.trim().slice(0, 60) || 'Без названия'; updateDiagram(); }
         function updatePartyColor(index, colorHex) { parties[index].color = colorHex; updateDiagram(); }
 
         function renderPartyList() {
@@ -420,22 +465,22 @@
                 return `
                     <div class="party-row bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-2.5 flex items-center gap-2 transition group"
                          draggable="true" ondragstart="handleDragStart(event, ${idx})" ondragover="handleDragOver(event)" ondrop="handleDrop(event, ${idx})" ondragend="handleDragEnd(event)">
-                        <div class="drag-handle text-slate-600 hover:text-slate-300 px-1" title="Перетащите для сортировки">
+                        <div class="drag-handle hidden sm:block text-slate-600 hover:text-slate-300 px-1" title="Перетащите для сортировки">
                             <i class="ph ph-dots-six-vertical text-base"></i>
                         </div>
-                        <input type="color" value="${p.color}" onchange="updatePartyColor(${idx}, this.value)" class="w-6 h-6 rounded-md border border-slate-700 bg-transparent cursor-pointer p-0 shrink-0">
+                        <input type="color" value="${p.color}" onchange="updatePartyColor(${idx}, this.value)" class="w-7 h-7 rounded-md border border-slate-700 bg-transparent cursor-pointer p-0 shrink-0" title="Цвет">
                         <div class="flex-1 min-w-0">
-                            <input type="text" value="${escapeHtml(p.name)}" onchange="updatePartyName(${idx}, this.value)" class="w-full bg-transparent text-slate-100 text-xs font-semibold focus:bg-slate-900 focus:px-1 rounded outline-none truncate">
+                            <input type="text" value="${escapeHtml(p.name)}" maxlength="60" onchange="updatePartyName(${idx}, this.value)" class="w-full bg-transparent text-slate-100 text-xs font-semibold focus:bg-slate-900 focus:px-1 rounded outline-none truncate" aria-label="Название фракции">
                             <div class="text-[10px] text-slate-500 font-mono">${pct}% от состава</div>
                         </div>
-                        <div class="w-20 shrink-0">
-                            <input type="number" min="1" value="${p.seats}" onchange="updateSeats(${idx}, this.value)" class="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded px-2 py-1 text-xs font-mono font-bold text-right outline-none">
+                        <div class="w-16 sm:w-20 shrink-0">
+                            <input type="number" min="1" max="${MAX_PARTY_SEATS}" value="${p.seats}" onchange="updateSeats(${idx}, this.value)" class="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded px-1.5 sm:px-2 py-1 text-xs font-mono font-bold text-right outline-none" aria-label="Места">
                         </div>
-                        <div class="flex items-center gap-1 shrink-0">
+                        <div class="flex flex-col sm:flex-row items-center sm:gap-1 shrink-0">
                             <button type="button" onclick="moveParty(${idx}, -1)" ${idx === 0 ? 'disabled class="opacity-30 cursor-not-allowed text-slate-600 p-1"' : 'class="p-1 text-slate-400 hover:text-white"'} title="Вверх"><i class="ph ph-caret-up"></i></button>
                             <button type="button" onclick="moveParty(${idx}, 1)" ${idx === parties.length - 1 ? 'disabled class="opacity-30 cursor-not-allowed text-slate-600 p-1"' : 'class="p-1 text-slate-400 hover:text-white"'} title="Вниз"><i class="ph ph-caret-down"></i></button>
-                            <button type="button" onclick="deleteParty(${idx})" class="p-1 text-slate-500 hover:text-red-400 transition" title="Удалить"><i class="ph ph-trash"></i></button>
                         </div>
+                        <button type="button" onclick="deleteParty(${idx})" class="p-1 shrink-0 text-slate-500 hover:text-red-400 transition" title="Удалить"><i class="ph ph-trash"></i></button>
                     </div>
                 `;
             }).join('');
@@ -507,6 +552,7 @@
         function calculateParliamentSpots(totalSeats, numRowsOverride) {
             if (totalSeats <= 0) return { spots: [], numRows: 0 };
             let rows = numRowsOverride || Math.max(2, Math.min(80, Math.round(0.55 * Math.sqrt(totalSeats))));
+            rows = Math.max(1, Math.min(rows, totalSeats));
             const rMin = 260, rMax = 680, cx = 800, cy = 820;
 
             const radii = []; let sumRadii = 0;
@@ -521,10 +567,12 @@
                 spotsPerRow.push(count); allocated += count;
             }
 
+            // Доводим сумму до нужной; ограничитель защищает от зависания страницы
             let diff = totalSeats - allocated; let rIdx = rows - 1;
-            while (diff !== 0) {
+            let guard = (Math.abs(diff) + 2) * rows * 2;
+            while (diff !== 0 && guard-- > 0) {
                 if (diff > 0) { spotsPerRow[rIdx]++; diff--; }
-                else if (spotsPerRow[rIdx] > 1) { spotsPerRow[rIdx]--; diff++; }
+                else if (spotsPerRow[rIdx] > 0) { spotsPerRow[rIdx]--; diff++; }
                 rIdx = (rIdx - 1 + rows) % rows;
             }
 
@@ -569,10 +617,12 @@
             const subtitleText = document.getElementById('cfgSubtitle').value.trim();
 
             const frame = document.getElementById('svgFrame');
+            const frameBase = 'w-full flex-1 min-h-[300px] sm:min-h-[480px] border border-slate-800 rounded-xl flex items-center justify-center p-3 relative overflow-hidden';
             if (bgColor === 'transparent') {
-                frame.className = 'w-full flex-1 min-h-[480px] border border-slate-800 rounded-xl flex items-center justify-center p-3 relative overflow-hidden bg-checkered';
+                frame.className = frameBase + ' bg-checkered';
+                frame.style.backgroundColor = '';
             } else {
-                frame.className = 'w-full flex-1 min-h-[480px] border border-slate-800 rounded-xl flex items-center justify-center p-3 relative overflow-hidden';
+                frame.className = frameBase;
                 frame.style.backgroundColor = bgColor;
             }
 
@@ -603,7 +653,9 @@
             });
 
             let legendMarkup = '';
-            const maxPerCol = Math.ceil(parties.length / 3);
+            const maxPerCol = Math.max(1, Math.ceil(parties.length / 3));
+            svgHeight = Math.max(1050, 910 + maxPerCol * 34 + 30);
+            const shortName = n => n.length > 26 ? n.slice(0, 25) + '…' : n;
             parties.forEach((p, i) => {
                 const col = Math.floor(i / maxPerCol);
                 const row = i % maxPerCol;
@@ -613,7 +665,7 @@
                 legendMarkup += `
                     <g transform="translate(${lx}, ${ly})">
                         <circle cx="12" cy="0" r="9" fill="${p.color}" />
-                        <text x="30" y="5" fill="${textPrimary}" font-family="sans-serif" font-size="18" font-weight="600">${escapeHtml(p.name)}</text>
+                        <text x="30" y="5" fill="${textPrimary}" font-family="sans-serif" font-size="18" font-weight="600">${escapeHtml(shortName(p.name))}</text>
                         <text x="360" y="5" fill="${textSecondary}" font-family="sans-serif" font-size="16" font-weight="bold" text-anchor="end">${p.seats.toLocaleString('ru-RU')} (${pct}%)</text>
                     </g>
                 `;
@@ -621,7 +673,7 @@
 
             const majorityThreshold = Math.floor(totalSeats / 2) + 1;
             const svgContent = `
-                <rect width="1600" height="1050" fill="${bgColor === 'transparent' ? 'none' : bgColor}" />
+                <rect width="1600" height="${svgHeight}" fill="${bgColor === 'transparent' ? 'none' : bgColor}" />
                 ${titleText ? `<text x="800" y="75" text-anchor="middle" fill="${textPrimary}" font-family="sans-serif" font-size="40" font-weight="800">${escapeHtml(titleText)}</text>` : ''}
                 ${subtitleText ? `<text x="800" y="118" text-anchor="middle" fill="${textSecondary}" font-family="sans-serif" font-size="20" font-weight="500">${escapeHtml(subtitleText)}</text>` : ''}
                 <g shape-rendering="geometricPrecision">${seatsSvgMarkup}</g>
@@ -633,8 +685,17 @@
                 <g>${legendMarkup}</g>
             `;
 
-            document.getElementById('parliamentSvg').innerHTML = svgContent;
-            document.getElementById('svgRawOutput').value = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" width="1600" height="1050">\n${svgContent}\n</svg>`;
+            const svgEl = document.getElementById('parliamentSvg');
+            svgEl.setAttribute('viewBox', `0 0 1600 ${svgHeight}`);
+            svgEl.innerHTML = svgContent;
+            lastSvgContent = svgContent;
+            document.getElementById('svgRawOutput').value = buildSvg(1600, svgHeight);
+            saveState();
+        }
+
+        let lastSvgContent = '';
+        function buildSvg(width, height) {
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 ${svgHeight}" width="${width}" height="${height}">\n${lastSvgContent}\n</svg>`;
         }
 
         function copySVGCode() {
@@ -650,18 +711,25 @@
             showToast('SVG файл скачан');
         }
 
+        // PNG в двойном размере: SVG рисуется сразу в 3200 px шириной, поэтому картинка чёткая
         function downloadPNG() {
-            const svgString = new XMLSerializer().serializeToString(document.getElementById('parliamentSvg'));
-            const canvas = document.createElement('canvas'); canvas.width = 3200; canvas.height = 2100;
+            const w = 3200, h = svgHeight * 2;
+            const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
             const ctx = canvas.getContext('2d'); const img = new Image();
-            const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+            const blob = new Blob([buildSvg(w, h)], { type: 'image/svg+xml;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             img.onload = function() {
-                ctx.drawImage(img, 0, 0, 3200, 2100);
+                ctx.drawImage(img, 0, 0, w, h);
                 URL.revokeObjectURL(url);
-                const a = document.createElement('a'); a.download = 'parliament_diagram_3200x2100.png'; a.href = canvas.toDataURL('image/png');
-                a.click();
+                canvas.toBlob(png => {
+                    const pngUrl = URL.createObjectURL(png);
+                    const a = document.createElement('a'); a.download = `parliament_${w}x${h}.png`; a.href = pngUrl;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+                    showToast('PNG скачан');
+                }, 'image/png');
             };
+            img.onerror = () => { URL.revokeObjectURL(url); showToast('Не удалось создать PNG'); };
             img.src = url;
         }
 
@@ -669,6 +737,6 @@
             return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
         }
     </script>
-    <script src="/js/auth.js?v=2"></script>
+    <script src="/js/auth.js?v=3"></script>
 </body>
 </html>
