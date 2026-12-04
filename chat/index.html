@@ -91,8 +91,18 @@
                         <div class="min-w-0 flex-1"><div id="replyWho" class="font-semibold text-indigo-300"></div><div id="replyText" class="text-slate-400 truncate"></div></div>
                         <button type="button" id="replyCancel" class="text-slate-500 hover:text-white p-1" aria-label="Отменить"><i class="ph ph-x"></i></button>
                     </div>
+                    <div id="recBar" class="hidden items-center gap-2">
+                        <button type="button" id="recCancel" class="w-11 h-11 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" title="Отменить запись" aria-label="Отменить запись"><i class="ph ph-trash text-lg"></i></button>
+                        <div class="flex-1 flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-4 py-2.5 text-sm">
+                            <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+                            <span id="recTime" class="font-mono text-slate-200">0:00</span>
+                            <span class="text-xs text-slate-500 truncate">Идёт запись · до 2 минут</span>
+                        </div>
+                        <button type="button" id="recSend" class="w-11 h-11 shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center" title="Отправить голосовое" aria-label="Отправить голосовое"><i class="ph ph-paper-plane-right text-lg"></i></button>
+                    </div>
                     <form id="sendForm" class="flex items-end gap-2">
                         <textarea id="msgInput" rows="1" maxlength="4000" placeholder="Сообщение" class="flex-1 resize-none max-h-40 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-500 rounded-2xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <button type="button" id="btnRec" class="w-11 h-11 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Записать голосовое сообщение" aria-label="Записать голосовое сообщение"><i class="ph ph-microphone text-lg"></i></button>
                         <button type="submit" id="btnSend" class="w-11 h-11 shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center justify-center transition" aria-label="Отправить"><i class="ph ph-paper-plane-right text-lg"></i></button>
                     </form>
                     <div class="hidden sm:block text-[10px] text-slate-600 mt-1 px-2">Enter — отправить, Shift+Enter — новая строка · **жирный** *курсив* ||спойлер||</div>
@@ -280,6 +290,7 @@
         }
 
         async function openChat(id) {
+            if (rec) stopRec(true);
             current = id;
             info = null; messages = []; replyTo = null; editing = null; noOlder = false;
             setReply(null);
@@ -333,6 +344,7 @@
         }
 
         function closeChat() {
+            if (rec) stopRec(true);
             current = null; info = null; messages = [];
             stopPolling();
             $('convBox').classList.add('hidden');
@@ -442,6 +454,7 @@
                 }
                 const body = el('div', 'whitespace-pre-wrap');
                 if (m.deleted) { body.className = 'italic opacity-70'; body.textContent = 'Сообщение удалено'; }
+                else if (isVoice(m)) { body.className = ''; body.append(voicePlayer(m, mine)); }
                 else fmt(m.body, body, mine);
                 bubble.append(body);
                 const meta = el('div', 'flex items-center justify-end gap-1 text-[10px] mt-0.5 ' + (mine ? 'text-white/70' : 'text-slate-500'));
@@ -474,7 +487,7 @@
                         acts.append(b);
                     };
                     act('ph-arrow-bend-up-left', 'Ответить', () => setReply(m));
-                    if (mine) act('ph-pencil-simple', 'Изменить', () => startEdit(m));
+                    if (mine && !isVoice(m)) act('ph-pencil-simple', 'Изменить', () => startEdit(m));
                     if (mine || (info && ['owner', 'admin'].includes(info.my_role))) act('ph-trash', 'Удалить', () => delMessage(m));
                     if (mine) row.append(acts, bubble); else row.append(bubble, acts);
                     // На телефоне: долгое нажатие — меню
@@ -489,6 +502,7 @@
             });
             if (toBottom || keep) scrollBottom();
             else box.scrollTop = prevTop;
+            checkVoice();
         }
 
         function mobileMenu(m, mine) {
@@ -503,7 +517,7 @@
                 btn('ph-arrow-bend-up-left', 'Ответить', () => setReply(m));
                 btn('ph-copy', 'Копировать текст', () => navigator.clipboard && navigator.clipboard.writeText(m.body).then(() => toast('Скопировано')));
                 if (mine && info && info.kind === 'group') btn('ph-checks', 'Кто прочитал', () => showReaders(m));
-                if (mine) btn('ph-pencil-simple', 'Изменить', () => startEdit(m));
+                if (mine && !isVoice(m)) btn('ph-pencil-simple', 'Изменить', () => startEdit(m));
                 if (mine || (info && ['owner', 'admin'].includes(info.my_role))) btn('ph-trash', 'Удалить', () => delMessage(m), 'text-red-400');
             });
         }
@@ -586,7 +600,7 @@
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isMobile()) { e.preventDefault(); $('sendForm').requestSubmit(); }
             if (e.key === 'Escape' && (replyTo || editing)) $('replyCancel').click();
             if (e.key === 'ArrowUp' && !$('msgInput').value) {
-                const mine = [...messages].reverse().find(m => m.author === Auth.me.username && !m.deleted);
+                const mine = [...messages].reverse().find(m => m.author === Auth.me.username && !m.deleted && !isVoice(m));
                 if (mine) { e.preventDefault(); startEdit(mine); }
             }
         });
@@ -680,6 +694,153 @@
             loadList();
             if (current) { pollNew(false); refreshFull(); markRead(); }
         });
+
+        // ---------- Голосовые сообщения ----------
+        const VOICE_RE = /^🎤 Голосовое сообщение \((\d+):(\d\d)\)$/;
+        const voiceMeta = new Map();     // id сообщения -> длительность, мс (проверено сервером)
+        const voiceChecked = new Set();  // id, которые уже спрашивали
+        const voiceUrls = new Map();     // id -> blob: URL загруженной записи
+        let playing = null;              // { audio, id }
+        const isVoice = m => !m.deleted && voiceMeta.has(m.id);
+        const mmss = s => Math.floor(s / 60) + ':' + two(Math.floor(s % 60));
+
+        async function checkVoice() {
+            if (!current) return;
+            const ids = messages.filter(m => !m.deleted && m.author && VOICE_RE.test(m.body) && !voiceChecked.has(m.id)).map(m => m.id);
+            if (!ids.length) return;
+            ids.forEach(id => voiceChecked.add(id));
+            const id = current;
+            try {
+                const meta = await Auth.rpc('chat_voice_meta', { p_token: Auth.token, p_chat_id: id, p_ids: ids });
+                if (!meta.length) return;
+                meta.forEach(x => voiceMeta.set(x.id, x.duration_ms));
+                if (current === id) renderMessages(false);
+            } catch (e) { ids.forEach(i => voiceChecked.delete(i)); }
+        }
+
+        function voicePlayer(m, mine) {
+            const total = (voiceMeta.get(m.id) || 0) / 1000;
+            const box = el('div', 'flex items-center gap-2.5 py-1 min-w-[200px] sm:min-w-[240px]');
+            const btn = el('button', 'w-9 h-9 shrink-0 rounded-full flex items-center justify-center ' + (mine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'));
+            btn.type = 'button'; btn.setAttribute('aria-label', 'Воспроизвести');
+            const icon = el('i', 'ph ph-play text-lg'); btn.append(icon);
+            const bar = el('div', 'flex-1 h-1.5 rounded-full cursor-pointer ' + (mine ? 'bg-white/25' : 'bg-slate-700'));
+            const fill = el('div', 'h-full rounded-full ' + (mine ? 'bg-white' : 'bg-indigo-400'));
+            fill.style.width = '0%';
+            bar.append(fill);
+            const time = el('span', 'text-[11px] font-mono shrink-0 ' + (mine ? 'text-white/80' : 'text-slate-400'), mmss(total));
+            box.append(btn, bar, time);
+            let audio = null;
+            const update = () => {
+                if (!audio) return;
+                const d = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : total;
+                fill.style.width = Math.min(100, audio.currentTime / d * 100) + '%';
+                time.textContent = audio.paused && audio.currentTime === 0 ? mmss(total) : mmss(audio.currentTime);
+                icon.className = 'ph ' + (audio.paused ? 'ph-play' : 'ph-pause') + ' text-lg';
+            };
+            async function ensure() {
+                if (audio) return audio;
+                let url = voiceUrls.get(m.id);
+                if (!url) {
+                    icon.className = 'ph ph-spinner animate-spin text-lg';
+                    const r = await Auth.rpc('chat_voice_get', { p_token: Auth.token, p_message_id: m.id });
+                    if (!r) throw new Error('Запись не найдена');
+                    const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+                    voiceUrls.set(m.id, url);
+                }
+                audio = new Audio(url);
+                audio.preload = 'auto';
+                ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => audio.addEventListener(ev, update));
+                audio.addEventListener('ended', () => { audio.currentTime = 0; update(); });
+                return audio;
+            }
+            btn.onclick = async e => {
+                e.stopPropagation();
+                try {
+                    const a = await ensure();
+                    if (a.paused) {
+                        if (playing && playing.audio !== a) playing.audio.pause();
+                        playing = { audio: a, id: m.id };
+                        await a.play();
+                    } else a.pause();
+                } catch (er) { icon.className = 'ph ph-play text-lg'; toast(er.name === 'NotSupportedError' ? 'Браузер не умеет проигрывать этот формат' : er.message, true); }
+            };
+            bar.onclick = async e => {
+                e.stopPropagation();
+                const rect = bar.getBoundingClientRect();
+                try {
+                    const a = await ensure();
+                    const d = isFinite(a.duration) && a.duration > 0 ? a.duration : total;
+                    a.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * d;
+                    update();
+                } catch (er) { toast(er.message, true); }
+            };
+            return box;
+        }
+
+        // Запись
+        let rec = null; // { recorder, stream, chunks, start, timer, cancelled, chatId, reply }
+        function pickMime() {
+            if (!window.MediaRecorder) return null;
+            return ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+        }
+        function showRec(on) {
+            $('recBar').classList.toggle('hidden', !on); $('recBar').classList.toggle('flex', on);
+            $('sendForm').classList.toggle('hidden', on);
+        }
+        async function startRec() {
+            if (rec || !current) return;
+            const mime = pickMime();
+            if (mime == null || !navigator.mediaDevices) { toast('Браузер не умеет записывать звук', true); return; }
+            let stream;
+            try {
+                // Если вы в голосовом — пишем с того же микрофона
+                stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+            } catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Нет доступа к микрофону — разрешите его в настройках браузера' : 'Не удалось включить микрофон', true); return; }
+            const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+            const r = rec = { recorder, stream, chunks: [], start: Date.now(), cancelled: false, chatId: current, reply: replyTo };
+            recorder.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); };
+            recorder.onstop = finishRec;
+            recorder.start(1000);
+            $('recTime').textContent = '0:00';
+            rec.timer = setInterval(() => {
+                const s = (Date.now() - rec.start) / 1000;
+                $('recTime').textContent = mmss(s);
+                if (s >= 120) stopRec(false);
+            }, 250);
+            showRec(true);
+        }
+        function stopRec(cancel) {
+            if (!rec || rec.recorder.state === 'inactive') return;
+            rec.cancelled = cancel;
+            rec.duration = Date.now() - rec.start;
+            clearInterval(rec.timer);
+            rec.recorder.stop();
+        }
+        async function finishRec() {
+            const r = rec; rec = null;
+            r.stream.getTracks().forEach(t => t.stop());
+            showRec(false);
+            if (r.cancelled) return;
+            if (r.duration < 500) { toast('Слишком короткая запись', true); return; }
+            const blob = new Blob(r.chunks, { type: r.recorder.mimeType || 'audio/webm' });
+            const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(blob); });
+            $('btnRec').disabled = true;
+            try {
+                const id = await Auth.rpc('chat_send_voice', { p_token: Auth.token, p_chat_id: r.chatId, p_data: data, p_mime: blob.type, p_duration_ms: Math.min(r.duration, 120000), p_reply_to: r.reply ? r.reply.id : null });
+                voiceMeta.set(id, Math.min(r.duration, 120000)); voiceChecked.add(id);
+                voiceUrls.set(id, URL.createObjectURL(blob));
+                if (r.reply && replyTo === r.reply) setReply(null);
+                if (current === r.chatId) await pollNew(true);
+                loadList();
+            } catch (e) { toast(e.message, true); }
+            finally { $('btnRec').disabled = false; }
+        }
+        $('btnRec').onclick = startRec;
+        $('recCancel').onclick = () => stopRec(true);
+        $('recSend').onclick = () => stopRec(false);
 
         // ---------- Голосовой чат ----------
         function iconBtn(icon, title, fn, cls) {

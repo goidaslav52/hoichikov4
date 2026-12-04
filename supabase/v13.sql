@@ -1,4 +1,5 @@
 -- v13: голосовой чат в личках и группах (WebRTC, голос идёт напрямую между браузерами)
+--      и голосовые сообщения (запись хранится в базе, в таблице chat_voice).
 -- База хранит только, кто сейчас в голосовом, и передаёт служебные сообщения WebRTC (offer/answer).
 -- Запустить один раз в Supabase SQL Editor после v11.sql (и v12.sql, если он уже применён). Идемпотентно.
 
@@ -161,4 +162,73 @@ end $$;
 grant execute on function
   public.voice_join(text, bigint), public.voice_poll(text, bigint, bigint, boolean),
   public.voice_signal(text, bigint, text, text, text), public.voice_leave(text, bigint), public.voice_active(text)
+to anon, authenticated;
+
+
+-- ===================== Голосовые сообщения =====================
+-- Запись (opus/aac, ~32 кбит/с) хранится в base64 рядом с сообщением; до 2 минут, до ~1 МБ.
+-- Текст сообщения — «🎤 Голосовое сообщение (0:12)»: его видно в списке чатов и в уведомлениях.
+create table if not exists public.chat_voice (
+  message_id bigint primary key references public.chat_messages(id) on delete cascade,
+  mime text not null,
+  duration_ms int not null,
+  data text not null
+);
+alter table public.chat_voice enable row level security;
+revoke all on public.chat_voice from anon, authenticated;
+
+-- Голосовое нельзя изменить; при удалении сообщения запись стирается
+create or replace function public.chat_voice_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from chat_voice where message_id = new.id) then
+    if new.deleted then delete from chat_voice where message_id = new.id;
+    elsif new.body is distinct from old.body then raise exception 'Голосовое сообщение нельзя изменить';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists chat_voice_guard on public.chat_messages;
+create trigger chat_voice_guard before update on public.chat_messages for each row execute function public.chat_voice_guard();
+
+create or replace function public.chat_send_voice(p_token text, p_chat_id bigint, p_data text, p_mime text, p_duration_ms int, p_reply_to bigint default null) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare v_id bigint; v_sec int := greatest(1, round(coalesce(p_duration_ms, 0) / 1000.0)::int); v_mime text := lower(split_part(coalesce(p_mime, ''), ';', 1));
+begin
+  perform chat_user(p_token);
+  if v_mime not in ('audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac') then raise exception 'Неподдерживаемый формат записи'; end if;
+  if coalesce(p_duration_ms, 0) < 300 then raise exception 'Слишком короткая запись'; end if;
+  if p_duration_ms > 125000 then raise exception 'Голосовое сообщение — не длиннее 2 минут'; end if;
+  if length(coalesce(p_data, '')) > 1400000 then raise exception 'Запись слишком большая'; end if;
+  if p_data !~ '^[A-Za-z0-9+/=]+$' then raise exception 'Повреждённая запись'; end if;
+  -- chat_send проверяет доступ, частоту, обновляет чат и рассылает уведомления
+  v_id := chat_send(p_token, p_chat_id, '🎤 Голосовое сообщение (' || (v_sec / 60) || ':' || lpad((v_sec % 60)::text, 2, '0') || ')', p_reply_to);
+  insert into chat_voice(message_id, mime, duration_ms, data) values (v_id, v_mime, p_duration_ms, p_data);
+  return v_id;
+end $$;
+
+-- Какие из сообщений чата голосовые (для отрисовки плеера)
+create or replace function public.chat_voice_meta(p_token text, p_chat_id bigint, p_ids bigint[]) returns json
+language plpgsql security definer set search_path = public as $$
+declare v_user text := chat_user(p_token);
+begin
+  if chat_my_role(p_chat_id, v_user) is null then raise exception 'Нет доступа к чату'; end if;
+  return coalesce((select json_agg(json_build_object('id', v.message_id, 'duration_ms', v.duration_ms))
+    from chat_voice v join chat_messages m on m.id = v.message_id
+    where m.chat_id = p_chat_id and v.message_id = any(p_ids)), '[]'::json);
+end $$;
+
+-- Сама запись — загружается, когда нажали «воспроизвести»
+create or replace function public.chat_voice_get(p_token text, p_message_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare v_user text := chat_user(p_token); r record;
+begin
+  select v.mime, v.data, m.chat_id into r from chat_voice v join chat_messages m on m.id = v.message_id where v.message_id = p_message_id;
+  if r.chat_id is null then return null; end if;
+  if chat_my_role(r.chat_id, v_user) is null then raise exception 'Нет доступа к чату'; end if;
+  return json_build_object('mime', r.mime, 'data', r.data);
+end $$;
+
+grant execute on function
+  public.chat_send_voice(text, bigint, text, text, int, bigint), public.chat_voice_meta(text, bigint, bigint[]), public.chat_voice_get(text, bigint)
 to anon, authenticated;
