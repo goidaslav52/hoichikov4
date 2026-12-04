@@ -118,7 +118,7 @@
         // ---------- Разметка (упрощённый Markdown; HTML экранируется) ----------
         function safeUrl(u) {
             u = u.trim();
-            if (/^(https?:\/\/|\/|#|mailto:)/i.test(u)) return u.replace(/"/g, '%22');
+            if (/^(https?:\/\/|\/(?!\/)|#|mailto:)/i.test(u)) return u.replace(/"/g, '%22');
             return null;
         }
         function inline(s) {
