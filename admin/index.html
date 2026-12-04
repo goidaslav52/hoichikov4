@@ -61,7 +61,8 @@
             <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl text-xs text-slate-400 space-y-2">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-lightbulb text-amber-400"></i> Подсказки</h2>
                 <p>• Нажмите на логин, чтобы открыть профиль: там видны все сообщения пользователя, и любое можно удалить.</p>
-                <p>• Аккаунт администратора удалить нельзя — сначала смените ему роль.</p>
+                <p>• 👑 Главный администратор — Goidaslav52. Его роль нельзя сменить, его нельзя заблокировать или удалить, а его сообщения не могут трогать другие админы.</p>
+                <p>• Назначать, снимать и удалять администраторов может только главный администратор.</p>
                 <p>• Закрепить или закрыть тему можно на её странице на форуме (кнопки справа от названия).</p>
                 <p>• Карточки, фото и видео на главной добавляются кнопкой «Добавить» в блоке «Новости и медиа».</p>
                 <p>• Смените пароль администратора на длинный (от 10 символов): меню аккаунта → «Сменить пароль».</p>
@@ -71,7 +72,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=3"></script>
+    <script src="/js/auth.js?v=4"></script>
     <script>
         const $ = id => document.getElementById(id);
         const ROLES = ['user', 'editor', 'admin', 'banned'];
@@ -119,7 +120,10 @@
                 prof.href = '/forum/#user-' + encodeURIComponent(u.username);
                 prof.title = 'Открыть профиль';
                 name.append(prof);
+                if (u.is_owner) name.append(el('span', 'ml-2 px-1.5 py-0.5 rounded-md bg-amber-500/25 text-amber-200 border border-amber-400/50 text-[10px] font-bold', '👑 Главный'));
                 if (isMe) name.append(el('span', 'ml-2 text-[10px] text-slate-500 font-normal', '(вы)'));
+                const lockedRole = isMe || u.is_owner || (u.role === 'admin' && !Auth.isOwner);
+                const canTouch = !isMe && !u.is_owner && (u.role !== 'admin' || Auth.isOwner);
                 if (u.sessions > 0) name.append(el('span', 'ml-2 inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 align-middle', ''));
                 const roleTd = el('td', 'px-4 py-3');
                 const sel = el('select', 'bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs outline-none disabled:opacity-50');
@@ -127,10 +131,13 @@
                     const o = el('option', null, Auth.ROLE_LABEL[r]);
                     o.value = r;
                     if (r === u.role) o.selected = true;
+                    if (r === 'admin' && !Auth.isOwner && u.role !== 'admin') o.disabled = true;
                     sel.append(o);
                 });
-                sel.disabled = isMe;
-                sel.title = isMe ? 'Свою роль менять нельзя' : '';
+                sel.disabled = lockedRole;
+                sel.title = isMe ? 'Свою роль менять нельзя'
+                    : u.is_owner ? 'Роль главного администратора менять нельзя'
+                    : lockedRole ? 'Снять администратора может только главный администратор' : '';
                 sel.onchange = async () => {
                     const role = sel.value;
                     if (role === 'banned' && !confirm(`Заблокировать ${u.username}? Он выйдет со всех устройств.`)) { sel.value = u.role; return; }
@@ -152,7 +159,7 @@
                 const posts = el('td', 'px-4 py-3 text-right font-mono text-slate-400 hidden sm:table-cell', String(u.posts));
                 const date = el('td', 'px-4 py-3 text-xs text-slate-500 hidden md:table-cell', new Date(u.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }));
                 const act = el('td', 'px-4 py-3 text-right');
-                if (!isMe && u.posts > 0) {
+                if (canTouch && u.posts > 0) {
                     const purge = el('button', 'text-xs text-slate-500 hover:text-red-400 transition inline-flex items-center gap-1');
                     purge.type = 'button';
                     purge.title = 'Удалить все темы и сообщения пользователя';
@@ -168,7 +175,7 @@
                     };
                     act.append(purge);
                 }
-                if (!isMe && u.role !== 'admin') {
+                if (canTouch) {
                     const del = el('button', 'ml-3 text-xs text-slate-500 hover:text-red-400 transition inline-flex items-center gap-1');
                     del.type = 'button';
                     del.title = 'Удалить аккаунт вместе со всеми сообщениями';

@@ -40,6 +40,10 @@
         token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },
+        // Главный администратор (права проверяет сервер, здесь — только для интерфейса)
+        OWNER: 'goidaslav52',
+        isOwnerName(name) { return String(name || '').toLowerCase() === this.OWNER; },
+        get isOwner() { return this.isAdmin && this.isOwnerName(this.me.username); },
         get canEdit() { return !!this.me && (this.me.role === 'admin' || this.me.role === 'editor'); },
         onChange(fn) { listeners.push(fn); fn(this.me); },
         openLogin(tab) { openModal(tab || 'login'); },
@@ -105,7 +109,7 @@
         menuEl.setAttribute('role', 'menu');
         const head = node('div', 'px-3.5 py-2 border-b border-slate-800 mb-1');
         head.append(node('div', 'text-sm font-semibold text-white truncate', Auth.me.username));
-        head.append(node('div', 'text-[11px] text-slate-400', ROLE_LABEL[Auth.me.role] || Auth.me.role));
+        head.append(node('div', 'text-[11px] text-slate-400', Auth.isOwner ? 'Главный администратор' : (ROLE_LABEL[Auth.me.role] || Auth.me.role)));
         menuEl.append(head);
         const item = (icon, label, action) => {
             const isLink = typeof action === 'string';

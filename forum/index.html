@@ -130,7 +130,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=3"></script>
+    <script src="/js/auth.js?v=4"></script>
     <script>
         const $ = id => document.getElementById(id);
         let currentTopic = null;   // id темы
@@ -165,6 +165,7 @@
         function badge(username) {
             const role = staff.get(String(username).toLowerCase());
             if (!role) return null;
+            if (role === 'owner') return el('span', 'px-1.5 py-0.5 rounded-md bg-amber-500/25 text-amber-200 border border-amber-400/50 text-[10px] font-bold', '👑 Главный админ');
             return role === 'admin'
                 ? el('span', 'px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold', 'Админ')
                 : el('span', 'px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold', 'Редактор');
@@ -189,6 +190,7 @@
 
         function roleBadge(role) {
             const map = {
+                owner: ['👑 Главный админ', 'bg-amber-500/25 text-amber-200 border-amber-400/50'],
                 admin: ['Админ', 'bg-amber-500/15 text-amber-300 border-amber-500/30'],
                 editor: ['Редактор', 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'],
                 banned: ['Заблокирован', 'bg-red-500/15 text-red-300 border-red-500/30']
@@ -280,9 +282,9 @@
             card.append(top);
 
             // Действия администратора
-            if (Auth.isAdmin && !isMe) {
+            if (Auth.isAdmin && !isMe && p.role !== 'owner') {
                 const bar = el('div', 'mt-4 pt-4 border-t border-slate-800 flex flex-wrap gap-2');
-                if (p.posts > 0) {
+                if (p.posts > 0 && (p.role !== 'admin' || Auth.isOwner)) {
                     const purge = el('button', 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition');
                     purge.type = 'button';
                     purge.innerHTML = '<i class="ph ph-broom"></i> Удалить все сообщения';
@@ -296,7 +298,7 @@
                     };
                     bar.append(purge);
                 }
-                if (p.role !== 'admin') {
+                if (p.role !== 'admin' || Auth.isOwner) {
                     const del = el('button', 'px-3 py-1.5 bg-red-950/40 hover:bg-red-900/50 border border-red-900/60 text-red-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition');
                     del.type = 'button';
                     del.innerHTML = '<i class="ph ph-user-minus"></i> Удалить аккаунт';
@@ -331,7 +333,7 @@
                 link.href = '#topic-' + post.topic_id;
                 t.append(link, el('div', 'text-[11px] text-slate-500 mt-0.5', timeAgo(post.created_at) + (post.is_first ? ' · начал тему' : '')));
                 head.append(t);
-                if (me && (isMe || Auth.isAdmin)) {
+                if (me && (isMe || (Auth.isAdmin && p.role !== 'owner'))) {
                     const del = el('button', 'text-xs text-slate-500 hover:text-red-400 transition flex items-center gap-1 shrink-0');
                     del.type = 'button';
                     del.innerHTML = '<i class="ph ph-trash"></i> <span class="hidden sm:inline">' + (post.is_first ? 'Удалить тему' : 'Удалить') + '</span>';
@@ -544,8 +546,9 @@
                 head.append(who);
 
                 const isOwner = me && me.username === p.author;
-                const canModify = me && (Auth.isAdmin || (isOwner && !(topicData && topicData.locked)));
-                if (me && (isOwner || Auth.isAdmin)) {
+                const asAdmin = Auth.isAdmin && (isOwner || !Auth.isOwnerName(p.author)); // сообщения главного админа трогает только он сам
+                const canModify = me && (asAdmin || (isOwner && !(topicData && topicData.locked)));
+                if (me && (isOwner || asAdmin)) {
                     const actions = el('div', 'flex items-center gap-3 shrink-0');
                     if (canModify) {
                         const edit = el('button', 'text-xs text-slate-500 hover:text-indigo-300 transition flex items-center gap-1');
