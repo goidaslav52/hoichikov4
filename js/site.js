@@ -1,7 +1,8 @@
 // Общая шапка и подвал hoichikov4.org — меню меняется здесь, сразу на всех страницах.
 // Подключение сразу после <body>:
-//   <script src="/js/site.js?v=1" data-page="wiki" data-subtitle="Вики-энциклопедия"></script>
+//   <script src="/js/site.js?v=2" data-page="wiki" data-subtitle="Вики-энциклопедия"></script>
 // и <div id="siteFooter"></div> там, где должен быть подвал.
+// Здесь же: поиск по сайту, уведомления (колокольчик + push), светлая тема, предупреждение «сайт обновился».
 (function () {
     const NAV = [
         { id: 'home', href: '/', label: 'Главная', icon: 'ph-house' },
@@ -16,13 +17,90 @@
         { href: 'mailto:GOIDA52@hoichikov4.org', label: 'Почта', icon: 'ph-envelope-simple' }
     ];
 
+    // Встроенная страница (схема парламента в вики): без шапки, уведомлений и проверок
+    if (document.documentElement.classList.contains('embed')) {
+        window.Site = { toast() {}, openSearch() {}, enablePush() {}, timeAgo: String };
+        return;
+    }
+
     const script = document.currentScript;
     const page = (script && script.dataset.page) || '';
     const subtitle = (script && script.dataset.subtitle) || '';
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ls = {
+        get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* недоступно */ } }
+    };
+
+    // ---------- Светлая тема ----------
+    // Страницы свёрстаны в тёмных цветах; светлая тема перекрашивает основные классы.
+    const LIGHT_CSS = `
+html.light{color-scheme:light}
+html.light body{background:#eef2f7!important;color:#0f172a}
+html.light .bg-slate-950{background-color:#eef2f7!important}
+html.light .bg-slate-950\\/50,html.light .bg-slate-950\\/60{background-color:#f1f5f9!important}
+html.light .bg-slate-950\\/85{background-color:rgba(15,23,42,.55)!important}
+html.light .bg-slate-900,html.light .bg-slate-900\\/90,html.light .bg-slate-900\\/60,html.light .bg-slate-900\\/50,html.light .bg-slate-900\\/40{background-color:#fff!important}
+html.light .bg-slate-850{background-color:#f1f5f9!important}
+html.light .bg-slate-800,html.light .bg-slate-800\\/80,html.light .bg-slate-800\\/70,html.light .bg-slate-800\\/60{background-color:#e2e8f0!important}
+html.light .hover\\:bg-slate-700:hover,html.light .hover\\:bg-slate-800:hover{background-color:#cbd5e1!important}
+html.light .hover\\:bg-slate-800\\/50:hover,html.light .hover\\:bg-slate-800\\/70:hover{background-color:#f1f5f9!important}
+html.light .text-white:not([class*="bg-indigo-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient"]):not([class*="bg-emerald-6"]){color:#0f172a!important}
+html.light .text-slate-100,html.light .text-slate-200{color:#1e293b!important}
+html.light .text-slate-300{color:#334155!important}
+html.light .text-slate-400{color:#475569!important}
+html.light .text-slate-500{color:#64748b!important}
+html.light .text-slate-600{color:#94a3b8!important}
+html.light .hover\\:text-white:hover,html.light .hover\\:text-slate-200:hover{color:#0f172a!important}
+html.light .border-slate-700,html.light .border-slate-700\\/70{border-color:#cbd5e1!important}
+html.light .border-slate-800{border-color:#e2e8f0!important}
+html.light .divide-slate-800>*+*,html.light .divide-slate-800\\/80>*+*{border-color:#e2e8f0!important}
+html.light .text-indigo-300,html.light .text-indigo-400{color:#4f46e5!important}
+html.light .text-amber-200,html.light .text-amber-300,html.light .text-amber-400{color:#b45309!important}
+html.light .text-emerald-300,html.light .text-emerald-400{color:#047857!important}
+html.light .text-red-200,html.light .text-red-300,html.light .text-red-400{color:#b91c1c!important}
+html.light .text-sky-300{color:#0369a1!important}
+html.light .bg-indigo-950,html.light .bg-indigo-950\\/80,html.light .bg-indigo-950\\/90{background-color:#e0e7ff!important}
+html.light .border-indigo-800,html.light .border-indigo-800\\/60,html.light .border-indigo-800\\/80,html.light .border-indigo-900\\/60{border-color:#c7d2fe!important}
+html.light .bg-red-950\\/20,html.light .bg-red-950\\/40,html.light .bg-red-950\\/50,html.light .bg-red-950\\/60{background-color:#fee2e2!important}
+html.light .shadow-xl,html.light .shadow-2xl{--tw-shadow-color:rgba(15,23,42,.08)}
+html.light .wiki-content,html.light .wiki-content p,html.light .wiki-content li{color:#1e293b!important}
+html.light .wiki-content h2,html.light .wiki-content h3{color:#0f172a!important;border-color:#e2e8f0!important}
+html.light .wiki-content blockquote{background:#f1f5f9!important;color:#334155!important}
+html.light ::-webkit-scrollbar-track{background:#e2e8f0}
+html.light ::-webkit-scrollbar-thumb{background:#94a3b8}
+html.light input,html.light textarea,html.light select{color:#0f172a}
+`;
+    const styleEl = document.createElement('style');
+    styleEl.textContent = LIGHT_CSS + `
+.site-badge{min-width:1.1rem;height:1.1rem}
+@keyframes site-pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.site-pop{animation:site-pop .15s ease-out}`;
+    document.head.append(styleEl);
+    const applyTheme = t => {
+        document.documentElement.classList.toggle('light', t === 'light');
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = t === 'light' ? '#eef2f7' : '#070d19';
+    };
+    applyTheme(ls.get('hoichikov4_theme') || 'dark');
+
+    // Манифест: сайт можно установить как приложение (нужно для уведомлений на iPhone)
+    if (!document.querySelector('link[rel="manifest"]')) {
+        const l = document.createElement('link');
+        l.rel = 'manifest';
+        l.href = '/manifest.webmanifest';
+        document.head.append(l);
+        const m = document.createElement('meta');
+        m.name = 'apple-mobile-web-app-capable';
+        m.content = 'yes';
+        document.head.append(m);
+    }
+
+    // ---------- Шапка ----------
     const ACTIVE = 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30';
     const IDLE = 'bg-slate-800 text-slate-200 hover:bg-slate-700 transition';
     const cur = n => n.id === page ? ' aria-current="page"' : '';
+    const ICON_BTN = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center';
 
     const desktopLinks = NAV.map(n =>
         `<a href="${n.href}"${cur(n)} class="px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
@@ -31,27 +109,38 @@
 
     const header = `
 <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
     <a href="/" class="flex items-center gap-3 group min-w-0">
       <div class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
         <i class="ph ph-buildings text-white text-xl"></i>
       </div>
-      <div class="min-w-0">
+      <div class="min-w-0 hidden min-[400px]:block">
         <div class="text-base font-bold text-white leading-tight truncate">hoichikov4.org</div>
         ${subtitle ? `<div class="hidden sm:block text-xs text-slate-400 truncate">${esc(subtitle)}</div>` : ''}
       </div>
     </a>
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button type="button" id="siteSearchBtn" class="${ICON_BTN}" aria-label="Поиск по сайту" title="Поиск (Ctrl+K)"><i class="ph ph-magnifying-glass text-lg"></i></button>
+      <button type="button" id="siteThemeBtn" class="hidden sm:flex ${ICON_BTN}" aria-label="Сменить тему" title="Светлая / тёмная тема"><i class="ph ph-sun text-lg"></i></button>
+      <div id="notifSlot" class="relative hidden"></div>
       <div id="authSlot"></div>
       <nav class="hidden lg:flex items-center gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
-      <button type="button" id="navToggle" class="lg:hidden w-10 h-10 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileNav">
+      <button type="button" id="navToggle" class="lg:hidden ${ICON_BTN}" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileNav">
         <i class="ph ph-list text-xl"></i>
       </button>
     </div>
   </div>
   <nav id="mobileNav" class="hidden lg:hidden border-t border-slate-800" aria-label="Разделы сайта">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2">${mobileLinks}</div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2">${mobileLinks}
+      <button type="button" id="siteThemeBtnMobile" class="sm:hidden px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${IDLE}"><i class="ph ph-sun text-base"></i><span>Тема</span></button>
+    </div>
   </nav>
+  <div id="siteUpdateBar" class="hidden bg-indigo-600 text-white text-xs sm:text-sm">
+    <div class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-3 flex-wrap">
+      <span><i class="ph ph-arrows-clockwise"></i> Сайт обновился — обновите страницу, чтобы увидеть новую версию.</span>
+      <button type="button" id="siteUpdateBtn" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-semibold transition">Обновить</button>
+    </div>
+  </div>
 </header>`;
 
     const footer = `
@@ -65,10 +154,11 @@
 
     if (script) script.insertAdjacentHTML('beforebegin', header);
     else document.body.insertAdjacentHTML('afterbegin', header);
+    const $ = id => document.getElementById(id);
 
     // Мобильное меню
-    const toggle = document.getElementById('navToggle');
-    const menu = document.getElementById('mobileNav');
+    const toggle = $('navToggle');
+    const menu = $('mobileNav');
     function setOpen(open) {
         menu.classList.toggle('hidden', !open);
         toggle.setAttribute('aria-expanded', String(open));
@@ -79,8 +169,26 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
     document.addEventListener('click', e => { if (!menu.classList.contains('hidden') && !e.target.closest('header')) setOpen(false); });
 
+    // Тема
+    function syncThemeIcons() {
+        const light = document.documentElement.classList.contains('light');
+        ['siteThemeBtn', 'siteThemeBtnMobile'].forEach(id => {
+            const i = $(id) && $(id).querySelector('i');
+            if (i) i.className = 'ph ' + (light ? 'ph-moon' : 'ph-sun') + ' text-lg';
+        });
+    }
+    function switchTheme() {
+        const next = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+        ls.set('hoichikov4_theme', next);
+        applyTheme(next);
+        syncThemeIcons();
+    }
+    $('siteThemeBtn').addEventListener('click', switchTheme);
+    $('siteThemeBtnMobile').addEventListener('click', switchTheme);
+    syncThemeIcons();
+
     function placeFooter() {
-        const slot = document.getElementById('siteFooter');
+        const slot = $('siteFooter');
         if (slot) slot.outerHTML = footer;
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeFooter);
@@ -88,19 +196,315 @@
 
     // Короткое уведомление внизу экрана: Site.toast('Готово') / Site.toast('Ошибка', true)
     let toastEl, toastTimer;
-    window.Site = {
-        toast(msg, isError) {
-            if (!toastEl) {
-                toastEl = document.createElement('div');
-                toastEl.setAttribute('role', 'status');
-                document.body.append(toastEl);
-            }
-            toastEl.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] max-w-[90vw] px-4 py-3 rounded-xl shadow-2xl text-sm font-medium text-white border transition-opacity duration-300 ' +
-                (isError ? 'bg-red-600 border-red-400/40' : 'bg-indigo-600 border-indigo-400/40');
-            toastEl.textContent = msg;
-            toastEl.style.opacity = '1';
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 3500);
+    function toast(msg, isError) {
+        if (!toastEl) {
+            toastEl = document.createElement('div');
+            toastEl.setAttribute('role', 'status');
+            document.body.append(toastEl);
         }
-    };
+        toastEl.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] max-w-[90vw] px-4 py-3 rounded-xl shadow-2xl text-sm font-medium text-white border transition-opacity duration-300 ' +
+            (isError ? 'bg-red-600 border-red-400/40' : 'bg-indigo-600 border-indigo-400/40');
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 3500);
+    }
+
+    function timeAgo(iso) {
+        const s = (Date.now() - new Date(iso)) / 1000;
+        if (s < 60) return 'только что';
+        if (s < 3600) return Math.floor(s / 60) + ' мин назад';
+        if (s < 86400) return Math.floor(s / 3600) + ' ч назад';
+        if (s < 86400 * 7) return Math.floor(s / 86400) + ' дн назад';
+        return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    }
+
+    // ---------- «Сайт обновился» ----------
+    // Браузер может показывать страницу из кэша до 10 минут. Сравниваем время изменения страницы на сервере
+    // с тем, что открыто, и предлагаем обновить.
+    const docTime = Date.parse(document.lastModified);
+    let updateShown = false;
+    async function checkUpdate() {
+        if (updateShown || document.hidden || !navigator.onLine) return;
+        try {
+            const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+            const lm = Date.parse(r.headers.get('last-modified') || '');
+            if (lm && docTime && lm - docTime > 5000) {
+                updateShown = true;
+                $('siteUpdateBar').classList.remove('hidden');
+            }
+        } catch (e) { /* нет сети */ }
+    }
+    $('siteUpdateBtn').addEventListener('click', () => location.reload());
+    if (location.hostname.endsWith('hoichikov4.org')) {
+        setTimeout(checkUpdate, 4000);
+        setInterval(checkUpdate, 3 * 60 * 1000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+    }
+
+    // ---------- Поиск по сайту ----------
+    let searchData = null, searchModal = null;
+    function plain(html) { return new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent || ''; }
+    async function loadSearchData() {
+        if (searchData) return searchData;
+        const A = window.Auth;
+        const [arts, topics, users] = await Promise.all([
+            A.select('wiki_articles?select=id,title,category,content').catch(() => []),
+            A.select('forum_topics?select=id,title,author,category&order=last_post_at.desc&limit=500').catch(() => []),
+            A.rpc('users_list').catch(() => [])
+        ]);
+        searchData = {
+            arts: arts.map(a => ({ id: a.id, title: a.title, category: a.category, text: plain(a.content) })),
+            topics, users
+        };
+        return searchData;
+    }
+    function snippet(text, q) {
+        const i = text.toLowerCase().indexOf(q);
+        if (i < 0) return '';
+        const start = Math.max(0, i - 40);
+        return (start ? '…' : '') + text.slice(start, i + q.length + 60).replace(/\s+/g, ' ') + '…';
+    }
+    function openSearch() {
+        if (!searchModal) {
+            searchModal = document.createElement('div');
+            searchModal.className = 'fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm p-3 sm:p-10 hidden';
+            searchModal.innerHTML = `
+<div class="site-pop max-w-2xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+  <div class="flex items-center gap-2 px-4 border-b border-slate-800">
+    <i class="ph ph-magnifying-glass text-slate-400 text-lg"></i>
+    <input id="siteSearchInput" type="search" placeholder="Статьи, темы форума, участники..." autocomplete="off"
+      class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 py-4 text-sm outline-none">
+    <button type="button" id="siteSearchClose" class="text-slate-400 hover:text-white p-1" aria-label="Закрыть"><i class="ph ph-x text-lg"></i></button>
+  </div>
+  <div id="siteSearchResults" class="max-h-[65vh] overflow-y-auto p-2 text-sm"></div>
+</div>`;
+            document.body.append(searchModal);
+            searchModal.addEventListener('click', e => { if (e.target === searchModal) closeSearch(); });
+            $('siteSearchClose').onclick = closeSearch;
+            $('siteSearchInput').addEventListener('input', renderSearch);
+            $('siteSearchInput').addEventListener('keydown', e => {
+                if (e.key === 'Enter') { const a = $('siteSearchResults').querySelector('a'); if (a) a.click(); }
+            });
+        }
+        searchModal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        $('siteSearchInput').value = '';
+        $('siteSearchInput').focus();
+        $('siteSearchResults').innerHTML = '<div class="p-4 text-xs text-slate-500">Начните вводить запрос</div>';
+        loadSearchData().then(renderSearch).catch(() => {});
+    }
+    function closeSearch() {
+        if (!searchModal) return;
+        searchModal.classList.add('hidden');
+        document.body.style.overflow = '';
+    }
+    function renderSearch() {
+        const box = $('siteSearchResults');
+        const q = $('siteSearchInput').value.trim().toLowerCase();
+        if (!q) { box.innerHTML = '<div class="p-4 text-xs text-slate-500">Начните вводить запрос</div>'; return; }
+        if (!searchData) { box.innerHTML = '<div class="p-4 text-xs text-slate-500">Загрузка...</div>'; return; }
+        const arts = searchData.arts.map(a => {
+            const inTitle = a.title.toLowerCase().includes(q);
+            const inText = !inTitle && a.text.toLowerCase().includes(q);
+            return (inTitle || inText) ? { a, score: inTitle ? 2 : 1, snip: inText ? snippet(a.text, q) : (a.category || '') } : null;
+        }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
+        const topics = searchData.topics.filter(t => t.title.toLowerCase().includes(q)).slice(0, 8);
+        const users = searchData.users.filter(u => u.username.toLowerCase().includes(q)).slice(0, 6);
+        const item = (href, icon, title, sub) =>
+            `<a href="${href}" class="flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition"><i class="ph ${icon} text-indigo-400 text-lg mt-0.5"></i><span class="min-w-0"><span class="block font-semibold text-slate-100 truncate">${esc(title)}</span>${sub ? `<span class="block text-xs text-slate-500 truncate">${esc(sub)}</span>` : ''}</span></a>`;
+        const group = (name, html) => html ? `<div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">${name}</div>${html}` : '';
+        const html =
+            group('Статьи вики', arts.map(x => item('/wiki/#' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('')) +
+            group('Темы форума', topics.map(t => item('/forum/#topic-' + t.id, 'ph-chat-text', t.title, t.author)).join('')) +
+            group('Участники', users.map(u => item('/forum/#user-' + encodeURIComponent(u.username), 'ph-user', u.username, (u.posts || 0) + ' сообщ.')).join(''));
+        box.innerHTML = html || '<div class="p-4 text-xs text-slate-500">Ничего не найдено</div>';
+        box.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+            closeSearch();
+            // На той же странице меняется только #адрес — даём странице самой перейти
+        }));
+    }
+    $('siteSearchBtn').addEventListener('click', openSearch);
+    document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+        else if (e.key === 'Escape') closeSearch();
+    });
+
+    // ---------- Уведомления ----------
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    let notifBtn, notifMenu, notifCount = 0, notifTimer = null;
+
+    function b64ToU8(b64) {
+        const pad = '='.repeat((4 - b64.length % 4) % 4);
+        const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+        return Uint8Array.from(raw, c => c.charCodeAt(0));
+    }
+    async function currentSub() {
+        if (!pushSupported) return null;
+        const reg = await navigator.serviceWorker.getRegistration('/');
+        return reg ? reg.pushManager.getSubscription() : null;
+    }
+    async function enablePush() {
+        const A = window.Auth;
+        if (!pushSupported) {
+            toast(isIOS && !standalone ? 'На iPhone: «Поделиться» → «На экран Домой», затем откройте сайт с иконки и включите уведомления там'
+                : 'Этот браузер не поддерживает уведомления', true);
+            return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { toast('Уведомления запрещены — разрешите их в настройках браузера для этого сайта', true); return; }
+        try {
+            const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+            await navigator.serviceWorker.ready;
+            const key = await A.rpc('push_public_key');
+            if (!key) throw new Error('Сервер уведомлений ещё не готов');
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+            const j = sub.toJSON();
+            await A.rpc('push_subscribe', { p_token: A.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+            toast('Уведомления включены на этом устройстве');
+        } catch (e) {
+            toast('Не удалось включить уведомления: ' + e.message, true);
+        }
+        renderNotifMenu();
+    }
+    async function disablePush() {
+        try {
+            const sub = await currentSub();
+            if (sub) {
+                await window.Auth.rpc('push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {});
+                await sub.unsubscribe();
+            }
+            toast('Уведомления на этом устройстве выключены');
+        } catch (e) { toast(e.message, true); }
+        renderNotifMenu();
+    }
+
+    function setBadge(n) {
+        notifCount = n;
+        const b = notifBtn && notifBtn.querySelector('[data-badge]');
+        if (!b) return;
+        b.textContent = n > 99 ? '99+' : String(n);
+        b.classList.toggle('hidden', !n);
+        document.title = document.title.replace(/^\(\d+\+?\) /, '');
+        if (n) document.title = `(${n > 99 ? '99+' : n}) ` + document.title;
+    }
+
+    async function refreshCount() {
+        const A = window.Auth;
+        if (!A || !A.me) return;
+        try { setBadge(await A.rpc('notif_unread', { p_token: A.token })); } catch (e) { /* позже */ }
+    }
+
+    async function renderNotifMenu() {
+        const A = window.Auth;
+        if (!notifMenu || !A.me) return;
+        notifMenu.innerHTML = `
+<div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+  <span class="text-sm font-bold text-white">Уведомления</span>
+  <button type="button" data-readall class="text-xs text-indigo-400 hover:underline">Прочитать все</button>
+</div>
+<div data-list class="max-h-[60vh] overflow-y-auto"><div class="p-4 text-xs text-slate-500">Загрузка...</div></div>
+<div data-push class="border-t border-slate-800 px-4 py-3 text-xs text-slate-400"></div>`;
+        notifMenu.querySelector('[data-readall]').onclick = async () => {
+            await A.rpc('notif_read', { p_token: A.token, p_id: null }).catch(() => {});
+            setBadge(0);
+            notifMenu.querySelectorAll('[data-unread]').forEach(d => d.remove());
+        };
+        // Push
+        const pushBox = notifMenu.querySelector('[data-push]');
+        const sub = await currentSub().catch(() => null);
+        const on = !!sub && window.Notification && Notification.permission === 'granted';
+        pushBox.innerHTML = on
+            ? `<div class="flex items-center justify-between gap-2"><span class="text-emerald-400"><i class="ph ph-bell-ringing"></i> Уведомления на этом устройстве включены</span><button type="button" data-pushoff class="text-slate-400 hover:text-red-400">Выключить</button></div>`
+            : `<div class="flex items-center justify-between gap-2"><span>Получать уведомления на телефон или компьютер, даже когда сайт закрыт</span><button type="button" data-pushon class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Включить</button></div>
+               ${isIOS && !standalone ? '<div class="mt-2 text-[11px] text-slate-500">iPhone: сначала «Поделиться» → «На экран Домой» и откройте сайт с иконки.</div>' : ''}`;
+        const offBtn = pushBox.querySelector('[data-pushoff]');
+        const onBtn = pushBox.querySelector('[data-pushon]');
+        if (offBtn) offBtn.onclick = disablePush;
+        if (onBtn) onBtn.onclick = enablePush;
+        // Список
+        const list = notifMenu.querySelector('[data-list]');
+        let items = [];
+        try { items = await A.rpc('notif_list', { p_token: A.token }); } catch (e) {
+            list.innerHTML = '<div class="p-4 text-xs text-red-400">Не удалось загрузить уведомления</div>';
+            return;
+        }
+        if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Пока ничего нет. Здесь появятся ответы, упоминания и оценки ваших сообщений.</div>'; return; }
+        const ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text' };
+        list.innerHTML = '';
+        items.forEach(n => {
+            const a = document.createElement('a');
+            a.href = n.url || '#';
+            a.className = 'flex gap-3 px-4 py-3 border-b border-slate-800/80 hover:bg-slate-800/70 transition ' + (n.read ? '' : 'bg-indigo-500/[0.06]');
+            a.innerHTML = `<i class="ph ${ICON[n.kind] || 'ph-bell'} text-indigo-400 text-lg mt-0.5 shrink-0"></i>
+<span class="min-w-0 flex-1"><span class="block text-xs text-slate-200 leading-snug break-words"></span><span class="block text-[11px] text-slate-500 mt-0.5">${timeAgo(n.created_at)}</span></span>
+${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-1.5 shrink-0"></span>'}`;
+            a.querySelector('.text-xs').textContent = n.text;
+            a.addEventListener('click', () => {
+                if (!n.read) { A.rpc('notif_read', { p_token: A.token, p_id: n.id }).catch(() => {}); setBadge(Math.max(0, notifCount - 1)); }
+                closeNotif();
+            });
+            list.append(a);
+        });
+    }
+
+    function openNotif() {
+        notifMenu.classList.remove('hidden');
+        notifBtn.setAttribute('aria-expanded', 'true');
+        renderNotifMenu();
+    }
+    function closeNotif() {
+        if (!notifMenu) return;
+        notifMenu.classList.add('hidden');
+        notifBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function setupNotifications() {
+        const A = window.Auth;
+        if (!A) return;
+        const slot = $('notifSlot');
+        slot.innerHTML = `
+<button type="button" class="${ICON_BTN} relative" aria-label="Уведомления" aria-haspopup="menu" aria-expanded="false">
+  <i class="ph ph-bell text-lg"></i>
+  <span data-badge class="site-badge hidden absolute -top-1 -right-1 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center"></span>
+</button>
+<div class="site-pop hidden absolute right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 overflow-hidden" role="menu"></div>`;
+        notifBtn = slot.querySelector('button');
+        notifMenu = slot.querySelector('[role=menu]');
+        notifBtn.onclick = e => { e.stopPropagation(); notifMenu.classList.contains('hidden') ? openNotif() : closeNotif(); };
+        document.addEventListener('click', e => { if (!e.target.closest('#notifSlot')) closeNotif(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNotif(); });
+
+        let lastUser = null;
+        A.onChange(async me => {
+            slot.classList.toggle('hidden', !me);
+            clearInterval(notifTimer);
+            if (!me) {
+                setBadge(0);
+                // Вышел — это устройство больше не получает уведомления прошлого аккаунта
+                if (lastUser) { const sub = await currentSub().catch(() => null); if (sub) A.rpc('push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {}); }
+                lastUser = null;
+                return;
+            }
+            if (lastUser !== me.username) {
+                lastUser = me.username;
+                // Устройство уже подписано — привязываем подписку к текущему аккаунту
+                const sub = await currentSub().catch(() => null);
+                if (sub && Notification.permission === 'granted') {
+                    const j = sub.toJSON();
+                    A.rpc('push_subscribe', { p_token: A.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }).catch(() => {});
+                }
+            }
+            refreshCount();
+            notifTimer = setInterval(refreshCount, 60000);
+        });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCount(); });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupNotifications);
+    else setTimeout(setupNotifications, 0);
+
+    window.Site = { toast, openSearch, enablePush, timeAgo };
 })();

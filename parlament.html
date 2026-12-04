@@ -47,10 +47,23 @@
             background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
         }
 
+        /* ?embed=ID — только схема (для вставки в вики) */
+        html.embed body { background: transparent !important; min-height: 0 !important; }
+        html.embed header, html.embed footer, html.embed #siteFooter, html.embed #toast { display: none !important; }
+        html.embed main { display: block !important; padding: 0 !important; max-width: none !important; }
+        html.embed main > *:not(.embed-keep) { display: none !important; }
+        html.embed .embed-keep > *:not(.embed-keep):not(#svgFrame) { display: none !important; }
+        html.embed .embed-keep { display: block !important; padding: 0 !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; background: transparent !important; }
+        html.embed #svgFrame { min-height: 0 !important; height: 100vh; border: 0 !important; border-radius: 0 !important; padding: 4px !important; }
+        html.embed #parliamentSvg { max-height: 100%; height: 100%; }
+
         .party-row.dragging { opacity: 0.4; border-style: dashed; border-color: #6366f1; }
         .drag-handle { cursor: grab; user-select: none; }
         .drag-handle:active { cursor: grabbing; }
     </style>
+    <script>
+        if (/[?&]embed=\d+/.test(location.search)) document.documentElement.classList.add('embed');
+    </script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
@@ -60,7 +73,7 @@
         <span id="toastMsg" class="text-sm font-medium">Действие выполнено</span>
     </div>
 
-    <script src="/js/site.js?v=1" data-page="parlament" data-subtitle="Генератор парламента"></script>
+    <script src="/js/site.js?v=2" data-page="parlament" data-subtitle="Генератор парламента"></script>
 
     <!-- Main Content Layout -->
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -75,7 +88,10 @@
                 <button type="button" onclick="loadPreset('bundestag')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-200 font-medium transition">Бундестаг · 736</button>
                 <button type="button" onclick="loadPreset('eu')" class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-slate-200 font-medium transition">Европарламент · 720</button>
             </div>
-            <div class="flex items-center gap-2 md:ml-auto shrink-0">
+            <div class="flex items-center gap-2 md:ml-auto shrink-0 flex-wrap">
+                <button type="button" onclick="openSaveDialog()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-lg shadow-indigo-600/30"><i class="ph ph-floppy-disk"></i> Сохранить</button>
+                <button type="button" onclick="openMySchemes()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-folder-open"></i> Мои схемы</button>
+                <button type="button" onclick="openGallery()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-images-square"></i> Галерея</button>
                 <button type="button" onclick="shareLink()" class="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-share-network"></i> Поделиться</button>
                 <button type="button" onclick="if (confirm('Сбросить схему к стандартной?')) loadPreset('danorisia5000')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="ph ph-arrow-counter-clockwise"></i> Сбросить</button>
             </div>
@@ -220,8 +236,8 @@
         </div>
 
         <!-- Right Column: Diagram Viewer & Export -->
-        <div class="lg:col-span-7 flex flex-col gap-4">
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col flex-1">
+        <div class="embed-keep lg:col-span-7 flex flex-col gap-4">
+            <div class="embed-keep bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col flex-1">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                     <div class="flex items-center gap-2">
                         <i class="ph ph-eye text-indigo-400 text-lg"></i>
@@ -257,6 +273,17 @@
 
     <div id="siteFooter"></div>
 
+    <!-- Схемы: сохранение, мои, галерея -->
+    <div id="schemesModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm overflow-y-auto p-2 sm:p-6">
+        <div class="max-w-3xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-2 sm:my-6">
+            <div class="bg-slate-950 border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+                <h2 id="schemesTitle" class="text-base font-bold text-white truncate"></h2>
+                <button type="button" onclick="closeSchemes()" class="text-slate-400 hover:text-white p-1" aria-label="Закрыть"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <div id="schemesBody" class="p-5"></div>
+        </div>
+    </div>
+
     <script>
         let parties = [
             { id: 1, name: 'Левый Фронт', seats: 1200, color: '#ef4444' },
@@ -276,14 +303,204 @@
         let svgHeight = 1050;
         let saveTimer = null;
 
-        window.onload = function() {
+        const urlParams = new URLSearchParams(location.search);
+        const EMBED_ID = /^\d{1,12}$/.test(urlParams.get('embed') || '') ? urlParams.get('embed') : null;
+        let currentScheme = null; // открытая сохранённая схема { id, title, author, is_public }
+
+        window.onload = async function() {
+            if (EMBED_ID) { startEmbed(); return; }
             const fromLink = loadStateFromHash();
-            if (!fromLink) loadStateFromStorage();
+            let fromScheme = false;
+            const sid = urlParams.get('scheme');
+            if (!fromLink && /^\d{1,12}$/.test(sid || '')) fromScheme = await loadScheme(sid);
+            if (!fromLink && !fromScheme) loadStateFromStorage();
             toggleAutoRows();
             renderPartyList();
             updateDiagram();
             if (fromLink) showToast('Схема загружена по ссылке');
         };
+
+        // ---------- Встраивание в вики: /parlament?embed=ID ----------
+        async function startEmbed() {
+            const frame = document.getElementById('svgFrame');
+            let s = null;
+            try { s = await Auth.rpc('parl_get', { p_id: Number(EMBED_ID) }); } catch (e) { /* нет сети */ }
+            if (!s || !applyState(s.data)) {
+                frame.innerHTML = '<div style="color:#94a3b8;font:14px sans-serif;text-align:center">Схема парламента не найдена</div>';
+                return;
+            }
+            toggleAutoRows();
+            updateDiagram();
+            const a = document.createElement('a');
+            a.href = '/parlament?scheme=' + s.id;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Открыть в генераторе ↗';
+            a.style.cssText = 'position:absolute;right:8px;bottom:6px;font:600 11px sans-serif;color:#818cf8;text-decoration:none;background:rgba(7,13,25,.7);padding:3px 8px;border-radius:6px';
+            frame.append(a);
+        }
+
+        // ---------- Схемы в аккаунте ----------
+        async function loadScheme(id) {
+            try {
+                const s = await Auth.rpc('parl_get', { p_id: Number(id) });
+                if (!s) { showToast('Схема не найдена — возможно, её удалили'); return false; }
+                if (!applyState(s.data)) return false;
+                currentScheme = { id: s.id, title: s.title, author: s.author, is_public: s.is_public };
+                history.replaceState(null, '', location.pathname);
+                showToast(`Открыта схема «${s.title}»`);
+                return true;
+            } catch (e) { showToast('Не удалось загрузить схему'); return false; }
+        }
+
+        const schemeUrl = id => location.origin + '/parlament?scheme=' + id;
+        function openSchemes(title) {
+            document.getElementById('schemesTitle').textContent = title;
+            document.getElementById('schemesBody').innerHTML = '<div class="text-sm text-slate-500">Загрузка...</div>';
+            document.getElementById('schemesModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeSchemes() {
+            document.getElementById('schemesModal').classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+        document.getElementById('schemesModal').addEventListener('click', e => { if (e.target.id === 'schemesModal') closeSchemes(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSchemes(); });
+
+        function needLogin() {
+            if (window.Auth && Auth.me) return false;
+            showToast('Войдите в аккаунт, чтобы сохранять схемы');
+            if (window.Auth) Auth.openLogin('login');
+            return true;
+        }
+
+        function copy(text, msg) {
+            if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast(msg), () => prompt('Скопируйте:', text));
+            else prompt('Скопируйте:', text);
+        }
+
+        // Полоска цветов фракций — маленький предпросмотр схемы
+        function colorBar(data) {
+            const ps = (data && Array.isArray(data.parties)) ? data.parties : [];
+            const total = ps.reduce((s, p) => s + (parseInt(p.seats, 10) || 0), 0) || 1;
+            return `<div class="flex h-2.5 rounded-full overflow-hidden bg-slate-800">${ps.map(p =>
+                `<span style="width:${((parseInt(p.seats, 10) || 0) / total * 100).toFixed(2)}%;background:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#64748b'}"></span>`).join('')}</div>
+                <div class="text-[11px] text-slate-500 mt-1">${total.toLocaleString('ru-RU')} мест · ${ps.length} фракций</div>`;
+        }
+
+        function savedInfo(id) {
+            return `<div class="space-y-3">
+  <div class="p-3 rounded-xl bg-emerald-950/40 border border-emerald-800/50 text-sm text-emerald-300"><i class="ph ph-check-circle"></i> Схема сохранена под номером <b>${id}</b>.</div>
+  <div class="text-xs text-slate-400">Ссылка на схему:</div>
+  <div class="flex gap-2"><input readonly value="${escapeHtml(schemeUrl(id))}" class="flex-1 bg-slate-950 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-mono">
+    <button type="button" onclick="copy('${schemeUrl(id)}','Ссылка скопирована')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold">Копировать</button></div>
+  <div class="text-xs text-slate-400">Вставить в статью вики:</div>
+  <div class="flex gap-2"><input readonly value="[[parl:${id}]]" class="flex-1 bg-slate-950 border border-slate-700 text-amber-300 rounded-lg px-3 py-2 text-xs font-mono">
+    <button type="button" onclick="copy('[[parl:${id}]]','Код для вики скопирован')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold">Копировать</button></div>
+</div>`;
+        }
+
+        function openSaveDialog() {
+            if (needLogin()) return;
+            const mine = currentScheme && currentScheme.author === Auth.me.username;
+            openSchemes(mine ? `Сохранить «${currentScheme.title}»` : 'Сохранить схему в аккаунт');
+            const body = document.getElementById('schemesBody');
+            body.innerHTML = `
+<form id="saveForm" class="space-y-4">
+  <label class="block text-xs font-semibold text-slate-300">Название
+    <input name="title" maxlength="120" required class="mt-1 w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></label>
+  <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+    <input type="checkbox" name="pub" class="rounded border-slate-700 bg-slate-900 text-indigo-600"> Показывать в общей галерее
+  </label>
+  <p class="text-[11px] text-slate-500">Даже без галереи схему можно открыть по ссылке и вставить в вики.</p>
+  <p data-err class="hidden text-xs text-red-400"></p>
+  <div class="flex justify-end gap-2 flex-wrap">
+    ${mine ? '<button type="button" data-new class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">Сохранить как новую</button>' : ''}
+    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl">${mine ? 'Обновить схему' : 'Сохранить'}</button>
+  </div>
+</form>`;
+            const f = document.getElementById('saveForm');
+            f.elements.title.value = mine ? currentScheme.title : (document.getElementById('cfgTitle').value.trim() || 'Моя схема');
+            f.elements.pub.checked = mine ? !!currentScheme.is_public : false;
+            const save = async asNew => {
+                const err = f.querySelector('[data-err]');
+                err.classList.add('hidden');
+                try {
+                    const id = await Auth.rpc('parl_save', {
+                        p_token: Auth.token, p_id: (mine && !asNew) ? currentScheme.id : null,
+                        p_title: f.elements.title.value, p_data: getState(), p_public: f.elements.pub.checked
+                    });
+                    currentScheme = { id, title: f.elements.title.value.trim(), author: Auth.me.username, is_public: f.elements.pub.checked };
+                    body.innerHTML = savedInfo(id);
+                } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+            };
+            f.onsubmit = e => { e.preventDefault(); save(false); };
+            const nb = f.querySelector('[data-new]');
+            if (nb) nb.onclick = () => save(true);
+            f.elements.title.focus();
+        }
+
+        function schemeCard(s, own) {
+            const card = document.createElement('div');
+            card.className = 'bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3';
+            card.innerHTML = `
+<div class="flex items-start justify-between gap-2">
+  <div class="min-w-0"><div class="text-sm font-bold text-white truncate">${escapeHtml(s.title)}</div>
+    <div class="text-[11px] text-slate-500">${own ? (s.is_public ? '🌐 в галерее' : '🔒 по ссылке') : 'автор: ' + escapeHtml(s.author)} · №${s.id} · ${new Date(s.updated_at).toLocaleDateString('ru-RU')}</div></div>
+</div>
+${colorBar(s.data)}
+<div class="flex flex-wrap gap-2">
+  <button type="button" data-open class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold">Открыть</button>
+  <button type="button" data-link class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold">Ссылка</button>
+  <button type="button" data-wiki class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-lg text-xs font-semibold">Код для вики</button>
+  ${own || (window.Auth && Auth.isAdmin) ? '<button type="button" data-del class="ml-auto px-3 py-1.5 text-slate-500 hover:text-red-400 text-xs font-semibold"><i class="ph ph-trash"></i> Удалить</button>' : ''}
+</div>`;
+            card.querySelector('[data-open]').onclick = () => {
+                if (!applyState(s.data)) return;
+                currentScheme = { id: s.id, title: s.title, author: s.author || (Auth.me && Auth.me.username), is_public: s.is_public };
+                toggleAutoRows();
+                renderPartyList();
+                updateDiagram();
+                closeSchemes();
+                showToast(`Открыта схема «${s.title}»`);
+            };
+            card.querySelector('[data-link]').onclick = () => copy(schemeUrl(s.id), 'Ссылка скопирована');
+            card.querySelector('[data-wiki]').onclick = () => copy(`[[parl:${s.id}]]`, 'Код для вики скопирован — вставьте его в текст статьи');
+            const del = card.querySelector('[data-del]');
+            if (del) del.onclick = async () => {
+                if (!confirm(`Удалить схему «${s.title}»? Встроенные в вики копии перестанут показываться.`)) return;
+                try {
+                    await Auth.rpc('parl_delete', { p_token: Auth.token, p_id: s.id });
+                    if (currentScheme && currentScheme.id === s.id) currentScheme = null;
+                    card.remove();
+                    showToast('Схема удалена');
+                } catch (e) { showToast(e.message); }
+            };
+            return card;
+        }
+
+        async function renderSchemeList(loader, own, empty) {
+            const body = document.getElementById('schemesBody');
+            let list;
+            try { list = await loader(); } catch (e) { body.innerHTML = '<div class="text-sm text-red-400">Не удалось загрузить схемы</div>'; return; }
+            body.innerHTML = '';
+            if (!list.length) { body.innerHTML = `<div class="text-sm text-slate-500 text-center py-6">${empty}</div>`; return; }
+            const grid = document.createElement('div');
+            grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+            list.forEach(s => grid.append(schemeCard(s, own)));
+            body.append(grid);
+        }
+
+        function openMySchemes() {
+            if (needLogin()) return;
+            openSchemes('Мои схемы');
+            renderSchemeList(() => Auth.rpc('parl_mine', { p_token: Auth.token }), true, 'Сохранённых схем пока нет. Соберите парламент и нажмите «Сохранить».');
+        }
+
+        function openGallery() {
+            openSchemes('Галерея схем');
+            renderSchemeList(() => Auth.rpc('parl_public'), false, 'В галерее пока пусто. Сохраните схему с галочкой «Показывать в общей галерее» — она появится здесь.');
+        }
 
         // ---------- Сохранение: в браузере и ссылкой ----------
         function getState() {
@@ -321,6 +538,7 @@
         }
 
         function saveState() {
+            if (EMBED_ID) return; // встроенная схема не трогает сохранённую в браузере
             clearTimeout(saveTimer);
             saveTimer = setTimeout(() => {
                 try { localStorage.setItem(STATE_KEY, JSON.stringify(getState())); } catch (e) { /* хранилище недоступно */ }
@@ -737,6 +955,6 @@
             return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
         }
     </script>
-    <script src="/js/auth.js?v=4"></script>
+    <script src="/js/auth.js?v=5"></script>
 </body>
 </html>

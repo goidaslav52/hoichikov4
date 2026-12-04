@@ -32,7 +32,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=1" data-page="forum" data-subtitle="Форум"></script>
+    <script src="/js/site.js?v=2" data-page="forum" data-subtitle="Форум"></script>
 
     <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-5">
 
@@ -50,10 +50,14 @@
             </div>
 
             <form id="newTopicForm" class="hidden bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 shadow-xl space-y-3">
-                <input name="title" type="text" maxlength="150" required placeholder="Название темы"
-                    class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input name="title" type="text" maxlength="150" required placeholder="Название темы"
+                        class="flex-1 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <select name="category" id="newTopicCat" class="bg-slate-950 border border-slate-700 text-slate-200 rounded-xl px-3 py-2 text-sm outline-none"></select>
+                </div>
                 <textarea name="body" rows="5" maxlength="5000" required placeholder="Текст первого сообщения"
                     class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                <p data-fmt-hint></p>
                 <p data-error class="hidden text-xs text-red-400"></p>
                 <div class="flex items-center justify-between gap-2">
                     <span class="hidden sm:inline text-[11px] text-slate-500">Ctrl + Enter — отправить</span>
@@ -64,10 +68,20 @@
                 </div>
             </form>
 
-            <div class="relative">
-                <i class="ph ph-magnifying-glass absolute left-3.5 top-3 text-slate-500 text-sm"></i>
-                <input type="search" id="topicSearch" placeholder="Поиск по темам и авторам..."
-                    class="w-full bg-slate-900 border border-slate-800 text-slate-200 placeholder-slate-500 rounded-xl pl-10 pr-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            <div id="catTabs" class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1"></div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+                <div class="relative flex-1">
+                    <i class="ph ph-magnifying-glass absolute left-3.5 top-3 text-slate-500 text-sm"></i>
+                    <input type="search" id="topicSearch" placeholder="Поиск по темам и авторам..."
+                        class="w-full bg-slate-900 border border-slate-800 text-slate-200 placeholder-slate-500 rounded-xl pl-10 pr-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <select id="topicSort" class="bg-slate-900 border border-slate-800 text-slate-200 rounded-xl px-3 py-2.5 text-sm outline-none" aria-label="Сортировка тем">
+                    <option value="active">Активные</option>
+                    <option value="hot">Горячие</option>
+                    <option value="new">Новые</option>
+                    <option value="top">Лучшие</option>
+                </select>
             </div>
 
             <div id="topicList" class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl divide-y divide-slate-800 overflow-hidden">
@@ -83,7 +97,8 @@
                     <h1 id="topicTitle" class="text-2xl font-extrabold text-white break-words"></h1>
                     <div id="topicMeta" class="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap"></div>
                 </div>
-                <div id="topicAdmin" class="hidden flex gap-2 shrink-0">
+                <div id="topicAdmin" class="hidden flex gap-2 shrink-0 flex-wrap">
+                    <select id="topicCatSel" class="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none" aria-label="Раздел темы"></select>
                     <button type="button" id="btnPin" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"></button>
                     <button type="button" id="btnLock" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"></button>
                 </div>
@@ -96,6 +111,7 @@
             <form id="replyForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
                 <textarea name="body" rows="3" maxlength="5000" required placeholder="Написать комментарий"
                     class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                <p data-fmt-hint></p>
                 <p data-error class="hidden text-xs text-red-400"></p>
                 <div class="flex items-center justify-between gap-2">
                     <span class="hidden sm:inline text-[11px] text-slate-500">Ctrl + Enter — отправить</span>
@@ -142,7 +158,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=4"></script>
+    <script src="/js/auth.js?v=5"></script>
     <script>
         const $ = id => document.getElementById(id);
         let currentTopic = null;   // id темы
@@ -189,12 +205,147 @@
             return a;
         }
 
+        // Аватарки участников: логин (в нижнем регистре) → ссылка на картинку
+        const avatars = new Map();
+        function avatarFace(username, cls) {
+            const url = avatars.get(String(username).toLowerCase());
+            if (url) {
+                const img = el('img', cls + ' shrink-0 object-cover bg-slate-800');
+                img.src = url;
+                img.alt = '';
+                img.loading = 'lazy';
+                img.referrerPolicy = 'no-referrer';
+                img.onerror = () => img.replaceWith(avatarFace.letter(username, cls));
+                return img;
+            }
+            return avatarFace.letter(username, cls);
+        }
+        avatarFace.letter = (username, cls) => el('div', cls + ' shrink-0 bg-gradient-to-tr from-indigo-600 to-violet-500 text-white font-bold flex items-center justify-center', String(username).slice(0, 1).toUpperCase());
+
         function avatar(username, size) {
-            const a = el('a', size + ' shrink-0 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white font-bold flex items-center justify-center hover:opacity-80 transition', String(username).slice(0, 1).toUpperCase());
+            const a = el('a', 'shrink-0 hover:opacity-80 transition');
             a.href = '#user-' + encodeURIComponent(username);
             a.title = 'Профиль ' + username;
+            a.append(avatarFace(username, size + ' rounded-full'));
             return a;
         }
+
+        // ---------- Разделы ----------
+        const CATS = [
+            ['general', 'Общее', 'ph-chats'],
+            ['news', 'Новости', 'ph-megaphone'],
+            ['wiki', 'Вики', 'ph-book-open-text'],
+            ['politics', 'Политика', 'ph-bank'],
+            ['offtopic', 'Оффтоп', 'ph-coffee']
+        ];
+        const catName = id => (CATS.find(c => c[0] === id) || CATS[0])[1];
+        const catIcon = id => (CATS.find(c => c[0] === id) || CATS[0])[2];
+        let catFilter = 'all';
+        function fillCatSelect(sel, value) {
+            sel.innerHTML = '';
+            CATS.forEach(([id, name]) => {
+                if (id === 'news' && !Auth.isAdmin && value !== 'news') return; // «Новости» пишет только администрация
+                const o = el('option', null, name);
+                o.value = id;
+                sel.append(o);
+            });
+            sel.value = value || 'general';
+        }
+        function renderCatTabs() {
+            const box = $('catTabs');
+            box.innerHTML = '';
+            [['all', 'Все темы', 'ph-squares-four']].concat(CATS).forEach(([id, name, icon]) => {
+                const n = id === 'all' ? allTopics.length : allTopics.filter(t => (t.category || 'general') === id).length;
+                const b = el('button', 'shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 ' +
+                    (catFilter === id ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'));
+                b.type = 'button';
+                b.innerHTML = `<i class="ph ${icon}"></i>`;
+                b.append(name, el('span', 'opacity-60 font-mono', String(n)));
+                b.onclick = () => { catFilter = id; renderTopics(); };
+                box.append(b);
+            });
+        }
+
+        // ---------- Оформление текста ----------
+        // **жирный**  *курсив*  ~~зачёркнутый~~  ||спойлер||  > цитата  @ник  ссылки; ссылка на картинку показывается картинкой
+        const IMG_RE = /\.(png|jpe?g|gif|webp|avif)(\?[^\s]*)?$/i;
+        const INLINE_RE = /(\bhttps?:\/\/[^\s<>"'«»]+)|@([A-Za-z0-9_]{2,32})|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\|\|([^|\n]+?)\|\||\*([^*\s][^*\n]*?)\*/g;
+        function inlineFmt(text, out, noImg) {
+            let last = 0, m;
+            INLINE_RE.lastIndex = 0;
+            const re = new RegExp(INLINE_RE.source, 'g');
+            while ((m = re.exec(text))) {
+                const offset = m.index;
+                if (m[2] && offset > 0 && /[\w@.]/.test(text[offset - 1])) continue; // это почта, а не упоминание
+                out.append(text.slice(last, offset));
+                last = offset + m[0].length;
+                if (m[1]) {
+                    let url = m[1], trail = '';
+                    for (;;) {
+                        const ch = url.slice(-1);
+                        const extraParen = ch === ')' && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length;
+                        if (/[.,!?;:\]]/.test(ch) || extraParen) { trail = ch + trail; url = url.slice(0, -1); } else break;
+                    }
+                    const a = el('a', 'text-indigo-400 hover:underline break-all');
+                    a.href = url;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer nofollow ugc';
+                    if (!noImg && IMG_RE.test(url)) {
+                        a.className = 'block my-2 w-fit';
+                        const img = el('img', 'max-h-80 max-w-full rounded-xl border border-slate-800');
+                        img.src = url;
+                        img.alt = 'Картинка';
+                        img.loading = 'lazy';
+                        img.referrerPolicy = 'no-referrer';
+                        img.onerror = () => { a.className = 'text-indigo-400 hover:underline break-all'; a.textContent = url; };
+                        a.append(img);
+                    } else a.textContent = url;
+                    out.append(a, trail);
+                } else if (m[2]) {
+                    out.append(userLink(m[2], 'text-indigo-300 font-semibold hover:underline'));
+                    out.lastChild.textContent = '@' + m[2];
+                } else if (m[3]) { const b = el('strong', 'font-bold text-slate-100'); inlineFmt(m[3], b, true); out.append(b); }
+                else if (m[4]) { const s = el('s', 'opacity-70'); inlineFmt(m[4], s, true); out.append(s); }
+                else if (m[5]) {
+                    const s = el('span', 'rounded px-1 bg-slate-600 text-transparent cursor-pointer select-none transition', m[5]);
+                    s.title = 'Спойлер — нажмите, чтобы показать';
+                    s.onclick = e => { e.preventDefault(); s.className = 'rounded px-1 bg-slate-800/80'; s.title = ''; s.onclick = null; };
+                    out.append(s);
+                } else if (m[6]) { const i = el('em', 'italic'); inlineFmt(m[6], i, true); out.append(i); }
+            }
+            out.append(text.slice(last));
+        }
+        function richText(text) {
+            const frag = document.createDocumentFragment();
+            const lines = String(text).split('\n');
+            let buf = [], quote = null;
+            const flushText = () => {
+                if (!buf.length) return;
+                const span = el('span');
+                inlineFmt(buf.join('\n'), span);
+                frag.append(span);
+                buf = [];
+            };
+            lines.forEach(line => {
+                const q = line.match(/^\s*(?:>|&gt;)\s?(.*)$/);
+                if (q) {
+                    flushText();
+                    if (!quote) { quote = el('blockquote', 'my-1.5 border-l-2 border-indigo-500/60 bg-slate-950/50 rounded-r-lg pl-3 pr-2 py-1 text-slate-400'); frag.append(quote); }
+                    else quote.append('\n');
+                    inlineFmt(q[1], quote);
+                } else {
+                    quote = null;
+                    buf.push(line);
+                }
+            });
+            flushText();
+            return frag;
+        }
+        const linkify = richText;
+        document.querySelectorAll('[data-fmt-hint]').forEach(p => {
+            p.className = 'text-[11px] text-slate-500 leading-relaxed';
+            p.innerHTML = '<b>**жирный**</b> · <i>*курсив*</i> · ~~зачёркнутый~~ · ||спойлер|| · &gt; цитата · @ник — упомянуть · ссылка на картинку (.png, .jpg, .gif) станет картинкой';
+        });
 
         function fmtDate(iso) {
             return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -236,7 +387,7 @@
             users.forEach(u => {
                 const a = el('a', 'flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-slate-800/50 transition');
                 a.href = '#user-' + encodeURIComponent(u.username);
-                const av = el('div', 'w-9 h-9 shrink-0 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white text-sm font-bold flex items-center justify-center', u.username.slice(0, 1).toUpperCase());
+                const av = avatarFace(u.username, 'w-9 h-9 rounded-full text-sm');
                 const mid = el('div', 'flex-1 min-w-0');
                 const name = el('div', 'text-sm font-semibold text-slate-100 flex items-center gap-1.5');
                 name.append(el('span', 'truncate', u.username));
@@ -280,21 +431,73 @@
             const me = Auth.me;
             const isMe = me && me.username === p.username;
             const top = el('div', 'flex flex-col sm:flex-row sm:items-center gap-4');
-            const av = el('div', 'w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white text-2xl font-extrabold flex items-center justify-center shadow-lg shadow-indigo-600/30', p.username.slice(0, 1).toUpperCase());
+            if (p.avatar_url) avatars.set(p.username.toLowerCase(), p.avatar_url);
+            else avatars.delete(p.username.toLowerCase());
+            const av = avatarFace(p.username, 'w-16 h-16 rounded-2xl text-2xl font-extrabold shadow-lg shadow-indigo-600/30');
             const info = el('div', 'flex-1 min-w-0');
             const name = el('h1', 'text-xl font-extrabold text-white flex items-center gap-2 flex-wrap');
             name.append(el('span', 'break-all', p.username));
             const rb = roleBadge(p.role); if (rb) name.append(rb);
             if (isMe) name.append(el('span', 'text-xs text-slate-500 font-normal', '(это вы)'));
             info.append(name, el('div', 'text-xs text-slate-500 mt-1', 'Зарегистрирован ' + fmtDate(p.created_at)));
-            const stats = el('div', 'flex gap-3');
-            [['Темы', p.topics], ['Сообщения', p.posts], ['Карма', p.karma ?? 0]].forEach(([l, v]) => {
-                const s = el('div', 'bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-center');
-                s.append(el('div', 'text-lg font-extrabold text-white font-mono', String(v)), el('div', 'text-[10px] text-slate-500 uppercase tracking-wider', l));
+            if (p.bio) info.append(el('p', 'text-sm text-slate-300 mt-2 whitespace-pre-line break-words', p.bio));
+            const stats = el('div', 'grid grid-cols-4 gap-2 sm:flex sm:gap-3');
+            [['Темы', p.topics], ['Сообщения', p.posts], ['Карма', p.karma ?? 0], ['Правки вики', p.wiki_edits ?? 0]].forEach(([l, v]) => {
+                const s = el('div', 'bg-slate-950 border border-slate-800 rounded-xl px-2 sm:px-4 py-2 text-center');
+                s.append(el('div', 'text-lg font-extrabold text-white font-mono', String(v)), el('div', 'text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wider leading-tight', l));
                 stats.append(s);
             });
             top.append(av, info, stats);
             card.append(top);
+
+            // Значки за активность
+            const badges = activityBadges(p);
+            if (badges.length) {
+                const row = el('div', 'mt-4 flex flex-wrap gap-2');
+                badges.forEach(([icon, title, hint]) => {
+                    const b = el('span', 'px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-xs text-slate-200 flex items-center gap-1.5');
+                    b.title = hint;
+                    b.append(icon + ' ', title);
+                    row.append(b);
+                });
+                card.append(row);
+            }
+
+            // Своё оформление профиля
+            if (isMe) {
+                const edit = el('button', 'mt-4 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition');
+                edit.type = 'button';
+                edit.innerHTML = '<i class="ph ph-pencil-simple"></i> Оформить профиль';
+                edit.onclick = () => {
+                    edit.remove();
+                    const f = el('form', 'mt-4 pt-4 border-t border-slate-800 space-y-3');
+                    f.innerHTML = `
+<label class="block text-xs text-slate-400">Ссылка на аватарку (https://..., картинка .png / .jpg / .gif)
+  <input name="avatar" type="url" maxlength="500" placeholder="https://..." class="mt-1 w-full bg-slate-950 border border-slate-700 text-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></label>
+<label class="block text-xs text-slate-400">О себе
+  <textarea name="bio" rows="3" maxlength="300" placeholder="Пара слов о себе" class="mt-1 w-full bg-slate-950 border border-slate-700 text-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea></label>
+<p data-error class="hidden text-xs text-red-400"></p>
+<div class="flex justify-end gap-2">
+  <button type="button" data-cancel class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
+  <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition">Сохранить</button>
+</div>`;
+                    f.elements.avatar.value = p.avatar_url || '';
+                    f.elements.bio.value = p.bio || '';
+                    f.querySelector('[data-cancel]').onclick = () => renderProfile(p);
+                    f.onsubmit = async e => {
+                        e.preventDefault();
+                        showError(f, '');
+                        try {
+                            await Auth.rpc('account_update_profile', { p_token: Auth.token, p_avatar_url: f.elements.avatar.value.trim(), p_bio: f.elements.bio.value.trim() });
+                            Site.toast('Профиль сохранён');
+                            loadProfile(p.username);
+                        } catch (er) { showError(f, er.message); }
+                    };
+                    card.append(f);
+                    f.elements.avatar.focus();
+                };
+                card.append(edit);
+            }
 
             // Действия администратора
             if (Auth.isAdmin && !isMe && p.role !== 'owner') {
@@ -370,31 +573,6 @@
             });
         }
 
-        // Текст сообщения: ссылки http(s) становятся кликабельными, остальное — обычный текст
-        const URL_RE = /\bhttps?:\/\/[^\s<>"'«»]+/gi;
-        function linkify(text) {
-            const frag = document.createDocumentFragment();
-            let last = 0;
-            text.replace(URL_RE, (m, offset) => {
-                let url = m, trail = '';
-                for (;;) {
-                    const ch = url.slice(-1);
-                    const extraParen = ch === ')' && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length;
-                    if (/[.,!?;:\]]/.test(ch) || extraParen) { trail = ch + trail; url = url.slice(0, -1); } else break;
-                }
-                frag.append(text.slice(last, offset));
-                const a = el('a', 'text-indigo-400 hover:underline break-all', url);
-                a.href = url;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer nofollow ugc';
-                frag.append(a, trail);
-                last = offset + m.length;
-                return m;
-            });
-            frag.append(text.slice(last));
-            return frag;
-        }
-
         function showError(form, msg) {
             const e = form.querySelector('[data-error]');
             e.textContent = msg || '';
@@ -408,11 +586,34 @@
         }
 
         async function loadStaff() {
-            try {
-                const list = await Auth.rpc('forum_staff');
-                staff.clear();
-                list.forEach(s => staff.set(s.username.toLowerCase(), s.role));
-            } catch (e) { /* без значков */ }
+            const [list, users] = await Promise.all([
+                Auth.rpc('forum_staff').catch(() => null),
+                Auth.rpc('users_list').catch(() => null)
+            ]);
+            if (list) { staff.clear(); list.forEach(s => staff.set(s.username.toLowerCase(), s.role)); }
+            if (users) {
+                allUsers = users;
+                users.forEach(u => { if (u.avatar_url) avatars.set(u.username.toLowerCase(), u.avatar_url); });
+            }
+        }
+
+        // Значки за активность: [значок, название, за что]
+        function activityBadges(p) {
+            const out = [];
+            const days = (Date.now() - new Date(p.created_at)) / 86400000;
+            const posts = p.posts || 0, karma = p.karma || 0, edits = p.wiki_edits || 0, topics = p.topics || 0;
+            if (days >= 365) out.push(['🏛️', 'Старожил', 'На сайте больше года']);
+            else if (days >= 30) out.push(['📅', 'Свой человек', 'На сайте больше месяца']);
+            if (posts >= 500) out.push(['🔥', 'Легенда форума', '500+ сообщений']);
+            else if (posts >= 100) out.push(['💬', 'Ветеран', '100+ сообщений']);
+            else if (posts >= 10) out.push(['✍️', 'Активный', '10+ сообщений']);
+            if (topics >= 10) out.push(['🎤', 'Заводила', '10+ тем']);
+            if (karma >= 100) out.push(['⭐', 'Звезда', 'Карма 100+']);
+            else if (karma >= 20) out.push(['👍', 'Уважаемый', 'Карма 20+']);
+            if (edits >= 50) out.push(['📚', 'Летописец', '50+ правок в вики']);
+            else if (edits >= 5) out.push(['📖', 'Вики-автор', '5+ правок в вики']);
+            else if (edits >= 1) out.push(['🖋️', 'Первая правка', 'Правил вики']);
+            return out;
         }
 
         // ---------- Список тем ----------
@@ -426,13 +627,33 @@
             }
         }
 
+        let topicSort = 'active';
+        try { topicSort = localStorage.getItem('hoichikov4_tsort') || 'active'; } catch (e) {}
+        $('topicSort').value = topicSort;
+        $('topicSort').onchange = () => {
+            topicSort = $('topicSort').value;
+            try { localStorage.setItem('hoichikov4_tsort', topicSort); } catch (e) {}
+            renderTopics();
+        };
+        // «Горячие»: рейтинг и активность, свежие темы выше
+        const hotness = t => ((t.score || 0) + (t.posts_count || 0) * 0.5 + 1) / Math.pow((Date.now() - new Date(t.last_post_at)) / 3600000 + 2, 1.3);
+
         function renderTopics() {
             const list = $('topicList');
             const q = $('topicSearch').value.trim().toLowerCase();
-            const topics = q ? allTopics.filter(t => (t.title + ' ' + t.author).toLowerCase().includes(q)) : allTopics;
+            renderCatTabs();
+            let topics = catFilter === 'all' ? allTopics.slice() : allTopics.filter(t => (t.category || 'general') === catFilter);
+            if (q) topics = topics.filter(t => (t.title + ' ' + t.author).toLowerCase().includes(q));
+            const by = {
+                active: (a, b) => new Date(b.last_post_at) - new Date(a.last_post_at),
+                new: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+                top: (a, b) => (b.score || 0) - (a.score || 0) || new Date(b.created_at) - new Date(a.created_at),
+                hot: (a, b) => hotness(b) - hotness(a)
+            }[topicSort] || (() => 0);
+            topics.sort((a, b) => (b.pinned - a.pinned) || by(a, b));
             list.innerHTML = '';
             if (!topics.length) {
-                list.append(el('div', 'p-8 text-sm text-slate-500 text-center', q ? 'Ничего не найдено' : 'Тем пока нет. Создайте первую!'));
+                list.append(el('div', 'p-8 text-sm text-slate-500 text-center', q ? 'Ничего не найдено' : catFilter !== 'all' ? 'В этом разделе пока нет тем.' : 'Тем пока нет. Создайте первую!'));
                 return;
             }
             topics.forEach(t => {
@@ -440,18 +661,23 @@
                 a.href = '#topic-' + t.id;
                 const icon = el('div', 'w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center ' +
                     (t.pinned ? 'bg-amber-950/60 border-amber-800/60 text-amber-400' : 'bg-indigo-950 border-indigo-800/60 text-indigo-400'));
-                icon.innerHTML = `<i class="ph ${t.pinned ? 'ph-push-pin' : t.locked ? 'ph-lock-simple' : 'ph-chat-text'} text-lg"></i>`;
+                icon.innerHTML = `<i class="ph ${t.pinned ? 'ph-push-pin' : t.locked ? 'ph-lock-simple' : catIcon(t.category || 'general')} text-lg"></i>`;
                 const mid = el('div', 'flex-1 min-w-0');
                 const title = el('div', 'text-sm font-semibold text-slate-100 truncate flex items-center gap-1.5');
                 if (t.locked) title.append(el('i', 'ph ph-lock-simple text-slate-500 shrink-0'));
                 title.append(el('span', 'truncate', t.title));
                 const meta = el('div', 'text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap');
+                if (catFilter === 'all') meta.append(el('span', 'px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-semibold', catName(t.category || 'general')));
                 meta.append(el('span', null, t.author));
                 const b = badge(t.author); if (b) meta.append(b);
                 meta.append(el('span', null, '· ' + timeAgo(t.created_at)));
                 mid.append(title, meta);
                 const right = el('div', 'text-right shrink-0');
-                right.append(el('div', 'text-xs font-semibold text-slate-300', `${t.posts_count} ${postsWord(t.posts_count)}`));
+                const sc = t.score || 0;
+                const top = el('div', 'text-xs font-semibold text-slate-300 flex items-center justify-end gap-2');
+                if (sc) top.append(el('span', 'font-mono ' + (sc > 0 ? 'text-orange-400' : 'text-indigo-400'), (sc > 0 ? '▲ +' : '▼ ') + sc));
+                top.append(`${t.posts_count} ${postsWord(t.posts_count)}`);
+                right.append(top);
                 right.append(el('div', 'text-[11px] text-slate-500 mt-0.5', timeAgo(t.last_post_at)));
                 a.append(icon, mid, right);
                 list.append(a);
@@ -461,8 +687,10 @@
 
         $('btnNewTopic').onclick = () => {
             if (!requireLogin()) return;
-            $('newTopicForm').classList.toggle('hidden');
-            $('newTopicForm').elements.title.focus();
+            const f = $('newTopicForm');
+            if (f.classList.contains('hidden')) fillCatSelect($('newTopicCat'), catFilter !== 'all' && (catFilter !== 'news' || Auth.isAdmin) ? catFilter : 'general');
+            f.classList.toggle('hidden');
+            f.elements.title.focus();
         };
         $('btnCancelTopic').onclick = () => { $('newTopicForm').reset(); $('newTopicForm').classList.add('hidden'); };
         $('newTopicForm').onsubmit = async (e) => {
@@ -473,7 +701,7 @@
             const btn = f.querySelector('[type=submit]');
             btn.disabled = true;
             try {
-                const id = await Auth.rpc('forum_create_topic', { p_token: Auth.token, p_title: f.elements.title.value, p_body: f.elements.body.value });
+                const id = await Auth.rpc('forum_create_topic', { p_token: Auth.token, p_title: f.elements.title.value, p_body: f.elements.body.value, p_category: f.elements.category.value || 'general' });
                 f.reset();
                 f.classList.add('hidden');
                 location.hash = 'topic-' + id;
@@ -543,6 +771,11 @@
             $('topicTitle').textContent = t.title;
             const meta = $('topicMeta');
             meta.innerHTML = '';
+            const cat = el('span', 'px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-semibold flex items-center gap-1');
+            cat.innerHTML = `<i class="ph ${catIcon(t.category || 'general')}"></i>`;
+            cat.append(catName(t.category || 'general'));
+            meta.append(cat);
+            if (Auth.isAdmin) fillCatSelect($('topicCatSel'), t.category || 'general');
             if (t.pinned) meta.append(el('span', 'text-amber-400 flex items-center gap-1', '📌 Закреплена'));
             if (t.locked) meta.append(el('span', 'text-slate-400 flex items-center gap-1', '🔒 Закрыта'));
             const by = el('span', null, 'Автор: ');
@@ -570,7 +803,29 @@
                 await loadTopic(currentTopic);
             } catch (e) { Site.toast(e.message, true); }
         }
+        $('topicCatSel').onchange = async () => {
+            try {
+                await Auth.rpc('forum_set_topic_category', { p_token: Auth.token, p_topic_id: currentTopic, p_category: $('topicCatSel').value });
+                Site.toast('Тема перенесена в «' + catName($('topicCatSel').value) + '»');
+                await loadTopic(currentTopic);
+            } catch (e) { Site.toast(e.message, true); }
+        };
         $('btnPin').onclick = () => setFlags({ pinned: !topicData.pinned });
+
+        function reportBtn(p) {
+            const b = actionBtn('ph-flag', 'Пожаловаться', 'text-slate-600 hover:text-amber-400');
+            b.querySelector('span').className = 'hidden sm:inline';
+            b.title = 'Пожаловаться администрации';
+            b.onclick = async () => {
+                const reason = prompt('Что не так с сообщением? (спам, оскорбления, ...)');
+                if (reason == null) return;
+                try {
+                    await Auth.rpc('forum_report', { p_token: Auth.token, p_post_id: p.id, p_reason: reason.trim() || 'без причины' });
+                    Site.toast('Жалоба отправлена, администрация посмотрит');
+                } catch (e) { Site.toast(e.message, true); }
+            };
+            return b;
+        }
         $('btnLock').onclick = () => setFlags({ locked: !topicData.locked });
 
         // Дерево: корень — первое сообщение темы; ответы без родителя (старые) — ответы на корень
@@ -703,6 +958,7 @@
             bar.append(el('span', 'text-xs text-slate-500 px-2 flex items-center gap-1', '💬 ' + countDesc(root)));
             if (pr.canEdit) { const e = actionBtn('ph-pencil-simple', 'Изменить'); e.onclick = () => startEdit(body, root, true); bar.append(e); }
             if (pr.canDelete) bar.append(deleteBtn(root, true, false));
+            if (Auth.me && !pr.mine) bar.append(reportBtn(root));
             card.append(head, body, bar);
             list.append(card);
 
@@ -817,6 +1073,7 @@
                 }
                 if (pm.canEdit) { const e = actionBtn('ph-pencil-simple', 'Изменить'); e.onclick = () => startEdit(body, n, false); bar.append(e); }
                 if (pm.canDelete) bar.append(deleteBtn(n, false, n.children.length > 0));
+                if (Auth.me && !pm.mine && !n.deleted) bar.append(reportBtn(n));
                 if (bar.children.length) box.append(bar);
             }
             main.append(box);

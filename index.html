@@ -39,7 +39,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=1" data-page="home" data-subtitle="База знаний"></script>
+    <script src="/js/site.js?v=2" data-page="home" data-subtitle="База знаний"></script>
 
     <!-- Main Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10">
@@ -79,6 +79,23 @@
                 <h2 class="text-lg font-bold text-white flex items-center gap-2">Связь <i class="ph ph-arrow-right text-slate-500 group-hover:text-sky-400 group-hover:translate-x-1 transition"></i></h2>
                 <p class="text-sm text-slate-400 mt-1.5">Почта, личный Telegram и официальный канал с новостями.</p>
             </a>
+        </section>
+
+        <!-- Статья дня (скрыта, пока не загрузится) -->
+        <section id="articleOfDay" class="hidden relative overflow-hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <div class="absolute -bottom-20 -right-16 w-60 h-60 bg-violet-600/10 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="relative flex flex-col sm:flex-row sm:items-start gap-5">
+                <div class="w-14 h-14 shrink-0 rounded-2xl bg-indigo-950 border border-indigo-800/60 text-indigo-400 flex items-center justify-center text-3xl"><i id="aodIcon" class="ph ph-star"></i></div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 mb-1 flex items-center gap-2">Статья дня <span id="aodCat" class="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400 normal-case tracking-normal font-semibold"></span></div>
+                    <a id="aodTitle" class="text-2xl font-extrabold text-white hover:text-indigo-300 transition break-words"></a>
+                    <p id="aodText" class="text-sm text-slate-400 mt-2 leading-relaxed"></p>
+                    <div class="flex flex-wrap gap-2 mt-4">
+                        <a id="aodLink" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5"><i class="ph ph-book-open"></i> Читать</a>
+                        <button type="button" id="aodRandom" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-1.5"><i class="ph ph-shuffle"></i> Случайная статья</button>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <!-- Медиа и карточки (добавляет администратор) -->
@@ -132,7 +149,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=4"></script>
+    <script src="/js/auth.js?v=5"></script>
     <script>
         // ---------- Медиа и карточки ----------
         const mediaSection = document.getElementById('mediaSection');
@@ -290,6 +307,34 @@
                 });
                 document.getElementById('latestArticles').classList.remove('hidden');
             } catch (e) { /* база недоступна — блок остаётся скрытым */ }
+        })();
+
+        // ---------- Статья дня: одна и та же весь день для всех, меняется в полночь ----------
+        (async () => {
+            try {
+                const rows = await Auth.select('wiki_articles?select=id,title,category,content,infobox&order=id.asc');
+                if (!rows.length) return;
+                const day = new Date().toLocaleDateString('sv-SE'); // ГГГГ-ММ-ДД по местному времени
+                let h = 0;
+                for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+                const show = art => {
+                    const text = (new DOMParser().parseFromString(art.content || '', 'text/html').body.textContent || '')
+                        .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (m, id, label) => label || id).replace(/\s+/g, ' ').trim();
+                    const href = '/wiki/#' + encodeURIComponent(art.id);
+                    document.getElementById('aodTitle').textContent = art.title;
+                    document.getElementById('aodTitle').href = href;
+                    document.getElementById('aodLink').href = href;
+                    document.getElementById('aodCat').textContent = art.category || 'Общее';
+                    document.getElementById('aodText').textContent = text.length > 320 ? text.slice(0, 320).replace(/\s\S*$/, '') + '…' : (text || 'Откройте статью, чтобы прочитать.');
+                    const icon = art.infobox && /^ph-[a-z0-9-]+$/.test(art.infobox.icon || '') ? art.infobox.icon : 'ph-star';
+                    document.getElementById('aodIcon').className = 'ph ' + icon;
+                };
+                show(rows[h % rows.length]);
+                document.getElementById('aodRandom').onclick = () => {
+                    location.href = '/wiki/#' + encodeURIComponent(rows[Math.floor(Math.random() * rows.length)].id);
+                };
+                document.getElementById('articleOfDay').classList.remove('hidden');
+            } catch (e) { /* база недоступна */ }
         })();
 
         // ---------- Новое на форуме ----------

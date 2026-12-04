@@ -63,7 +63,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=1" data-page="wiki" data-subtitle="Вики-энциклопедия"></script>
+    <script src="/js/site.js?v=2" data-page="wiki" data-subtitle="Вики-энциклопедия"></script>
 
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
@@ -74,6 +74,20 @@
                 class="hidden w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2">
                 <i class="ph ph-plus-circle text-base"></i> Новая статья
             </button>
+            <!-- Для всех остальных: предложить статью (на проверку или в Telegram) -->
+            <button type="button" id="btnProposeArticle" onclick="openEditor(null, null, 'suggest')"
+                class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2">
+                <i class="ph ph-lightbulb text-base"></i> Предложить статью
+            </button>
+            <!-- Редакторам: очередь предложений и корзина -->
+            <div id="editorTools" class="hidden grid grid-cols-2 gap-2">
+                <button type="button" onclick="openSuggestions()" class="py-2 px-2 bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700/70 transition flex items-center justify-center gap-1.5">
+                    <i class="ph ph-tray text-indigo-400"></i> Предложения <span id="suggCount" class="hidden px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold"></span>
+                </button>
+                <button type="button" onclick="openDeleted()" class="py-2 px-2 bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700/70 transition flex items-center justify-center gap-1.5">
+                    <i class="ph ph-trash text-indigo-400"></i> Удалённые
+                </button>
+            </div>
 
             <div class="relative">
                 <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-sm"></i>
@@ -123,6 +137,12 @@
                             <i class="ph ph-trash"></i> Удалить
                         </button>
                     </div>
+                    <button type="button" id="btnSuggestEdit" onclick="openEditor(currentArticleId, null, 'suggest')" class="hidden px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i class="ph ph-pencil-simple-line"></i> Предложить правку
+                    </button>
+                    <button type="button" id="btnHistory" onclick="openHistory(currentArticleId)" class="hidden px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-lg text-xs flex items-center gap-1.5 transition">
+                        <i class="ph ph-clock-counter-clockwise"></i> История
+                    </button>
                     <button type="button" onclick="copyArticleLink()" class="px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-lg text-xs flex items-center gap-1.5 transition">
                         <i class="ph ph-link"></i> <span id="copyLinkText">Ссылка</span>
                     </button>
@@ -221,12 +241,15 @@
                             <button type="button" onclick="insertImagePrompt()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition flex items-center gap-1">
                                 <i class="ph ph-image"></i> Картинка
                             </button>
+                            <button type="button" onclick="insertParlPrompt()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold rounded-lg transition flex items-center gap-1">
+                                <i class="ph ph-chart-pie-slice"></i> Схема парламента
+                            </button>
                         </div>
 
                         <div id="visualEditor" contenteditable="true" data-placeholder="Начните писать текст статьи здесь..."
                             class="p-4 min-h-[240px] max-h-[55vh] overflow-y-auto outline-none text-sm text-slate-200"></div>
                     </div>
-                    <p class="text-[11px] text-slate-500 mt-1.5">Ссылка на другую статью: <span class="font-mono text-slate-400">[[id|текст]]</span>. Если статьи ещё нет, ссылка будет красной.</p>
+                    <p class="text-[11px] text-slate-500 mt-1.5">Ссылка на другую статью: <span class="font-mono text-slate-400">[[id|текст]]</span>. Если статьи ещё нет, ссылка будет красной. Схема парламента: <span class="font-mono text-slate-400">[[parl:номер]]</span> (номер — из «Мои схемы» в генераторе).</p>
                 </div>
 
                 <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -259,6 +282,12 @@
                     </div>
                 </div>
 
+                <div id="edSuggestBox" class="hidden bg-indigo-950/80 border border-indigo-800/60 rounded-xl p-4 space-y-3">
+                    <p id="edSuggestHint" class="text-xs text-indigo-200 leading-relaxed"></p>
+                    <input type="text" id="edComment" maxlength="500" placeholder="Комментарий для редактора: что изменили и откуда информация (необязательно)"
+                        class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3.5 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
                 <div id="editorErrorBox" class="hidden p-3.5 bg-red-950/90 border border-red-500/60 rounded-xl text-xs text-red-200 flex items-center gap-2.5">
                     <i class="ph ph-warning-circle text-lg text-red-400 shrink-0"></i>
                     <span id="editorErrorText"></span>
@@ -269,8 +298,19 @@
                 <button type="button" id="btnDeleteArticleModal" onclick="deleteArticleDirect(editingArticleId)" class="px-3.5 py-2 bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/60 text-xs font-semibold rounded-xl transition">
                     Удалить
                 </button>
-                <div class="flex items-center gap-2 ml-auto">
+                <div class="flex items-center gap-2 ml-auto flex-wrap justify-end">
                     <button type="button" onclick="closeEditor()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Отмена</button>
+                    <div id="suggestActions" class="hidden flex items-center gap-2 flex-wrap justify-end">
+                        <button type="button" onclick="copySuggestion(false)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-1.5" title="Скопировать текст статьи">
+                            <i class="ph ph-copy"></i> Скопировать
+                        </button>
+                        <button type="button" onclick="copySuggestion(true)" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Скопировать и открыть чат @hoichikov4">
+                            <i class="ph ph-telegram-logo"></i> Скопировать и отправить в Telegram
+                        </button>
+                        <button type="button" id="btnSubmitSuggestion" onclick="submitSuggestion()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-1.5">
+                            <i class="ph ph-paper-plane-tilt"></i> Отправить на проверку
+                        </button>
+                    </div>
                     <button type="button" id="btnSaveArticle" onclick="saveVisualArticle()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition">
                         Опубликовать
                     </button>
@@ -279,7 +319,21 @@
         </div>
     </div>
 
-    <script src="/js/auth.js?v=4"></script>
+    <!-- Панель: история правок / предложения / удалённые статьи -->
+    <div id="wikiPanel" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm overflow-y-auto p-2 sm:p-6">
+        <div class="max-w-5xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-2 sm:my-4">
+            <div class="bg-slate-950 border-b border-slate-800 px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                <h2 id="wikiPanelTitle" class="text-base font-bold text-white truncate"></h2>
+                <button type="button" onclick="closePanel()" class="text-slate-400 hover:text-white p-1" aria-label="Закрыть"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-5 min-h-[50vh]">
+                <div id="wikiPanelList" class="md:col-span-2 border-b md:border-b-0 md:border-r border-slate-800 max-h-[40vh] md:max-h-[75vh] overflow-y-auto divide-y divide-slate-800/80"></div>
+                <div id="wikiPanelPreview" class="md:col-span-3 p-5 max-h-[75vh] overflow-y-auto text-sm text-slate-400"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/auth.js?v=5"></script>
     <script>
         const ID_RE = /^[a-z0-9_-]{1,80}$/;
         const LINK_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
@@ -355,7 +409,19 @@
                 let last = 0;
                 text.replace(LINK_RE, (m, rawId, label, offset) => {
                     frag.append(text.slice(last, offset));
+                    last = offset + m.length;
                     const id = rawId.trim();
+                    // [[parl:12]] — встроенная схема парламента из генератора
+                    const parl = id.match(/^parl:(\d{1,12})$/i);
+                    if (parl) {
+                        const fr = document.createElement('iframe');
+                        fr.src = '/parlament?embed=' + parl[1];
+                        fr.title = label ? label.trim() : 'Схема парламента';
+                        fr.loading = 'lazy';
+                        fr.className = 'block w-full max-w-2xl h-[340px] sm:h-[400px] my-4 rounded-xl border border-slate-800 bg-slate-950';
+                        frag.append(fr);
+                        return m;
+                    }
                     const art = wikiArticles[id];
                     const a = document.createElement('a');
                     a.href = '#' + encodeURIComponent(id);
@@ -363,7 +429,6 @@
                     a.textContent = label ? label.trim() : (art ? art.title : id);
                     if (!art) a.title = `Статья «${id}» ещё не создана`;
                     frag.append(a);
-                    last = offset + m.length;
                     return m;
                 });
                 frag.append(text.slice(last));
@@ -461,7 +526,21 @@
         // =========================================================================
         function updateControls() {
             $('btnNewArticle').classList.toggle('hidden', !canEdit);
+            $('btnProposeArticle').classList.toggle('hidden', canEdit);
+            $('editorTools').classList.toggle('hidden', !canEdit);
             $('adminArticleControls').classList.toggle('hidden', !(canEdit && currentArticleId));
+            $('btnSuggestEdit').classList.toggle('hidden', !!(canEdit || !currentArticleId));
+            $('btnHistory').classList.toggle('hidden', !currentArticleId);
+        }
+
+        async function refreshSuggCount() {
+            const badge = $('suggCount');
+            if (!canEdit) { badge.classList.add('hidden'); return; }
+            try {
+                const n = await Auth.rpc('wiki_suggestions_count', { p_token: Auth.token });
+                badge.textContent = n;
+                badge.classList.toggle('hidden', !n);
+            } catch (e) { badge.classList.add('hidden'); }
         }
 
         function resetView(title, category) {
@@ -539,12 +618,12 @@
             const p = document.createElement('p');
             p.textContent = `Статьи «${id}» пока нет. Выберите статью из списка или воспользуйтесь поиском.`;
             $('artBody').append(p);
-            if (canEdit && ID_RE.test(id)) {
+            if (ID_RE.test(id)) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition inline-flex items-center gap-2';
-                b.innerHTML = '<i class="ph ph-plus-circle"></i> Создать эту статью';
-                b.onclick = () => openEditor(null, id);
+                b.innerHTML = canEdit ? '<i class="ph ph-plus-circle"></i> Создать эту статью' : '<i class="ph ph-lightbulb"></i> Предложить эту статью';
+                b.onclick = () => openEditor(null, id, canEdit ? 'edit' : 'suggest');
                 $('artBody').append(b);
             }
             updateControls();
@@ -681,8 +760,18 @@
             $('editorErrorBox').classList.toggle('hidden', !msg);
         }
 
-        function openEditor(id, presetId) {
-            if (!canEdit) return;
+        // Шаблон для новой статьи, которую предлагает читатель
+        const ARTICLE_TEMPLATE = '<p><b>Название</b> — коротко, что это такое (государство, город, партия, персона...).</p>' +
+            '<h2>Описание</h2><p>Основная информация.</p>' +
+            '<h2>История</h2><p>Как появилось и что происходило.</p>' +
+            '<h2>Интересные факты</h2><ul><li>Факт</li></ul>';
+
+        let editorMode = 'edit'; // edit — редактор публикует сразу; suggest — правка/статья на проверку или в Telegram
+
+        function openEditor(id, presetId, mode = 'edit') {
+            if (mode === 'edit' && !canEdit) mode = 'suggest';
+            editorMode = mode;
+            const suggest = mode === 'suggest';
             editingArticleId = id && wikiArticles[id] ? id : null;
             idTouched = !!presetId;
             editorDirty = false;
@@ -690,13 +779,26 @@
             $('edInfoboxRows').innerHTML = '';
 
             const art = editingArticleId ? wikiArticles[editingArticleId] : null;
-            $('editorModalTitle').textContent = art ? `Редактирование: ${art.title}` : 'Новая статья';
+            $('editorModalTitle').textContent = suggest
+                ? (art ? `Предложить правку: ${art.title}` : 'Предложить статью')
+                : (art ? `Редактирование: ${art.title}` : 'Новая статья');
             $('edTitle').value = art ? art.title : '';
             $('edCategory').value = art ? (art.category || '') : '';
             $('edId').value = art ? editingArticleId : (presetId || '');
             $('edId').disabled = !!art;
-            $('visualEditor').innerHTML = art ? sanitizeHtml(art.content) : '<p></p>';
-            $('btnDeleteArticleModal').classList.toggle('hidden', !art);
+            $('visualEditor').innerHTML = art ? sanitizeHtml(art.content) : (suggest ? ARTICLE_TEMPLATE : '<p></p>');
+            $('btnDeleteArticleModal').classList.toggle('hidden', !art || suggest);
+            $('btnSaveArticle').classList.toggle('hidden', suggest);
+            $('suggestActions').classList.toggle('hidden', !suggest);
+            $('edSuggestBox').classList.toggle('hidden', !suggest);
+            $('edComment').value = '';
+            $('edSuggestHint').innerHTML = (Auth.me
+                ? '<b>Отправить на проверку</b> — редактор посмотрит и опубликует, вам придёт уведомление. '
+                : '<b>Отправить на проверку</b> можно после входа в аккаунт. ') +
+                'Или нажмите <b>«Скопировать и отправить в Telegram»</b> — текст скопируется, откроется чат <b>@hoichikov4</b>, просто вставьте его туда.';
+            $('btnSubmitSuggestion').innerHTML = Auth.me
+                ? '<i class="ph ph-paper-plane-tilt"></i> Отправить на проверку'
+                : '<i class="ph ph-sign-in"></i> Войти и отправить';
 
             const ib = art && art.infobox;
             if (ib && Array.isArray(ib.rows) && ib.rows.length) {
@@ -722,7 +824,8 @@
             $('editorModal').classList.add('hidden');
         }
 
-        async function saveVisualArticle() {
+        // Данные из редактора; при ошибке показывает её и возвращает null
+        function collectEditor() {
             showEditorError('');
             const isNew = editingArticleId === null;
             const title = $('edTitle').value.trim();
@@ -730,9 +833,9 @@
             const id = isNew ? ($('edId').value.trim().toLowerCase() || transliterateSlug(title)) : editingArticleId;
             const content = sanitizeHtml($('visualEditor').innerHTML).trim();
 
-            if (!title) { showEditorError('Укажите название статьи'); return; }
-            if (!ID_RE.test(id)) { showEditorError('ID: только латиница в нижнем регистре, цифры, _ и - (до 80 символов)'); return; }
-            if (isNew && wikiArticles[id]) { showEditorError(`Статья с ID «${id}» уже есть — выберите другой ID`); return; }
+            if (!title) { showEditorError('Укажите название статьи'); return null; }
+            if (!ID_RE.test(id)) { showEditorError('ID: только латиница в нижнем регистре, цифры, _ и - (до 80 символов)'); return null; }
+            if (isNew && wikiArticles[id]) { showEditorError(`Статья с ID «${id}» уже есть — выберите другой ID`); return null; }
 
             let infobox = null;
             if ($('edUseInfobox').checked) {
@@ -744,6 +847,305 @@
                 });
                 if (rows.length) infobox = { header: $('edInfoboxHeader').value.trim() || title, icon: $('edInfoboxIcon').value, rows };
             }
+            return { isNew, id, title, category, infobox, content };
+        }
+
+        // HTML статьи → обычный текст для сообщения в Telegram
+        function htmlToText(html) {
+            const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+            const out = [];
+            const walk = (node, listDepth) => {
+                node.childNodes.forEach(n => {
+                    if (n.nodeType === 3) { out.push(n.nodeValue.replace(/\s+/g, ' ')); return; }
+                    if (n.nodeType !== 1) return;
+                    const t = n.tagName;
+                    if (t === 'BR') { out.push('\n'); return; }
+                    if (t === 'IMG') { out.push(`\n[картинка: ${n.getAttribute('src') || ''}]\n`); return; }
+                    if (t === 'H2') { out.push('\n\n== ' + n.textContent.trim() + ' ==\n'); return; }
+                    if (t === 'H3' || t === 'H4') { out.push('\n\n— ' + n.textContent.trim() + ' —\n'); return; }
+                    if (t === 'LI') { out.push('\n' + '  '.repeat(Math.max(0, listDepth - 1)) + '• '); walk(n, listDepth); return; }
+                    if (t === 'UL' || t === 'OL') { walk(n, listDepth + 1); out.push('\n'); return; }
+                    if (t === 'BLOCKQUOTE') { out.push('\n« '); walk(n, listDepth); out.push(' »\n'); return; }
+                    if (t === 'A') {
+                        const href = n.getAttribute('href') || '';
+                        walk(n, listDepth);
+                        if (/^https?:/i.test(href) && href !== n.textContent.trim()) out.push(` (${href})`);
+                        return;
+                    }
+                    const block = /^(P|DIV|TABLE|TR|PRE|FIGURE|HR)$/.test(t);
+                    if (block) out.push('\n');
+                    walk(n, listDepth);
+                    if (block) out.push('\n');
+                });
+            };
+            walk(doc.body, 0);
+            return out.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        }
+
+        function suggestionText(d) {
+            const lines = [
+                (d.isNew ? '📄 Предлагаю новую статью для Вики hoichikov4.org' : '✏️ Предлагаю правку статьи на Вики hoichikov4.org'),
+                '',
+                'Название: ' + d.title,
+                'Категория: ' + d.category,
+                'ID: ' + d.id + (d.isNew ? '' : ` (https://hoichikov4.org/wiki/#${d.id})`)
+            ];
+            if (Auth.me) lines.push('Автор: ' + Auth.me.username);
+            const comment = $('edComment').value.trim();
+            if (comment) lines.push('Комментарий: ' + comment);
+            if (d.infobox) {
+                lines.push('', 'Карточка: ' + d.infobox.header);
+                d.infobox.rows.forEach(([k, v]) => lines.push(`• ${k}: ${v}`));
+            }
+            lines.push('', 'Текст:', htmlToText(d.content));
+            return lines.join('\n');
+        }
+
+        async function copyText(text) {
+            try { await navigator.clipboard.writeText(text); return true; }
+            catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+                document.body.append(ta);
+                ta.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (er) { /* нет */ }
+                ta.remove();
+                return ok;
+            }
+        }
+
+        async function copySuggestion(openTelegram) {
+            const d = collectEditor();
+            if (!d) return;
+            const text = suggestionText(d);
+            const ok = await copyText(text);
+            if (ok) {
+                showToast(openTelegram
+                    ? 'Текст скопирован — вставьте его в чат @hoichikov4' + (text.length > 4000 ? ' (длинный текст Telegram отправит несколькими сообщениями)' : '')
+                    : 'Текст статьи скопирован');
+                editorDirty = false;
+            } else {
+                prompt('Скопируйте текст (Ctrl+C):', text);
+            }
+            if (openTelegram) {
+                const tg = window.open('https://t.me/hoichikov4', '_blank');
+                if (tg) tg.opener = null;
+                else {
+                    // Браузер заблокировал окно — даём ссылку
+                    $('editorErrorText').innerHTML = 'Текст скопирован. Откройте чат: <a href="https://t.me/hoichikov4" target="_blank" rel="noopener" class="underline font-bold">t.me/hoichikov4</a> и вставьте его.';
+                    $('editorErrorBox').classList.remove('hidden');
+                }
+            }
+        }
+
+        async function submitSuggestion() {
+            if (!Auth.me) { Auth.openLogin('login'); return; }
+            const d = collectEditor();
+            if (!d) return;
+            const btn = $('btnSubmitSuggestion');
+            btn.disabled = true;
+            try {
+                await Auth.rpc('wiki_suggest', {
+                    p_token: Auth.token, p_id: d.id, p_title: d.title, p_category: d.category,
+                    p_infobox: d.infobox, p_content: d.content, p_comment: $('edComment').value.trim()
+                });
+                closeEditor(true);
+                showToast('Отправлено! Редактор посмотрит, вам придёт уведомление.');
+            } catch (err) { showEditorError(err.message); }
+            finally { btn.disabled = false; }
+        }
+
+        function insertParlPrompt() {
+            const v = (prompt('Номер схемы или ссылка на неё.\nСохраните схему в генераторе парламента (кнопка «Сохранить») — там будет номер и ссылка.') || '').trim();
+            if (!v) return;
+            const m = v.match(/(?:scheme|embed)=(\d+)/) || v.match(/^#?(\d{1,12})$/);
+            if (!m) { showToast('Нужен номер схемы или ссылка вида .../parlament?scheme=12', true); return; }
+            execFormat('insertText', `[[parl:${m[1]}]]`);
+        }
+
+        // =========================================================================
+        // ИСТОРИЯ, ПРЕДЛОЖЕНИЯ, УДАЛЁННЫЕ
+        // =========================================================================
+        const ACTION_LABEL = { create: 'создание', edit: 'правка', delete: 'удаление', revert: 'откат', suggestion: 'принятое предложение' };
+        function fmtDateTime(iso) {
+            return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+        function openPanel(title) {
+            $('wikiPanelTitle').textContent = title;
+            $('wikiPanelList').innerHTML = '<div class="p-4 text-xs text-slate-500">Загрузка...</div>';
+            $('wikiPanelPreview').innerHTML = '<div class="text-xs text-slate-500">Выберите запись слева</div>';
+            $('wikiPanel').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+        function closePanel() {
+            $('wikiPanel').classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+        $('wikiPanel').addEventListener('click', e => { if (e.target === $('wikiPanel')) closePanel(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('wikiPanel').classList.contains('hidden')) closePanel(); });
+
+        // Предпросмотр версии статьи справа
+        function previewArticle(r, actions) {
+            const box = $('wikiPanelPreview');
+            box.innerHTML = '';
+            const h = document.createElement('h3');
+            h.className = 'text-lg font-extrabold text-white mb-1';
+            h.textContent = r.title;
+            const meta = document.createElement('div');
+            meta.className = 'text-[11px] text-slate-500 mb-3';
+            meta.textContent = [r.category, r.meta].filter(Boolean).join(' · ');
+            box.append(h, meta);
+            if (actions) box.append(actions);
+            if (r.comment) {
+                const c = document.createElement('div');
+                c.className = 'mb-3 p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300';
+                c.textContent = '💬 ' + r.comment;
+                box.append(c);
+            }
+            if (r.infobox && Array.isArray(r.infobox.rows) && r.infobox.rows.length) {
+                const ib = document.createElement('div');
+                ib.className = 'mb-3 p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1';
+                const head = document.createElement('div');
+                head.className = 'font-bold text-slate-200';
+                head.textContent = r.infobox.header || r.title;
+                ib.append(head);
+                r.infobox.rows.forEach(([k, v]) => {
+                    const row = document.createElement('div');
+                    row.innerHTML = `<span class="text-slate-500">${esc(k)}:</span> ${sanitizeHtml(v)}`;
+                    ib.append(row);
+                });
+                box.append(ib);
+            }
+            const body = document.createElement('div');
+            body.className = 'wiki-content';
+            body.innerHTML = sanitizeHtml(r.content || '<p><i>(пусто)</i></p>');
+            renderWikiLinks(body);
+            box.append(body);
+        }
+        function actionBar(buttons) {
+            const bar = document.createElement('div');
+            bar.className = 'flex flex-wrap gap-2 mb-4';
+            buttons.forEach(([label, cls, fn]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'px-3.5 py-2 text-xs font-bold rounded-xl transition disabled:opacity-60 ' + cls;
+                b.innerHTML = label;
+                b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } };
+                bar.append(b);
+            });
+            return bar;
+        }
+        function listItem(title, sub, onClick) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'w-full text-left px-4 py-3 hover:bg-slate-800/60 transition';
+            b.innerHTML = `<div class="text-xs font-semibold text-slate-200 truncate"></div><div class="text-[11px] text-slate-500 mt-0.5"></div>`;
+            b.children[0].textContent = title;
+            b.children[1].textContent = sub;
+            b.onclick = () => {
+                $('wikiPanelList').querySelectorAll('button').forEach(x => x.classList.remove('bg-indigo-600/15'));
+                b.classList.add('bg-indigo-600/15');
+                onClick();
+            };
+            return b;
+        }
+        async function reloadAndShow(id) {
+            await loadArticlesFromCloud();
+            closePanel();
+            if (hashId() === id) showArticle(id); else goTo(id);
+        }
+
+        async function openHistory(id) {
+            if (!id) return;
+            openPanel('История правок: ' + (wikiArticles[id] ? wikiArticles[id].title : id));
+            let revs = [];
+            try { revs = await Auth.rpc('wiki_history', { p_id: id }); }
+            catch (e) { $('wikiPanelList').innerHTML = '<div class="p-4 text-xs text-red-400">Не удалось загрузить историю</div>'; return; }
+            const list = $('wikiPanelList');
+            list.innerHTML = '';
+            if (!revs.length) { list.innerHTML = '<div class="p-4 text-xs text-slate-500">История пока пустая: правки записываются с момента обновления сайта.</div>'; return; }
+            revs.forEach((r, i) => {
+                const sub = `${fmtDateTime(r.created_at)} · ${r.edited_by || '—'} · ${ACTION_LABEL[r.action] || r.action}${i === 0 ? ' · текущая' : ''}`;
+                list.append(listItem(r.title, sub, async () => {
+                    $('wikiPanelPreview').innerHTML = '<div class="text-xs text-slate-500">Загрузка...</div>';
+                    const full = await Auth.rpc('wiki_revision', { p_rev_id: r.id });
+                    full.meta = sub;
+                    const acts = canEdit && i > 0 && full.action !== 'delete' ? actionBar([[
+                        '<i class="ph ph-arrow-counter-clockwise"></i> Вернуть эту версию', 'bg-indigo-600 hover:bg-indigo-500 text-white',
+                        async () => {
+                            if (!confirm('Вернуть статью к этой версии? Текущая версия останется в истории.')) return;
+                            try { const aid = await Auth.rpc('wiki_revert', { p_token: Auth.token, p_rev_id: r.id }); showToast('Версия восстановлена'); await reloadAndShow(aid); }
+                            catch (e) { showToast(e.message, true); }
+                        }]]) : null;
+                    previewArticle(full, acts);
+                }));
+            });
+            list.firstChild.click();
+        }
+
+        async function openSuggestions() {
+            openPanel('Предложения читателей');
+            let items = [];
+            try { items = await Auth.rpc('wiki_suggestions_list', { p_token: Auth.token }); }
+            catch (e) { $('wikiPanelList').innerHTML = `<div class="p-4 text-xs text-red-400">${esc(e.message)}</div>`; return; }
+            const list = $('wikiPanelList');
+            list.innerHTML = '';
+            if (!items.length) { list.innerHTML = '<div class="p-4 text-xs text-slate-500">Новых предложений нет 🎉</div>'; refreshSuggCount(); return; }
+            items.forEach(s => {
+                const sub = `${s.is_new ? '🆕 новая статья' : '✏️ правка'} · ${s.author} · ${fmtDateTime(s.created_at)}`;
+                const item = listItem(s.title, sub, () => {
+                    const review = async approve => {
+                        if (!approve && !confirm('Отклонить предложение?')) return;
+                        try {
+                            const aid = await Auth.rpc('wiki_suggestion_review', { p_token: Auth.token, p_id: s.id, p_approve: approve });
+                            showToast(approve ? 'Опубликовано' : 'Отклонено');
+                            refreshSuggCount();
+                            if (approve) await reloadAndShow(aid);
+                            else openSuggestions();
+                        } catch (e) { showToast(e.message, true); }
+                    };
+                    const btns = [
+                        ['<i class="ph ph-check"></i> Принять и опубликовать', 'bg-emerald-600 hover:bg-emerald-500 text-white', () => review(true)],
+                        ['<i class="ph ph-x"></i> Отклонить', 'bg-slate-800 hover:bg-red-900/60 text-slate-200', () => review(false)]
+                    ];
+                    if (!s.is_new) btns.push(['<i class="ph ph-eye"></i> Текущая версия', 'bg-slate-800 hover:bg-slate-700 text-slate-300', async () => { closePanel(); goTo(s.article_id); }]);
+                    previewArticle({ ...s, meta: `ID: ${s.article_id} · ${sub}` }, actionBar(btns));
+                });
+                list.append(item);
+            });
+            list.firstChild.click();
+        }
+
+        async function openDeleted() {
+            openPanel('Удалённые статьи');
+            let items = [];
+            try { items = await Auth.rpc('wiki_deleted', { p_token: Auth.token }); }
+            catch (e) { $('wikiPanelList').innerHTML = `<div class="p-4 text-xs text-red-400">${esc(e.message)}</div>`; return; }
+            const list = $('wikiPanelList');
+            list.innerHTML = '';
+            if (!items.length) { list.innerHTML = '<div class="p-4 text-xs text-slate-500">Удалённых статей нет.</div>'; return; }
+            items.forEach(d => {
+                const sub = `удалил ${d.edited_by || '—'} · ${fmtDateTime(d.created_at)}`;
+                list.append(listItem(d.title, sub, async () => {
+                    $('wikiPanelPreview').innerHTML = '<div class="text-xs text-slate-500">Загрузка...</div>';
+                    const full = await Auth.rpc('wiki_revision', { p_rev_id: d.id });
+                    full.meta = `ID: ${d.article_id} · ${sub}`;
+                    previewArticle(full, actionBar([['<i class="ph ph-arrow-counter-clockwise"></i> Восстановить статью', 'bg-indigo-600 hover:bg-indigo-500 text-white', async () => {
+                        try { const aid = await Auth.rpc('wiki_revert', { p_token: Auth.token, p_rev_id: d.id }); showToast('Статья восстановлена'); await reloadAndShow(aid); }
+                        catch (e) { showToast(e.message, true); }
+                    }]]));
+                }));
+            });
+            list.firstChild.click();
+        }
+
+        async function saveVisualArticle() {
+            if (!canEdit) return;
+            const d = collectEditor();
+            if (!d) return;
+            const { isNew, id, title, category, infobox, content } = d;
 
             const btn = $('btnSaveArticle');
             btn.disabled = true;
@@ -789,7 +1191,11 @@
             await Promise.all([Auth.ready, loadArticlesFromCloud()]);
             Auth.onChange(me => {
                 canEdit = Auth.canEdit;
-                if (!canEdit && !$('editorModal').classList.contains('hidden')) closeEditor(true);
+                if (!canEdit && editorMode === 'edit' && !$('editorModal').classList.contains('hidden')) closeEditor(true);
+                if (editorMode === 'suggest' && !$('editorModal').classList.contains('hidden')) {
+                    $('btnSubmitSuggestion').innerHTML = me ? '<i class="ph ph-paper-plane-tilt"></i> Отправить на проверку' : '<i class="ph ph-sign-in"></i> Войти и отправить';
+                }
+                refreshSuggCount();
                 if (currentArticleId) updateControls();
                 else if (isArticleHash(hashId())) showArticle(hashId());
                 else updateControls();

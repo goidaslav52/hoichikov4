@@ -18,7 +18,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=1" data-page="admin" data-subtitle="Админ-панель"></script>
+    <script src="/js/site.js?v=2" data-page="admin" data-subtitle="Админ-панель"></script>
 
     <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         <h1 class="text-2xl font-extrabold text-white flex items-center gap-2"><i class="ph ph-gauge text-amber-400"></i> Админ-панель</h1>
@@ -59,13 +59,40 @@
                 </div>
             </section>
 
+            <!-- Жалобы -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-flag text-amber-400"></i> Жалобы <span id="reportsBadge" class="hidden px-2 py-0.5 rounded-full bg-red-500 text-white text-[11px] font-bold"></span></h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Жалобы участников на сообщения форума. Рассмотренные видны 14 дней.</p>
+                    </div>
+                    <button type="button" onclick="loadReports()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1"><i class="ph ph-arrows-clockwise"></i> Обновить</button>
+                </div>
+                <div id="reportsList" class="divide-y divide-slate-800"></div>
+            </section>
+
+            <!-- Журнал -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-scroll text-indigo-400"></i> Журнал действий</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Кто из администрации и редакторов что сделал (последние 300 записей).</p>
+                    </div>
+                    <input type="search" id="logSearch" placeholder="Фильтр: логин, действие..."
+                        class="w-full sm:w-56 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div id="logList" class="max-h-[60vh] overflow-y-auto divide-y divide-slate-800/80 text-xs"></div>
+            </section>
+
             <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl text-xs text-slate-400 space-y-2">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-lightbulb text-amber-400"></i> Подсказки</h2>
                 <p>• Голосовать (плюсы и минусы) могут аккаунты старше суток и все админы. Новому аккаунту можно разрешить раньше — кнопка «Разрешить» в колонке «Голоса».</p>
                 <p>• Нажмите на логин, чтобы открыть профиль: там видны все сообщения пользователя, и любое можно удалить.</p>
                 <p>• 👑 Главный администратор — Goidaslav52. Его роль нельзя сменить, его нельзя заблокировать или удалить, а его сообщения не могут трогать другие админы.</p>
                 <p>• Назначать, снимать и удалять администраторов может только главный администратор.</p>
-                <p>• Закрепить или закрыть тему можно на её странице на форуме (кнопки справа от названия).</p>
+                <p>• Закрепить, закрыть тему или перенести её в другой раздел можно на её странице на форуме (справа от названия).</p>
+                <p>• Предложенные статьи и правки вики — кнопка «Предложения» в боковой панели вики (видна редакторам и админам). Там же «Удалённые» — восстановление статей.</p>
+                <p>• У каждой статьи есть «История»: любую прошлую версию можно вернуть.</p>
                 <p>• Карточки, фото и видео на главной добавляются кнопкой «Добавить» в блоке «Новости и медиа».</p>
                 <p>• Смените пароль администратора на длинный (от 10 символов): меню аккаунта → «Сменить пароль».</p>
             </section>
@@ -74,7 +101,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=4"></script>
+    <script src="/js/auth.js?v=5"></script>
     <script>
         const $ = id => document.getElementById(id);
         const ROLES = ['user', 'editor', 'admin', 'banned'];
@@ -236,6 +263,92 @@
         $('userSearch').addEventListener('input', renderUsers);
         $('btnLogin').onclick = () => Auth.openLogin('login');
 
+        // ---------- Жалобы ----------
+        const fmt = iso => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        async function loadReports() {
+            const box = $('reportsList');
+            let list;
+            try { list = await Auth.rpc('admin_reports', { p_token: Auth.token }); }
+            catch (e) { box.innerHTML = ''; box.append(el('div', 'p-5 text-xs text-red-400', e.message)); return; }
+            const open = list.filter(r => !r.resolved).length;
+            $('reportsBadge').textContent = open;
+            $('reportsBadge').classList.toggle('hidden', !open);
+            box.innerHTML = '';
+            if (!list.length) { box.append(el('div', 'p-6 text-xs text-slate-500 text-center', 'Жалоб нет 🎉')); return; }
+            list.forEach(r => {
+                const row = el('div', 'p-4 sm:p-5 space-y-2' + (r.resolved ? ' opacity-60' : ''));
+                const head = el('div', 'text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1');
+                const who = el('a', 'text-slate-300 hover:underline font-semibold', r.reporter);
+                who.href = '/forum/#user-' + encodeURIComponent(r.reporter);
+                head.append(who, ' пожаловался на ');
+                const au = el('a', 'text-slate-300 hover:underline font-semibold', r.author);
+                au.href = '/forum/#user-' + encodeURIComponent(r.author);
+                head.append(au, ` · ${fmt(r.created_at)} · в теме `);
+                const t = el('a', 'text-indigo-400 hover:underline', r.topic_title);
+                t.href = `/forum/#topic-${r.topic_id}-${r.post_id}`;
+                t.target = '_blank';
+                head.append(t);
+                const reason = el('div', 'text-sm text-amber-300', '⚑ ' + (r.reason || 'без причины'));
+                const body = el('div', 'text-sm text-slate-300 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 whitespace-pre-line break-words', r.body);
+                row.append(head, reason, body);
+                if (r.resolved) {
+                    row.append(el('div', 'text-[11px] text-slate-500', `Рассмотрено: ${r.resolved_by || '—'}${r.resolution ? ' · ' + r.resolution : ''}`));
+                } else {
+                    const bar = el('div', 'flex flex-wrap gap-2 pt-1');
+                    const mk = (label, cls, del) => {
+                        const b = el('button', 'px-3 py-1.5 rounded-lg text-xs font-semibold transition ' + cls, label);
+                        b.type = 'button';
+                        b.onclick = async () => {
+                            if (del && !confirm('Удалить это сообщение?')) return;
+                            b.disabled = true;
+                            try {
+                                await Auth.rpc('admin_resolve_report', { p_token: Auth.token, p_report_id: r.id, p_delete: del });
+                                Site.toast(del ? 'Сообщение удалено' : 'Жалоба отклонена');
+                                loadReports(); loadLog();
+                            } catch (e) { Site.toast(e.message, true); b.disabled = false; }
+                        };
+                        return b;
+                    };
+                    bar.append(mk('Удалить сообщение', 'bg-red-950/50 hover:bg-red-900/60 border border-red-900/60 text-red-300', true),
+                        mk('Всё в порядке — отклонить', 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200', false));
+                    row.append(bar);
+                }
+                box.append(row);
+            });
+        }
+
+        // ---------- Журнал ----------
+        const ACTIONS = {
+            set_role: '🎭 сменил роль', purge_posts: '🧹 удалил все сообщения', delete_user: '🗑️ удалил аккаунт', vote_ok: '🗳️ голосование',
+            delete_post: '🗑️ удалил сообщение', report: '⚑ рассмотрел жалобу', topic_flags: '📌 закрепил/закрыл тему', topic_category: '🗂️ сменил раздел темы',
+            wiki_delete: '📕 удалил статью', wiki_revert: '↩️ откатил статью', wiki_approve: '✅ принял правку', wiki_reject: '❌ отклонил правку',
+            parl_delete: '🗑️ удалил схему парламента'
+        };
+        let logItems = [];
+        async function loadLog() {
+            try { logItems = await Auth.rpc('admin_log_list', { p_token: Auth.token }); }
+            catch (e) { $('logList').innerHTML = ''; $('logList').append(el('div', 'p-5 text-red-400', e.message)); return; }
+            renderLog();
+        }
+        function renderLog() {
+            const box = $('logList');
+            const q = $('logSearch').value.trim().toLowerCase();
+            const items = q ? logItems.filter(l => [l.actor, l.action, ACTIONS[l.action], l.target, l.details].join(' ').toLowerCase().includes(q)) : logItems;
+            box.innerHTML = '';
+            if (!items.length) { box.append(el('div', 'p-6 text-slate-500 text-center', logItems.length ? 'Ничего не найдено' : 'Журнал пока пуст. Здесь появятся действия администрации.')); return; }
+            items.forEach(l => {
+                const row = el('div', 'px-4 sm:px-5 py-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5');
+                row.append(el('span', 'text-slate-500 font-mono text-[11px] w-28 shrink-0', fmt(l.created_at)));
+                const a = el('a', 'font-semibold text-slate-200 hover:underline', l.actor);
+                a.href = '/forum/#user-' + encodeURIComponent(l.actor);
+                row.append(a, el('span', 'text-slate-400', ACTIONS[l.action] || l.action));
+                if (l.target) row.append(el('span', 'text-indigo-300 font-semibold break-all', l.target));
+                if (l.details) row.append(el('span', 'text-slate-500 break-words', '· ' + l.details));
+                box.append(row);
+            });
+        }
+        $('logSearch').addEventListener('input', renderLog);
+
         Auth.ready.then(() => Auth.onChange(async () => {
             const ok = Auth.isAdmin;
             $('noAccess').classList.toggle('hidden', ok);
@@ -243,6 +356,8 @@
             if (!ok) return;
             try { await loadUsers(); } catch (e) { Site.toast(e.message, true); }
             loadStats();
+            loadReports();
+            loadLog();
         }));
     </script>
 </body>
