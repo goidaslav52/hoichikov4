@@ -103,6 +103,8 @@
                     </div>
                     <form id="sendForm" class="flex items-end gap-2">
                         <textarea id="msgInput" rows="1" maxlength="4000" placeholder="Сообщение" class="flex-1 resize-none max-h-40 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-500 rounded-2xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <input type="file" id="fileInput" class="hidden" multiple>
+                        <button type="button" id="btnFile" class="w-11 h-11 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Отправить файл, картинку или GIF" aria-label="Отправить файл"><i class="ph ph-paperclip text-lg"></i></button>
                         <button type="button" id="btnRec" class="w-11 h-11 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Записать голосовое сообщение" aria-label="Записать голосовое сообщение"><i class="ph ph-microphone text-lg"></i></button>
                         <button type="submit" id="btnSend" class="w-11 h-11 shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center justify-center transition" aria-label="Отправить"><i class="ph ph-paper-plane-right text-lg"></i></button>
                     </form>
@@ -456,6 +458,7 @@
                 const body = el('div', 'whitespace-pre-wrap');
                 if (m.deleted) { body.className = 'italic opacity-70'; body.textContent = 'Сообщение удалено'; }
                 else if (isVoice(m)) { body.className = ''; body.append(voicePlayer(m, mine)); }
+                else if (isFile(m)) { body.className = ''; body.append(fileView(m, mine)); }
                 else fmt(m.body, body, mine);
                 bubble.append(body);
                 const meta = el('div', 'flex items-center justify-end gap-1 text-[10px] mt-0.5 ' + (mine ? 'text-white/70' : 'text-slate-500'));
@@ -489,7 +492,7 @@
                         acts.append(b);
                     };
                     act('ph-arrow-bend-up-left', 'Ответить', () => setReply(m));
-                    if (mine && !isVoice(m)) act('ph-pencil-simple', 'Изменить', () => startEdit(m));
+                    if (mine && !isVoice(m) && !isFile(m)) act('ph-pencil-simple', 'Изменить', () => startEdit(m));
                     if (mine || (info && ['owner', 'admin'].includes(info.my_role))) act('ph-trash', 'Удалить', () => delMessage(m));
                     if (mine) row.append(acts, bubble); else row.append(bubble, acts);
                     // На телефоне: долгое нажатие — меню
@@ -505,6 +508,7 @@
             if (toBottom || keep) scrollBottom();
             else box.scrollTop = prevTop;
             checkVoice();
+            checkFiles();
         }
 
         function mobileMenu(m, mine) {
@@ -519,7 +523,7 @@
                 btn('ph-arrow-bend-up-left', 'Ответить', () => setReply(m));
                 btn('ph-copy', 'Копировать текст', () => navigator.clipboard && navigator.clipboard.writeText(m.body).then(() => toast('Скопировано')));
                 if (mine && info && info.kind === 'group') btn('ph-checks', 'Кто прочитал', () => showReaders(m));
-                if (mine && !isVoice(m)) btn('ph-pencil-simple', 'Изменить', () => startEdit(m));
+                if (mine && !isVoice(m) && !isFile(m)) btn('ph-pencil-simple', 'Изменить', () => startEdit(m));
                 if (mine || (info && ['owner', 'admin'].includes(info.my_role))) btn('ph-trash', 'Удалить', () => delMessage(m), 'text-red-400');
             });
         }
@@ -609,7 +613,7 @@
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isMobile()) { e.preventDefault(); $('sendForm').requestSubmit(); }
             if (e.key === 'Escape' && (replyTo || editing)) $('replyCancel').click();
             if (e.key === 'ArrowUp' && !$('msgInput').value) {
-                const mine = [...messages].reverse().find(m => m.author === Auth.me.username && !m.deleted && !isVoice(m));
+                const mine = [...messages].reverse().find(m => m.author === Auth.me.username && !m.deleted && !isVoice(m) && !isFile(m));
                 if (mine) { e.preventDefault(); startEdit(mine); }
             }
         });
@@ -867,6 +871,100 @@
         $('btnRec').onclick = startRec;
         $('recCancel').onclick = () => stopRec(true);
         $('recSend').onclick = () => stopRec(false);
+
+        // ---------- Файлы, картинки, GIF ----------
+        const FILE_RE = /^(🖼 (Картинка|GIF)|📎 .+)$/;
+        const IMG_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+        const MAX_FILE = 4 * 1024 * 1024;
+        const fileMeta = new Map();    // id -> { name, mime, size }
+        const fileChecked = new Set();
+        const fileUrls = new Map();    // id -> Promise<blob: URL>
+        const isFile = m => !m.deleted && fileMeta.has(m.id);
+        const fmtSize = n => n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(0) + ' КБ' : (n / 1048576).toFixed(1) + ' МБ';
+
+        async function checkFiles() {
+            if (!current) return;
+            const ids = messages.filter(m => !m.deleted && m.author && FILE_RE.test(m.body) && !fileChecked.has(m.id)).map(m => m.id);
+            if (!ids.length) return;
+            ids.forEach(id => fileChecked.add(id));
+            const id = current;
+            try {
+                const meta = await Auth.rpc('chat_file_meta', { p_token: Auth.token, p_chat_id: id, p_ids: ids });
+                if (!meta.length) return;
+                meta.forEach(x => fileMeta.set(x.id, x));
+                if (current === id) renderMessages(false);
+            } catch (e) { ids.forEach(i => fileChecked.delete(i)); }
+        }
+
+        function fileUrl(id) {
+            if (!fileUrls.has(id)) {
+                const p = Auth.rpc('chat_file_get', { p_token: Auth.token, p_message_id: id }).then(r => {
+                    if (!r) throw new Error('Файл не найден');
+                    const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    // Не-картинки отдаём как «просто байты», чтобы браузер не открыл их как страницу сайта
+                    const type = IMG_MIME.includes(r.mime) ? r.mime : 'application/octet-stream';
+                    return URL.createObjectURL(new Blob([bytes], { type }));
+                });
+                p.catch(() => fileUrls.delete(id));
+                fileUrls.set(id, p);
+            }
+            return fileUrls.get(id);
+        }
+
+        function fileView(m, mine) {
+            const f = fileMeta.get(m.id);
+            if (IMG_MIME.includes(f.mime)) {
+                const box = el('div', 'py-1');
+                const img = el('img', 'rounded-xl max-w-[260px] sm:max-w-[320px] max-h-[320px] object-contain cursor-zoom-in bg-black/20');
+                img.alt = f.name; img.style.minWidth = '80px'; img.style.minHeight = '60px';
+                fileUrl(m.id).then(u => { img.src = u; }).catch(() => { img.alt = 'Не удалось загрузить'; });
+                img.onclick = e => { e.stopPropagation(); if (img.src) window.open(img.src, '_blank'); };
+                box.append(img);
+                return box;
+            }
+            const a = el('a', 'flex items-center gap-2.5 py-1 min-w-[200px] cursor-pointer ' + (mine ? 'text-white' : 'text-slate-100'));
+            const ic = el('span', 'w-9 h-9 shrink-0 rounded-full flex items-center justify-center ' + (mine ? 'bg-white/20' : 'bg-indigo-600 text-white'));
+            ic.innerHTML = '<i class="ph ph-file-arrow-down text-lg"></i>';
+            const t = el('div', 'min-w-0');
+            t.append(el('div', 'text-sm font-semibold truncate max-w-[200px]', f.name), el('div', 'text-[11px] ' + (mine ? 'text-white/70' : 'text-slate-400'), fmtSize(f.size)));
+            a.append(ic, t);
+            a.onclick = async e => {
+                e.preventDefault(); e.stopPropagation();
+                try {
+                    const u = await fileUrl(m.id);
+                    const d = document.createElement('a'); d.href = u; d.download = f.name; document.body.append(d); d.click(); d.remove();
+                } catch (er) { toast(er.message, true); }
+            };
+            return a;
+        }
+
+        async function sendFiles(files) {
+            if (!current || !files.length) return;
+            const chatId = current, reply = replyTo;
+            $('btnFile').disabled = true;
+            try {
+                for (const file of files) {
+                    if (file.size > MAX_FILE) { toast(`«${file.name}» больше 4 МБ`, true); continue; }
+                    const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(file); });
+                    const id = await Auth.rpc('chat_send_file', { p_token: Auth.token, p_chat_id: chatId, p_data: data, p_mime: file.type || 'application/octet-stream', p_name: file.name, p_reply_to: reply ? reply.id : null });
+                    fileMeta.set(id, { id, name: file.name, mime: IMG_MIME.includes(file.type) ? file.type : (file.type || 'application/octet-stream'), size: file.size });
+                    fileChecked.add(id);
+                    if (IMG_MIME.includes(file.type)) fileUrls.set(id, Promise.resolve(URL.createObjectURL(file)));
+                }
+                if (reply && replyTo === reply) setReply(null);
+                if (current === chatId) await pollNew(true);
+                loadList();
+            } catch (e) { toast(e.message, true); }
+            finally { $('btnFile').disabled = false; $('fileInput').value = ''; }
+        }
+        $('btnFile').onclick = () => $('fileInput').click();
+        $('fileInput').onchange = () => sendFiles([...$('fileInput').files]);
+        // Вставка картинки из буфера (Ctrl+V)
+        $('msgInput').addEventListener('paste', e => {
+            const files = [...(e.clipboardData && e.clipboardData.files || [])];
+            if (files.length) { e.preventDefault(); sendFiles(files); }
+        });
 
         // ---------- Голосовой чат ----------
         function iconBtn(icon, title, fn, cls) {
