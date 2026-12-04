@@ -387,9 +387,9 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
     }
 
     const NOTIF_ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text',
-        message: 'ph-chats-teardrop', voice: 'ph-phone-call', chat: 'ph-users-three' };
+        message: 'ph-chats-teardrop', voice: 'ph-phone-call', chat: 'ph-users-three', topic: 'ph-chat-text' };
     const NOTIF_TITLE = { reply: 'Новый ответ', comment: 'Новый комментарий', mention: 'Вас упомянули', votes: 'Ваше сообщение оценили',
-        suggestion: 'Правка в вики', message: 'Новое сообщение', voice: 'Голосовой чат', chat: 'Чаты' };
+        suggestion: 'Правка в вики', message: 'Новое сообщение', voice: 'Голосовой чат', chat: 'Чаты', topic: 'Новое в обсуждении' };
 
     // ---------- Сигнал о новом: звук, всплывашка, мигающая вкладка ----------
     const SOUND_KEY = 'hoichikov4_notif_sound';
@@ -556,7 +556,10 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         notifMenu.innerHTML = `
 <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
   <span class="text-sm font-bold text-white">Уведомления</span>
-  <button type="button" data-readall class="text-xs text-indigo-400 hover:underline">Прочитать все</button>
+  <span class="flex items-center gap-3">
+    <button type="button" data-readall class="text-xs text-indigo-400 hover:underline">Прочитать все</button>
+    <a href="/notifications/" class="text-xs text-slate-400 hover:text-white" title="Все уведомления"><i class="ph ph-arrows-out-simple"></i> Все</a>
+  </span>
 </div>
 <div data-list class="max-h-[60vh] overflow-y-auto"><div class="p-4 text-xs text-slate-500">Загрузка...</div></div>
 <div data-push class="border-t border-slate-800 px-4 py-3 text-xs text-slate-400"></div>
@@ -671,5 +674,8 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupNotifications);
     else setTimeout(setupNotifications, 0);
 
-    window.Site = { toast, openSearch, enablePush, timeAgo, refreshChats, refreshNotifications: refreshCount };
+    window.Site = {
+        toast, openSearch, enablePush, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
+        NOTIF_ICON, NOTIF_TITLE, soundOn, setSound(on) { ls.set(SOUND_KEY, on ? '1' : '0'); if (on) { unlockAudio(); beep('message'); } }
+    };
 })();

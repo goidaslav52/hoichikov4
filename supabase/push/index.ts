@@ -34,6 +34,7 @@ const TITLES: Record<string, string> = {
   message: "Новое сообщение",
   voice: "Голосовой чат",
   chat: "Чаты",
+  topic: "Новое в обсуждении",
 };
 // Уведомления о чате заменяют предыдущее того же чата, а не копятся пачкой
 const CHAT_KINDS = new Set(["message", "voice"]);

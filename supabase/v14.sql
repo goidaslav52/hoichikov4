@@ -5,7 +5,10 @@
 --   * начало голосового чата — отдельное уведомление (kind = 'voice'), даже если в чате есть
 --     непрочитанные сообщения; когда голосовой заканчивается, приглашение помечается прочитанным;
 --   * «вас добавили в группу» (kind = 'chat');
---   * notif_since — колокольчик узнаёт о новых уведомлениях без загрузки всего списка.
+--   * форум: кроме ответов вам, комментариев в вашей теме и упоминаний — новые сообщения в темах,
+--     где вы писали (kind = 'topic', одно уведомление на тему с числом новых);
+--   * notif_since — колокольчик узнаёт о новых уведомлениях без загрузки всего списка;
+--   * notif_page — страница /notifications/ с фильтрами и подгрузкой.
 -- Запустить один раз в Supabase SQL Editor после v13.sql. Идемпотентно.
 
 -- Когда участник последний раз смотрел чат (страница открыта, вкладка видна)
@@ -190,4 +193,78 @@ language sql stable security definer set search_path = public as $$
       order by n.id desc limit 5) x));
 $$;
 
-grant execute on function public.chat_watch(text, bigint), public.notif_since(text, bigint) to anon, authenticated;
+-- Форум (из v9) + уведомление участникам темы
+create or replace function public.forum_post_notify() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_topic forum_topics; v_root bigint; v_parent forum_posts; v_snip text; v_url text; v_done text[] := '{}'; m text; v_user text;
+  v_prefix text; n record;
+begin
+  select * into v_topic from forum_topics where id = new.topic_id;
+  select min(id) into v_root from forum_posts where topic_id = new.topic_id;
+  v_snip := left(regexp_replace(new.body, '\s+', ' ', 'g'), 120);
+  v_url := '/forum/#topic-' || new.topic_id || case when new.id = v_root then '' else '-' || new.id end;
+  if new.id <> v_root then
+    if new.parent_id is not null and new.parent_id <> v_root then
+      select * into v_parent from forum_posts where id = new.parent_id;
+      if v_parent.id is not null and not v_parent.deleted and v_parent.author <> new.author then
+        perform add_notification(v_parent.author, 'reply', new.author, new.author || ' ответил(а) вам в теме «' || v_topic.title || '»: ' || v_snip, v_url, new.id);
+        v_done := v_done || v_parent.author;
+      end if;
+    end if;
+    if v_topic.author <> new.author and not (v_topic.author = any(v_done)) then
+      perform add_notification(v_topic.author, 'comment', new.author, 'Новый комментарий от ' || new.author || ' в вашей теме «' || v_topic.title || '»: ' || v_snip, v_url, new.id);
+      v_done := v_done || v_topic.author;
+    end if;
+  end if;
+  for m in select distinct lower(x[1]) from regexp_matches(new.body, '@([A-Za-z0-9_]{2,32})', 'g') as x limit 10 loop
+    select username into v_user from wiki_accounts where lower(username) = m;
+    if v_user is not null and v_user <> new.author and not (v_user = any(v_done)) then
+      perform add_notification(v_user, 'mention', new.author, new.author || ' упомянул(а) вас в теме «' || v_topic.title || '»: ' || v_snip, v_url, new.id);
+      v_done := v_done || v_user;
+    end if;
+  end loop;
+  -- Остальные, кто писал в этой теме: одно непрочитанное уведомление на тему
+  if new.id <> v_root then
+    v_prefix := '/forum/#topic-' || new.topic_id || '-';
+    for v_user in
+      select distinct p.author from forum_posts p
+      where p.topic_id = new.topic_id and p.id <> new.id and not p.deleted
+        and p.author is not null and p.author <> new.author and not (p.author = any(v_done))
+    loop
+      select id, extra, created_at into n from notifications
+        where username = v_user and kind = 'topic' and not read and url like v_prefix || '%'
+        order by id desc limit 1;
+      if n.id is not null and n.created_at > now() - interval '30 minutes' then
+        update notifications set actor = new.author, url = v_url, post_id = new.id, extra = coalesce(n.extra, 1) + 1,
+          text = '💬 ' || new.author || ' в теме «' || v_topic.title || '»: ' || v_snip || ' (новых: ' || (coalesce(n.extra, 1) + 1) || ')'
+          where id = n.id;
+      else
+        if n.id is not null then delete from notifications where id = n.id; end if;
+        perform add_notification(v_user, 'topic', new.author,
+          '💬 ' || new.author || ' в теме «' || v_topic.title || '»: ' || v_snip, v_url, new.id, 1);
+      end if;
+    end loop;
+  end if;
+  return new;
+end $$;
+drop trigger if exists forum_post_notify on public.forum_posts;
+create trigger forum_post_notify after insert on public.forum_posts for each row execute function public.forum_post_notify();
+
+-- Страница уведомлений: по 50, с фильтром и подгрузкой более старых
+create or replace function public.notif_page(p_token text, p_group text default 'all', p_before bigint default null) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x order by x.id desc), '[]'::json) from (
+    select n.id, n.kind, n.actor, n.text, n.url, n.read, n.created_at
+    from notifications n join wiki_sessions s on s.username = n.username
+    where s.token = p_token and s.expires_at > now()
+      and (p_before is null or n.id < p_before)
+      and case coalesce(p_group, 'all')
+        when 'unread' then not n.read
+        when 'chats' then n.kind in ('message', 'voice', 'chat')
+        when 'forum' then n.kind in ('reply', 'comment', 'mention', 'votes', 'topic')
+        when 'wiki' then n.kind = 'suggestion'
+        else true end
+    order by n.id desc limit 50) x;
+$$;
+
+grant execute on function public.chat_watch(text, bigint), public.notif_since(text, bigint), public.notif_page(text, text, bigint) to anon, authenticated;

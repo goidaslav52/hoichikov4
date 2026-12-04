@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Уведомления — hoichikov4.org</title>
+    <meta name="description" content="Ваши уведомления на hoichikov4.org: чаты, голосовой чат, форум и вики.">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#070d19">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="hoichikov4.org">
+    <meta property="og:title" content="Уведомления — hoichikov4.org">
+    <meta property="og:description" content="Ваши уведомления на hoichikov4.org: чаты, голосовой чат, форум и вики.">
+    <meta property="og:url" content="https://hoichikov4.org/notifications/">
+    <meta property="og:image" content="https://hoichikov4.org/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 850: '#131e32', 950: '#070d19' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <script src="/js/site.js?v=4" data-page="notifications" data-subtitle="Уведомления"></script>
+
+    <main class="flex-1 max-w-3xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-4">
+        <div id="needLogin" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
+            <i class="ph ph-bell-slash text-4xl text-slate-500"></i>
+            <p class="text-sm text-slate-300">Войдите, чтобы видеть свои уведомления.</p>
+        </div>
+
+        <div id="box" class="hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h1 class="text-2xl font-bold text-white flex items-center gap-2"><i class="ph ph-bell text-indigo-400"></i> Уведомления</h1>
+                <button type="button" id="readAll" class="px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-800 text-sm text-slate-200"><i class="ph ph-checks"></i> Прочитать все</button>
+            </div>
+
+            <div id="tabs" class="flex gap-1.5 overflow-x-auto pb-1 text-sm" role="tablist"></div>
+
+            <div id="list" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"></div>
+            <button type="button" id="more" class="hidden w-full py-2.5 rounded-xl border border-slate-800 text-sm text-slate-300 hover:bg-slate-900">Показать ещё</button>
+
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="ph ph-gear-six text-slate-400"></i> Настройки на этом устройстве</h2>
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-sm text-slate-200">Push-уведомления</div>
+                        <div id="pushNote" class="text-xs text-slate-500">На телефон или компьютер, даже когда сайт закрыт</div>
+                    </div>
+                    <button type="button" id="pushBtn" class="shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold"></button>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-sm text-slate-200">Звук и всплывающие окна</div>
+                        <div class="text-xs text-slate-500">Пока сайт открыт: «дзынь» на сообщение, звонок на голосовой чат</div>
+                    </div>
+                    <button type="button" id="soundBtn" class="shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold"></button>
+                </div>
+                <p class="text-xs text-slate-500 leading-relaxed">Уведомления приходят о новых сообщениях в чатах, начале голосового чата, добавлении в группу,
+                    ответах вам на форуме, комментариях в ваших темах, новых сообщениях в темах, где вы писали, упоминаниях (@ник), оценках и правках в вики.
+                    Пока вы смотрите чат, уведомления о нём не приходят.</p>
+            </section>
+        </div>
+    </main>
+
+    <div id="siteFooter"></div>
+
+    <script src="/js/auth.js?v=8"></script>
+    <script>
+    (function () {
+        const $ = id => document.getElementById(id);
+        const TABS = [['all', 'Все'], ['unread', 'Непрочитанные'], ['chats', 'Чаты'], ['forum', 'Форум'], ['wiki', 'Вики']];
+        let group = 'all', items = [], loading = false;
+
+        function renderTabs() {
+            $('tabs').innerHTML = '';
+            TABS.forEach(([id, label]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.setAttribute('role', 'tab');
+                b.setAttribute('aria-selected', String(id === group));
+                b.className = 'shrink-0 px-3 py-1.5 rounded-lg border transition ' + (id === group
+                    ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
+                    : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-800');
+                b.textContent = label;
+                b.onclick = () => { if (group !== id) { group = id; renderTabs(); load(true); } };
+                $('tabs').append(b);
+            });
+        }
+
+        function row(n) {
+            const a = document.createElement('a');
+            a.href = n.url || '#';
+            a.className = 'flex gap-3 px-4 py-3.5 border-b border-slate-800/80 last:border-b-0 hover:bg-slate-800/60 transition ' + (n.read ? '' : 'bg-indigo-500/[0.06]');
+            const icon = (Site.NOTIF_ICON && Site.NOTIF_ICON[n.kind]) || 'ph-bell';
+            const title = (Site.NOTIF_TITLE && Site.NOTIF_TITLE[n.kind]) || 'Уведомление';
+            a.innerHTML = `<i class="ph ${icon} ${n.kind === 'voice' ? 'text-emerald-400' : 'text-indigo-400'} text-xl mt-0.5 shrink-0"></i>
+<span class="min-w-0 flex-1">
+  <span class="flex items-center gap-2 text-[11px] text-slate-500"><span data-k class="font-bold uppercase tracking-wide"></span><span>·</span><span>${Site.timeAgo(n.created_at)}</span></span>
+  <span data-t class="block text-sm text-slate-200 leading-snug break-words mt-0.5"></span>
+</span>
+${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-2 shrink-0" title="Не прочитано"></span>'}`;
+            a.querySelector('[data-k]').textContent = title;
+            a.querySelector('[data-t]').textContent = n.text;
+            a.addEventListener('click', () => {
+                if (!n.read) Auth.rpc('notif_read', { p_token: Auth.token, p_id: n.id }).catch(() => {});
+            });
+            return a;
+        }
+
+        async function load(reset) {
+            if (loading) return;
+            loading = true;
+            if (reset) { items = []; $('list').innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Загрузка...</div>'; }
+            const before = items.length ? items[items.length - 1].id : null;
+            let page;
+            try {
+                page = await Auth.rpc('notif_page', { p_token: Auth.token, p_group: group, p_before: before });
+            } catch (e) {
+                // В базе ещё нет v14 — показываем последние 40 из старой функции
+                if (/schema cache|notif_page/.test(e.message)) {
+                    const all = await Auth.rpc('notif_list', { p_token: Auth.token }).catch(() => []);
+                    page = before ? [] : all.filter(n => group === 'all' || (group === 'unread' && !n.read));
+                } else {
+                    $('list').innerHTML = '<div class="p-6 text-center text-xs text-red-400">Не удалось загрузить уведомления</div>';
+                    loading = false;
+                    return;
+                }
+            }
+            if (reset) $('list').innerHTML = '';
+            items = items.concat(page);
+            page.forEach(n => $('list').append(row(n)));
+            if (!items.length) {
+                $('list').innerHTML = '<div class="p-8 text-center text-sm text-slate-500"><i class="ph ph-bell-simple text-3xl block mb-2"></i>' +
+                    (group === 'unread' ? 'Всё прочитано' : 'Здесь пока пусто') + '</div>';
+            }
+            $('more').classList.toggle('hidden', page.length < 50);
+            loading = false;
+        }
+
+        async function paintPush() {
+            const btn = $('pushBtn');
+            const sub = Site.currentSub ? await Site.currentSub().catch(() => null) : null;
+            const on = !!sub && window.Notification && Notification.permission === 'granted';
+            btn.textContent = on ? 'Выключить' : 'Включить';
+            btn.className = 'shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold ' + (on
+                ? 'border border-slate-700 text-slate-300 hover:text-red-400'
+                : 'bg-indigo-600 hover:bg-indigo-500 text-white');
+            $('pushNote').textContent = on ? 'Включены на этом устройстве' : 'На телефон или компьютер, даже когда сайт закрыт';
+            $('pushNote').className = 'text-xs ' + (on ? 'text-emerald-400' : 'text-slate-500');
+            btn.onclick = async () => { await (on ? Site.disablePush() : Site.enablePush()); paintPush(); };
+        }
+        function paintSound() {
+            const on = Site.soundOn ? Site.soundOn() : true;
+            const btn = $('soundBtn');
+            btn.textContent = on ? 'Вкл' : 'Выкл';
+            btn.className = 'shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold border border-slate-700 ' + (on ? 'text-emerald-400' : 'text-slate-400');
+            btn.onclick = () => { Site.setSound(!on); paintSound(); };
+        }
+
+        $('readAll').onclick = async () => {
+            await Auth.rpc('notif_read', { p_token: Auth.token, p_id: null }).catch(() => {});
+            Site.refreshNotifications && Site.refreshNotifications();
+            load(true);
+        };
+        $('more').onclick = () => load(false);
+
+        Auth.onChange(me => {
+            $('needLogin').classList.toggle('hidden', !!me || !!Auth.token); // токен есть — ещё проверяем вход
+            $('box').classList.toggle('hidden', !me);
+            if (!me) return;
+            renderTabs();
+            load(true);
+            paintPush();
+            paintSound();
+        });
+        // Вернулись на вкладку — обновим список
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && Auth.me && !loading) load(true); });
+    })();
+    </script>
+</body>
+</html>
