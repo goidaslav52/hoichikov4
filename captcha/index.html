@@ -106,7 +106,8 @@ function check() {
   const right = picked.length === answer.size && picked.every(i => answer.has(i));
   if (right) {
     document.getElementById('box').innerHTML = '<div class="ok">✅ Проверка пройдена<br><small>Вы не птх</small></div>';
-    setTimeout(() => location.href = NEXT_URL, 1500);
+    if (window.top === window.self) setTimeout(() => location.href = NEXT_URL, 1500);
+    else setTimeout(() => location.reload(), 2500);
   } else {
     build();
     document.getElementById('msg').textContent = picked.length ? 'Неверно. Подозрение на птх, попробуйте ещё раз.' : 'Выберите хотя бы одну картинку.';

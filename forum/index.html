@@ -151,8 +151,17 @@
         <section id="viewUser" class="hidden space-y-4">
             <a href="#users" class="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300"><i class="ph ph-arrow-left"></i> Все участники</a>
             <div id="profileCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl"></div>
-            <h2 id="profilePostsTitle" class="hidden text-sm font-bold text-slate-300 uppercase tracking-wider">Сообщения</h2>
-            <div id="profilePosts" class="space-y-3"></div>
+            <div class="flex gap-2">
+                <button type="button" data-ptab="posts" class="ptab px-3 py-1.5 rounded-lg text-sm font-semibold">Сообщения</button>
+                <button type="button" data-ptab="captcha" class="ptab px-3 py-1.5 rounded-lg text-sm font-semibold">🐓 Капча</button>
+            </div>
+            <div id="ptabPosts" class="space-y-3">
+                <h2 id="profilePostsTitle" class="hidden text-sm font-bold text-slate-300 uppercase tracking-wider">Сообщения</h2>
+                <div id="profilePosts" class="space-y-3"></div>
+            </div>
+            <div id="ptabCaptcha" class="hidden">
+                <iframe id="captchaFrame" title="Проверка на птх" class="w-full rounded-2xl border border-slate-800" style="height:640px"></iframe>
+            </div>
         </section>
     </main>
 
@@ -404,8 +413,20 @@
 
         // ---------- Профиль ----------
         let currentProfile = null;
+        function showProfileTab(name) {
+            document.querySelectorAll('.ptab').forEach(b => {
+                const on = b.dataset.ptab === name;
+                b.classList.toggle('bg-indigo-600', on); b.classList.toggle('text-white', on);
+                b.classList.toggle('bg-slate-800', !on); b.classList.toggle('text-slate-300', !on);
+            });
+            $('ptabPosts').classList.toggle('hidden', name !== 'posts');
+            $('ptabCaptcha').classList.toggle('hidden', name !== 'captcha');
+            if (name === 'captcha') $('captchaFrame').src = '/captcha/';
+        }
+        document.querySelectorAll('.ptab').forEach(b => b.onclick = () => showProfileTab(b.dataset.ptab));
         async function loadProfile(username) {
             currentProfile = username;
+            showProfileTab('posts');
             const card = $('profileCard');
             card.innerHTML = '';
             card.append(el('div', 'text-sm text-slate-500', 'Загрузка...'));
