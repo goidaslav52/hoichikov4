@@ -9,6 +9,7 @@
         { id: 'parlament', href: '/parlament', label: 'Парламент', icon: 'ph-chart-pie-slice' },
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
+        { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
         { id: 'contact', href: '/contact', label: 'Связь', icon: 'ph-paper-plane-tilt' }
     ];
     const LINKS = [
@@ -350,15 +351,20 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         const reg = await navigator.serviceWorker.getRegistration('/');
         return reg ? reg.pushManager.getSubscription() : null;
     }
-    async function enablePush() {
+    // Push включён по умолчанию: выключенным он бывает, только если человек сам нажал «Выключить»
+    const PUSH_OFF_KEY = 'hoichikov4_push_off';
+    const PUSH_ASKED_KEY = 'hoichikov4_push_asked';
+    async function enablePush(silent) {
         const A = window.Auth;
+        if (silent !== true) ls.set(PUSH_OFF_KEY, '0');
         if (!pushSupported) {
+            if (silent === true) return;
             toast(isIOS && !standalone ? 'На iPhone: «Поделиться» → «На экран Домой», затем откройте сайт с иконки и включите уведомления там'
                 : 'Этот браузер не поддерживает уведомления', true);
             return;
         }
         const perm = await Notification.requestPermission();
-        if (perm !== 'granted') { toast('Уведомления запрещены — разрешите их в настройках браузера для этого сайта', true); return; }
+        if (perm !== 'granted') { if (silent === true) return; toast('Уведомления запрещены — разрешите их в настройках браузера для этого сайта', true); return; }
         try {
             const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
             await navigator.serviceWorker.ready;
@@ -368,13 +374,14 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
             if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
             const j = sub.toJSON();
             await A.rpc('push_subscribe', { p_token: A.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
-            toast('Уведомления включены на этом устройстве');
+            if (silent !== true) toast('Уведомления включены на этом устройстве');
         } catch (e) {
-            toast('Не удалось включить уведомления: ' + e.message, true);
+            if (silent !== true) toast('Не удалось включить уведомления: ' + e.message, true);
         }
         renderNotifMenu();
     }
     async function disablePush() {
+        ls.set(PUSH_OFF_KEY, '1');
         try {
             const sub = await currentSub();
             if (sub) {
@@ -636,6 +643,32 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
         });
     }
 
+    // После входа: разрешение уже дано — подписываем молча; ещё не спрашивали — показываем плашку
+    // (браузер разрешает спросить только по нажатию кнопки, поэтому само окно разрешения — по кнопке)
+    let pushBanner = null;
+    function pushByDefault() {
+        if (!pushSupported || ls.get(PUSH_OFF_KEY) === '1') return;
+        if (Notification.permission === 'granted') { enablePush(true); return; }
+        if (Notification.permission !== 'default' || pushBanner) return;
+        const asked = Number(ls.get(PUSH_ASKED_KEY)) || 0;
+        if (Date.now() - asked < 3 * 86400000) return; // «Позже» — снова спросим через 3 дня
+        pushBanner = document.createElement('div');
+        pushBanner.className = 'site-pop fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] w-[min(28rem,calc(100vw-1.5rem))] bg-slate-900 border border-indigo-500/50 rounded-2xl shadow-2xl p-4 flex gap-3 items-start';
+        pushBanner.innerHTML = `<i class="ph ph-bell-ringing text-2xl text-indigo-400 shrink-0"></i>
+<div class="min-w-0 flex-1">
+  <div class="text-sm font-bold text-white">Включить уведомления?</div>
+  <div class="text-xs text-slate-400 mt-0.5">Сообщения, голосовой чат и ответы на форуме — даже когда сайт закрыт.</div>
+  <div class="flex gap-2 mt-3">
+    <button type="button" data-yes class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Включить</button>
+    <button type="button" data-no class="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-sm">Позже</button>
+  </div>
+</div>`;
+        const close = () => { if (pushBanner) pushBanner.remove(); pushBanner = null; };
+        pushBanner.querySelector('[data-yes]').onclick = () => { close(); enablePush(); };
+        pushBanner.querySelector('[data-no]').onclick = () => { ls.set(PUSH_ASKED_KEY, String(Date.now())); close(); };
+        document.body.append(pushBanner);
+    }
+
     function openNotif() {
         notifMenu.classList.remove('hidden');
         notifBtn.setAttribute('aria-expanded', 'true');
@@ -670,6 +703,7 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
             clearInterval(notifTimer);
             if (!me) {
                 setBadge(0);
+                if (pushBanner) { pushBanner.remove(); pushBanner = null; }
                 // Вышел — это устройство больше не получает уведомления прошлого аккаунта
                 if (lastUser) { const sub = await currentSub().catch(() => null); if (sub) A.rpc('push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {}); }
                 lastUser = null;
@@ -682,6 +716,8 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
                 if (sub && Notification.permission === 'granted') {
                     const j = sub.toJSON();
                     A.rpc('push_subscribe', { p_token: A.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }).catch(() => {});
+                } else {
+                    pushByDefault();
                 }
             }
             refreshCount();
