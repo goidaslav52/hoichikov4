@@ -386,20 +386,155 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         renderNotifMenu();
     }
 
+    const NOTIF_ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text',
+        message: 'ph-chats-teardrop', voice: 'ph-phone-call', chat: 'ph-users-three' };
+    const NOTIF_TITLE = { reply: 'Новый ответ', comment: 'Новый комментарий', mention: 'Вас упомянули', votes: 'Ваше сообщение оценили',
+        suggestion: 'Правка в вики', message: 'Новое сообщение', voice: 'Голосовой чат', chat: 'Чаты' };
+
+    // ---------- Сигнал о новом: звук, всплывашка, мигающая вкладка ----------
+    const SOUND_KEY = 'hoichikov4_notif_sound';
+    const soundOn = () => ls.get(SOUND_KEY) !== '0';
+    let audioCtx = null, blinkTimer = null, blinkBase = '', popBox = null;
+
+    // Браузер разрешает звук только после первого нажатия на странице
+    function unlockAudio() {
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) { audioCtx = null; }
+    }
+    ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, unlockAudio, { passive: true }));
+
+    // Короткий «дзынь»; для голосового чата — двойной, как звонок
+    function beep(kind) {
+        if (!soundOn() || !audioCtx || audioCtx.state !== 'running') return;
+        const notes = kind === 'voice' ? [[660, 0], [880, 0.18], [660, 0.55], [880, 0.73]] : [[880, 0], [1175, 0.12]];
+        const t0 = audioCtx.currentTime;
+        notes.forEach(([f, dt]) => {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = 'sine';
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, t0 + dt);
+            g.gain.exponentialRampToValueAtTime(0.2, t0 + dt + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.17);
+            o.connect(g).connect(audioCtx.destination);
+            o.start(t0 + dt);
+            o.stop(t0 + dt + 0.2);
+        });
+    }
+
+    // Пока вкладка в фоне — заголовок мигает текстом уведомления
+    function startBlink(text) {
+        stopBlink();
+        blinkBase = document.title;
+        let on = false;
+        blinkTimer = setInterval(() => { on = !on; document.title = on ? '🔔 ' + text.slice(0, 60) : blinkBase; }, 1200);
+    }
+    function stopBlink() {
+        if (!blinkTimer) return;
+        clearInterval(blinkTimer);
+        blinkTimer = null;
+        document.title = blinkBase;
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) stopBlink(); });
+
+    // Всплывашка в углу (вкладка открыта)
+    function showPop(n) {
+        if (!popBox) {
+            popBox = document.createElement('div');
+            popBox.className = 'fixed top-20 right-3 z-[115] flex flex-col gap-2 w-[min(22rem,calc(100vw-1.5rem))]';
+            popBox.setAttribute('aria-live', 'polite');
+            document.body.append(popBox);
+        }
+        while (popBox.children.length >= 3) popBox.firstChild.remove();
+        const a = document.createElement('a');
+        a.href = n.url || '#';
+        a.className = 'flex gap-3 items-start p-3 rounded-xl bg-slate-900 border shadow-2xl hover:bg-slate-800 transition-opacity duration-300 '
+            + (n.kind === 'voice' ? 'border-emerald-500/60' : 'border-slate-700');
+        a.innerHTML = `<i class="ph ${NOTIF_ICON[n.kind] || 'ph-bell'} ${n.kind === 'voice' ? 'text-emerald-400' : 'text-indigo-400'} text-xl shrink-0 mt-0.5"></i>
+<span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-wide text-slate-500">${esc(NOTIF_TITLE[n.kind] || 'Уведомление')}</span><span data-t class="block text-sm text-slate-100 leading-snug break-words"></span></span>
+<button type="button" class="text-slate-500 hover:text-white p-1 -m-1" aria-label="Закрыть"><i class="ph ph-x"></i></button>`;
+        a.querySelector('[data-t]').textContent = n.text;
+        const close = () => { a.style.opacity = '0'; setTimeout(() => a.remove(), 300); };
+        a.querySelector('button').onclick = e => { e.preventDefault(); e.stopPropagation(); close(); };
+        a.addEventListener('click', () => {
+            const A = window.Auth;
+            A.rpc('notif_read', { p_token: A.token, p_id: n.id }).then(refreshCount).catch(() => {});
+            close();
+        });
+        popBox.append(a);
+        setTimeout(close, n.kind === 'voice' ? 20000 : 7000);
+    }
+
+    // Системное уведомление, когда вкладка в фоне, а push на этом устройстве не включён
+    async function systemNotify(n) {
+        if (!window.Notification || Notification.permission !== 'granted') return;
+        const opt = { body: n.text, icon: '/apple-touch-icon.png', tag: n.kind + ':' + (n.url || n.id), renotify: true, data: { url: n.url || '/' } };
+        const title = NOTIF_TITLE[n.kind] || 'hoichikov4.org';
+        try {
+            const reg = pushSupported ? await navigator.serviceWorker.getRegistration('/') : null;
+            if (reg) return reg.showNotification(title, opt);
+            const w = new Notification(title, opt);
+            w.onclick = () => { focus(); location.href = n.url || '/'; w.close(); };
+        } catch (e) { /* не вышло — есть звук и мигание */ }
+    }
+
+    async function alertNew(items) {
+        items = items.filter(n => Date.now() - new Date(n.created_at) < 10 * 60000);
+        // Открытый сейчас чат и так на экране
+        if (page === 'chat' && !document.hidden) items = items.filter(n => n.url !== '/chat/' + location.hash);
+        if (!items.length) return;
+        const kind = items.some(n => n.kind === 'voice') ? 'voice' : 'message';
+        if (!document.hidden) {
+            beep(kind);
+            items.slice(-3).forEach(showPop);
+            return;
+        }
+        startBlink(items[items.length - 1].text);
+        // Если push включён, телефон/компьютер и так покажет уведомление со звуком
+        const sub = await currentSub().catch(() => null);
+        if (sub && Notification.permission === 'granted') return;
+        beep(kind);
+        items.slice(-3).forEach(systemNotify);
+    }
+
     function setBadge(n) {
         notifCount = n;
         const b = notifBtn && notifBtn.querySelector('[data-badge]');
         if (!b) return;
         b.textContent = n > 99 ? '99+' : String(n);
         b.classList.toggle('hidden', !n);
-        document.title = document.title.replace(/^\(\d+\+?\) /, '');
-        if (n) document.title = `(${n > 99 ? '99+' : n}) ` + document.title;
+        let t = (blinkTimer ? blinkBase : document.title).replace(/^\(\d+\+?\) /, '');
+        if (n) t = `(${n > 99 ? '99+' : n}) ` + t;
+        if (blinkTimer) blinkBase = t; else document.title = t;
     }
 
+    // Какие уведомления этот браузер уже видел — чтобы не звенеть повторно (и в соседних вкладках)
+    const seenKey = () => 'hoichikov4_notif_seen:' + (window.Auth.me ? window.Auth.me.username : '');
+    let sinceSupported = true;
     async function refreshCount() {
         const A = window.Auth;
         if (!A || !A.me) return;
-        try { setBadge(await A.rpc('notif_unread', { p_token: A.token })); } catch (e) { /* позже */ }
+        try {
+            if (sinceSupported) {
+                const seenRaw = ls.get(seenKey());
+                const seen = Number(seenRaw) || 0;
+                const r = await A.rpc('notif_since', { p_token: A.token, p_after: seen });
+                setBadge(r.unread);
+                if (seenRaw === null) {
+                    ls.set(seenKey(), String(r.max_id)); // первый вход на этом устройстве — за старое не звеним
+                } else {
+                    const fresh = (r.items || []).filter(n => n.id > (Number(ls.get(seenKey())) || 0));
+                    if (r.max_id > seen) ls.set(seenKey(), String(r.max_id));
+                    alertNew(fresh);
+                }
+            } else {
+                setBadge(await A.rpc('notif_unread', { p_token: A.token }));
+            }
+        } catch (e) {
+            // В базе ещё нет v14 — работаем по-старому
+            if (sinceSupported && /notif_since|schema cache/i.test(e.message)) { sinceSupported = false; return refreshCount(); }
+        }
         refreshChats();
     }
 
@@ -424,7 +559,20 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
   <button type="button" data-readall class="text-xs text-indigo-400 hover:underline">Прочитать все</button>
 </div>
 <div data-list class="max-h-[60vh] overflow-y-auto"><div class="p-4 text-xs text-slate-500">Загрузка...</div></div>
-<div data-push class="border-t border-slate-800 px-4 py-3 text-xs text-slate-400"></div>`;
+<div data-push class="border-t border-slate-800 px-4 py-3 text-xs text-slate-400"></div>
+<div class="border-t border-slate-800 px-4 py-2.5 text-xs text-slate-400 flex items-center justify-between gap-2">
+  <span><i class="ph ph-speaker-high"></i> Звук и всплывающие уведомления на сайте</span>
+  <button type="button" data-sound class="shrink-0 px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 font-semibold"></button>
+</div>`;
+        const soundBtn = notifMenu.querySelector('[data-sound]');
+        const paintSound = () => { soundBtn.textContent = soundOn() ? 'Звук вкл' : 'Звук выкл'; soundBtn.classList.toggle('text-emerald-400', soundOn()); };
+        paintSound();
+        soundBtn.onclick = e => {
+            e.stopPropagation();
+            ls.set(SOUND_KEY, soundOn() ? '0' : '1');
+            paintSound();
+            if (soundOn()) { unlockAudio(); beep('message'); }
+        };
         notifMenu.querySelector('[data-readall]').onclick = async () => {
             await A.rpc('notif_read', { p_token: A.token, p_id: null }).catch(() => {});
             setBadge(0);
@@ -449,14 +597,13 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
             list.innerHTML = '<div class="p-4 text-xs text-red-400">Не удалось загрузить уведомления</div>';
             return;
         }
-        if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Пока ничего нет. Здесь появятся ответы, упоминания и оценки ваших сообщений.</div>'; return; }
-        const ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text', message: 'ph-chats-teardrop' };
+        if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-xs text-slate-500">Пока ничего нет. Здесь появятся сообщения из чатов, звонки в голосовой чат, ответы, упоминания и оценки.</div>'; return; }
         list.innerHTML = '';
         items.forEach(n => {
             const a = document.createElement('a');
             a.href = n.url || '#';
             a.className = 'flex gap-3 px-4 py-3 border-b border-slate-800/80 hover:bg-slate-800/70 transition ' + (n.read ? '' : 'bg-indigo-500/[0.06]');
-            a.innerHTML = `<i class="ph ${ICON[n.kind] || 'ph-bell'} text-indigo-400 text-lg mt-0.5 shrink-0"></i>
+            a.innerHTML = `<i class="ph ${NOTIF_ICON[n.kind] || 'ph-bell'} ${n.kind === 'voice' ? 'text-emerald-400' : 'text-indigo-400'} text-lg mt-0.5 shrink-0"></i>
 <span class="min-w-0 flex-1"><span class="block text-xs text-slate-200 leading-snug break-words"></span><span class="block text-[11px] text-slate-500 mt-0.5">${timeAgo(n.created_at)}</span></span>
 ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-1.5 shrink-0"></span>'}`;
             a.querySelector('.text-xs').textContent = n.text;
@@ -517,12 +664,12 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
                 }
             }
             refreshCount();
-            notifTimer = setInterval(refreshCount, 60000);
+            notifTimer = setInterval(refreshCount, 20000);
         });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCount(); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupNotifications);
     else setTimeout(setupNotifications, 0);
 
-    window.Site = { toast, openSearch, enablePush, timeAgo, refreshChats };
+    window.Site = { toast, openSearch, enablePush, timeAgo, refreshChats, refreshNotifications: refreshCount };
 })();

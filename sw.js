@@ -10,6 +10,8 @@ self.addEventListener('push', e => {
         icon: '/apple-touch-icon.png',
         badge: '/apple-touch-icon.png',
         tag: d.tag || undefined,
+        renotify: !!d.tag,          // то же уведомление обновилось (новые сообщения в чате) — снова звук/вибрация
+        vibrate: d.kind === 'voice' ? [200, 100, 200, 100, 400] : [120],
         data: { url: d.url || '/' }
     }));
 });
