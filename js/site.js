@@ -423,6 +423,19 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         });
     }
 
+    // Входящий голосовой: звонок повторяется, пока не нажали на всплывашку, не зашли в голосовой
+    // или не прошло ~25 секунд
+    let ringTimer = null, ringLeft = 0;
+    function ring() {
+        stopRing();
+        if (!soundOn()) return;
+        ringLeft = 10;
+        const once = () => { if (ringLeft-- <= 0) return stopRing(); beep('voice'); };
+        once();
+        ringTimer = setInterval(once, 2500);
+    }
+    function stopRing() { clearInterval(ringTimer); ringTimer = null; }
+
     // Пока вкладка в фоне — заголовок мигает текстом уведомления
     function startBlink(text) {
         stopBlink();
@@ -455,7 +468,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
 <span class="min-w-0 flex-1"><span class="block text-[11px] font-bold uppercase tracking-wide text-slate-500">${esc(NOTIF_TITLE[n.kind] || 'Уведомление')}</span><span data-t class="block text-sm text-slate-100 leading-snug break-words"></span></span>
 <button type="button" class="text-slate-500 hover:text-white p-1 -m-1" aria-label="Закрыть"><i class="ph ph-x"></i></button>`;
         a.querySelector('[data-t]').textContent = n.text;
-        const close = () => { a.style.opacity = '0'; setTimeout(() => a.remove(), 300); };
+        const close = () => { if (n.kind === 'voice') stopRing(); a.style.opacity = '0'; setTimeout(() => a.remove(), 300); };
         a.querySelector('button').onclick = e => { e.preventDefault(); e.stopPropagation(); close(); };
         a.addEventListener('click', () => {
             const A = window.Auth;
@@ -481,12 +494,17 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
 
     async function alertNew(items) {
         items = items.filter(n => Date.now() - new Date(n.created_at) < 10 * 60000);
-        // Открытый сейчас чат и так на экране
-        if (page === 'chat' && !document.hidden) items = items.filter(n => n.url !== '/chat/' + location.hash);
+        // Открытый сейчас чат и так на экране (кроме звонка в голосовой — о нём звоним всегда)
+        if (page === 'chat' && !document.hidden) items = items.filter(n => n.kind === 'voice' || n.url !== '/chat/' + location.hash);
         if (!items.length) return;
         const kind = items.some(n => n.kind === 'voice') ? 'voice' : 'message';
+        // Уже в голосовом этого чата — звонить незачем
+        const V = window.Voice && window.Voice.state;
+        if (kind === 'voice' && V && items.every(n => n.kind !== 'voice' || n.url === '/chat/#' + V.chatId)) items = items.filter(n => n.kind !== 'voice');
+        if (!items.length) return;
+        const play = () => kind === 'voice' ? ring() : beep(kind);
         if (!document.hidden) {
-            beep(kind);
+            play();
             items.slice(-3).forEach(showPop);
             return;
         }
@@ -494,7 +512,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
         // Если push включён, телефон/компьютер и так покажет уведомление со звуком
         const sub = await currentSub().catch(() => null);
         if (sub && Notification.permission === 'granted') return;
-        beep(kind);
+        play();
         items.slice(-3).forEach(systemNotify);
     }
 
@@ -675,7 +693,7 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
     else setTimeout(setupNotifications, 0);
 
     window.Site = {
-        toast, openSearch, enablePush, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
+        toast, openSearch, enablePush, stopRing, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
         NOTIF_ICON, NOTIF_TITLE, soundOn, setSound(on) { ls.set(SOUND_KEY, on ? '1' : '0'); if (on) { unlockAudio(); beep('message'); } }
     };
 })();
