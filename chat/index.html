@@ -323,18 +323,18 @@
         const nearBottom = (px = 120) => { const b = $('msgs'); return b.scrollHeight - b.scrollTop - b.clientHeight < px; };
         const scrollBottom = () => { const b = $('msgs'); b.scrollTop = b.scrollHeight; };
 
-        function readUpTo() {
-            // До какого сообщения прочитали остальные (для галочек ✓✓)
-            if (!info) return 0;
-            const others = info.members.filter(m => m.username !== Auth.me.username);
-            if (!others.length) return 0;
-            return info.kind === 'dm' ? others[0].last_read_id : Math.max(...others.map(m => m.last_read_id));
+        let lastSig = '';
+        function renderSig() {
+            const reads = info ? info.members.map(m => m.username + ':' + m.last_read_id + ':' + (m.joined_msg_id || 0)).join(',') : '';
+            return reads + '|' + messages.map(m => m.id + (m.deleted ? 'd' : '') + (m.edited_at || '')).join(',');
         }
 
         function readersOf(m) {
-            // Кто из остальных участников дочитал до сообщения m (по last_read_id)
-            const others = info ? info.members.filter(x => x.username !== Auth.me.username) : [];
-            return { others, readers: others.filter(x => x.last_read_id >= m.id) };
+            // Кто из остальных участников дочитал до сообщения m (по last_read_id).
+            // Тех, кто вступил в группу уже после сообщения, не считаем (joined_msg_id из v12.sql).
+            // ✓✓ ставится, если прочитал хотя бы один.
+            const others = info ? info.members.filter(x => x.username !== Auth.me.username && (x.joined_msg_id || 0) < m.id) : [];
+            return { others, readers: others.filter(x => (x.last_read_id || 0) >= m.id) };
         }
 
         function showReaders(m) {
@@ -359,6 +359,7 @@
         }
 
         function renderMessages(toBottom) {
+            lastSig = renderSig();
             const box = $('msgs');
             const keep = !toBottom && nearBottom();
             const prevTop = box.scrollTop;
@@ -371,7 +372,6 @@
             }
             if (!messages.length) box.append(el('div', 'text-center text-sm text-slate-500 py-10', 'Сообщений пока нет. Напишите первым!'));
             const me = Auth.me.username;
-            const read = readUpTo();
             let lastDay = '', prev = null;
             messages.forEach(m => {
                 const d = new Date(m.created_at);
@@ -424,11 +424,12 @@
                 if (m.edited_at && !m.deleted) meta.append(el('span', null, 'изм.'));
                 meta.append(el('span', null, hm(d)));
                 if (mine && !m.deleted) {
-                    const ok = el('i', 'ph ' + (m.id <= read ? 'ph-checks' : 'ph-check') + ' text-xs');
-                    ok.title = m.id <= read ? 'Прочитано' : 'Отправлено';
+                    const { readers, others } = readersOf(m);
+                    const seen = readers.length > 0;
+                    const ok = el('i', 'ph ' + (seen ? 'ph-checks' : 'ph-check') + ' text-xs');
+                    ok.title = seen ? 'Прочитано' : 'Отправлено';
                     if (info && info.kind === 'group') {
                         // В группах — кнопка со списком «кто прочитал»
-                        const { readers, others } = readersOf(m);
                         const rb = el('button', 'inline-flex items-center gap-0.5 hover:text-white rounded px-0.5 -mx-0.5');
                         rb.type = 'button';
                         rb.title = `Прочитали ${readers.length} из ${others.length} — нажмите, чтобы посмотреть`;
@@ -515,16 +516,23 @@
         });
         $('btnDown').onclick = () => { $('msgs').scrollTo({ top: $('msgs').scrollHeight, behavior: 'smooth' }); };
 
-        let lastMarked = 0;
+        // Последнее отмеченное прочитанным сообщение — отдельно для каждого чата
+        // (id сообщений общие для всех чатов, поэтому одна переменная на всё не годится)
+        const lastMarked = new Map();
         function markRead() {
-            if (!current || !messages.length || document.hidden) return;
+            // Только если человек действительно смотрит: вкладка видна, окно в фокусе, лента внизу
+            if (!current || !messages.length || document.hidden || !document.hasFocus() || !nearBottom()) return;
+            const id = current;
             const last = messages[messages.length - 1].id;
-            if (last <= lastMarked && lastMarked) return;
-            lastMarked = last;
-            const c = chats.find(x => x.id === current);
+            if (last <= (lastMarked.get(id) || 0)) return;
+            lastMarked.set(id, last);
+            const c = chats.find(x => x.id === id);
             if (c && c.unread) { c.unread = 0; renderList(); }
-            Auth.rpc('chat_read', { p_token: Auth.token, p_chat_id: current, p_last_id: last }).then(() => Site.refreshChats && Site.refreshChats()).catch(() => {});
+            Auth.rpc('chat_read', { p_token: Auth.token, p_chat_id: id, p_last_id: last })
+                .then(() => Site.refreshChats && Site.refreshChats())
+                .catch(() => { if (lastMarked.get(id) === last) lastMarked.delete(id); }); // повторим при следующем случае
         }
+        addEventListener('focus', () => { if (Auth.me && current) markRead(); });
 
         // ---------- Отправка ----------
         function setReply(m) {
@@ -640,7 +648,12 @@
                 last.forEach(m => { if (!messages.some(x => x.id === m.id)) messages.push(m); });
                 messages.sort((a, b) => a.id - b.id);
                 setHeader();
-                if (!$('msgs').querySelector(':focus')) renderMessages(false);
+                // Перерисовываем, только если что-то поменялось (галочки, правки, удаления),
+                // и не сбиваем выделение текста в ленте
+                const sig = renderSig();
+                const sel = getSelection();
+                const selecting = sel && !sel.isCollapsed && $('msgs').contains(sel.anchorNode);
+                if (sig !== lastSig && !selecting) renderMessages(false);
             } catch (e) {
                 if (/доступа/.test(e.message) && current === id) { toast('Вы больше не участник этого чата', true); location.hash = ''; loadList(); }
             }
