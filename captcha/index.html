@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка на птх — hoichikov4.org</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#f1f3f4; font-family:Roboto,Arial,sans-serif; }
+  .box { width:340px; background:#fff; border:1px solid #d3d3d3; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+  .head { background:#1a73e8; color:#fff; padding:18px 16px; }
+  .head small { display:block; font-size:14px; opacity:.9; }
+  .head b { font-size:24px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; padding:8px; }
+  .cell { position:relative; aspect-ratio:1; background:#eee; cursor:pointer; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:56px; user-select:none; }
+  .cell img { width:100%; height:100%; object-fit:cover; transition:transform .15s; }
+  .cell.on img, .cell.on span { transform:scale(.82); }
+  .cell.on::after { content:'✓'; position:absolute; top:4px; left:4px; width:22px; height:22px; border-radius:50%; background:#1a73e8; color:#fff; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .foot { display:flex; justify-content:space-between; align-items:center; padding:8px 12px 12px; border-top:1px solid #eee; }
+  .msg { font-size:13px; color:#d93025; min-height:16px; padding:0 12px; }
+  button { background:#1a73e8; color:#fff; border:0; padding:10px 22px; font-weight:bold; cursor:pointer; border-radius:2px; }
+  .ok { padding:40px 16px; text-align:center; font-size:20px; }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <div class="head"><small>Выберите все изображения, где есть</small><b>птх</b></div>
+  <div class="grid" id="grid"></div>
+  <div class="msg" id="msg"></div>
+  <div class="foot"><span title="Другие картинки" style="cursor:pointer;font-size:22px" onclick="build()">↻</span><button onclick="check()">ПОДТВЕРДИТЬ</button></div>
+</div>
+<script>
+// ===== НАСТРОЙКА =====
+// Вставьте свои картинки: путь к файлу (например '/captcha/img/1.jpg') или https-ссылка.
+// PTH — картинки «птх» (правильные), OTHER — все остальные.
+const PTH = ['🐓'];
+const OTHER = ['🐔', '🐤', '🦃', '🦆', '🐣', '🦚', '🦜', '🕊️', '🐥'];
+const PTH_COUNT = 1;       // сколько «птх» показывать в сетке
+const NEXT_URL = '/';      // куда вести после прохождения
+// =====================
+
+const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+let answer = new Set();
+
+function build() {
+  const pth = shuffle(PTH).slice(0, PTH_COUNT);
+  const items = shuffle([...pth.map(src => ({ src, ok: true })),
+                         ...shuffle(OTHER).slice(0, 9 - pth.length).map(src => ({ src, ok: false }))]);
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  answer = new Set();
+  document.getElementById('msg').textContent = '';
+  items.forEach((it, i) => {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    if (/^(https:\/\/|\/(?!\/))/.test(it.src)) {
+      const img = document.createElement('img');
+      img.src = it.src; img.alt = ''; img.draggable = false;
+      c.appendChild(img);
+    } else {
+      const s = document.createElement('span');
+      s.textContent = it.src;
+      c.appendChild(s);
+    }
+    if (it.ok) answer.add(i);
+    c.onclick = () => c.classList.toggle('on');
+    grid.appendChild(c);
+  });
+}
+
+function check() {
+  const picked = [...document.querySelectorAll('.cell')].map((c, i) => c.classList.contains('on') ? i : -1).filter(i => i >= 0);
+  const right = picked.length === answer.size && picked.every(i => answer.has(i));
+  if (right) {
+    document.getElementById('box').innerHTML = '<div class="ok">✅ Проверка пройдена<br><small>Вы не птх</small></div>';
+    setTimeout(() => location.href = NEXT_URL, 1500);
+  } else {
+    build();
+    document.getElementById('msg').textContent = picked.length ? 'Неверно. Подозрение на птх, попробуйте ещё раз.' : 'Выберите хотя бы одну картинку.';
+  }
+}
+build();
+</script>
+</body>
+</html>
