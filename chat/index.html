@@ -32,7 +32,7 @@
 </head>
 <body class="bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white overflow-hidden">
 
-    <script src="/js/site.js?v=6" data-page="chat" data-subtitle="Чаты"></script>
+    <script src="/js/site.js?v=7" data-page="chat" data-subtitle="Чаты"></script>
 
     <main id="app" class="flex-1 min-h-0 w-full max-w-7xl mx-auto flex sm:p-3 lg:p-4 gap-3">
 
@@ -82,6 +82,7 @@
                     <button type="button" id="btnInfo" class="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 flex items-center justify-center" title="О чате"><i class="ph ph-info text-xl"></i></button>
                 </div>
                 <div id="voicePanel" class="hidden border-b border-slate-800 bg-emerald-950/30 px-3 py-2"></div>
+                <div id="screenBox" class="hidden border-b border-slate-800 bg-black p-2 gap-2 overflow-x-auto"></div>
                 <div id="chatBg" class="flex-1 min-h-0 relative bg-slate-950/60">
                     <div id="msgs" class="absolute inset-0 overflow-y-auto px-2 sm:px-4 py-3 space-y-1"></div>
                     <button type="button" id="btnDown" class="hidden absolute right-4 bottom-4 w-10 h-10 rounded-full bg-slate-800 border border-slate-700 text-slate-200 shadow-xl flex items-center justify-center" aria-label="Вниз"><i class="ph ph-arrow-down"></i></button>
@@ -123,7 +124,7 @@
     </div>
 
     <script src="/js/auth.js?v=8"></script>
-    <script src="/js/voice.js?v=1"></script>
+    <script src="/js/voice.js?v=2"></script>
     <script>
         const $ = id => document.getElementById(id);
         function el(tag, cls, text) {
@@ -877,7 +878,12 @@
         }
         function voiceControls(box, vs) {
             box.append(
-                iconBtn(vs.muted ? 'ph-microphone-slash' : 'ph-microphone', vs.muted ? 'Включить микрофон' : 'Выключить микрофон', () => Voice.setMuted(!vs.muted), vs.muted ? 'bg-red-600/80 hover:bg-red-600 text-white' : null),
+                iconBtn(vs.muted ? 'ph-microphone-slash' : 'ph-microphone', vs.muted ? 'Включить микрофон' : 'Выключить микрофон', () => Voice.setMuted(!vs.muted), vs.muted ? 'bg-red-600/80 hover:bg-red-600 text-white' : null));
+            if (Voice.canShare()) box.append(
+                iconBtn(vs.sharing ? 'ph-monitor-arrow-up' : 'ph-monitor', vs.sharing ? 'Остановить демонстрацию экрана' : 'Показать экран',
+                    () => vs.sharing ? Voice.stopScreen() : Voice.startScreen().catch(e => toast(e.message, true)),
+                    vs.sharing ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : null));
+            box.append(
                 iconBtn(vs.deaf ? 'ph-speaker-slash' : 'ph-speaker-high', vs.deaf ? 'Включить звук' : 'Выключить звук', () => Voice.setDeaf(!vs.deaf), vs.deaf ? 'bg-red-600/80 hover:bg-red-600 text-white' : null),
                 iconBtn('ph-phone-x', 'Выйти из голосового', () => Voice.leave(), 'bg-red-600 hover:bg-red-500 text-white'));
         }
@@ -903,6 +909,8 @@
             const panel = $('voicePanel');
             panel.innerHTML = '';
             const here = !current ? [] : inHere ? vs.members : (voiceActive.get(current) || []).map(u => ({ username: u }));
+            const sharers = new Set(inHere ? Voice.screens().map(x => x.username) : []);
+            renderScreens(inHere);
             if (current && (here.length || inHere)) {
                 const row = el('div', 'flex items-center gap-2');
                 const label = el('div', 'shrink-0 text-xs font-bold text-emerald-300 flex items-center gap-1.5');
@@ -919,6 +927,7 @@
                     wrap.title = m.username + (m.muted ? ' · микрофон выключен' : '') + (st !== 'connected' ? ' · подключение...' : '');
                     wrap.append(av);
                     if (m.muted) wrap.append(el('i', 'ph ph-microphone-slash absolute -bottom-1 -right-1 text-[11px] bg-slate-900 text-red-400 rounded-full p-0.5'));
+                    if (sharers.has(m.username)) { wrap.append(el('i', 'ph ph-monitor absolute -top-1 -right-1 text-[11px] bg-slate-900 text-emerald-300 rounded-full p-0.5')); wrap.title += ' · показывает экран'; }
                     people.append(wrap);
                 });
                 row.append(label, people);
@@ -957,6 +966,37 @@
                 mini.append(a);
                 voiceControls(mini, vs);
             }
+        }
+        // Демонстрации экрана — отдельный блок, перерисовывается только при смене состава
+        let screenSig = '';
+        function renderScreens(show) {
+            const box = $('screenBox');
+            const list = show ? Voice.screens() : [];
+            const sig = list.map(x => x.username + ':' + x.stream.id).join(',');
+            if (sig === screenSig) return;
+            screenSig = sig;
+            box.innerHTML = '';
+            box.classList.toggle('hidden', !list.length);
+            box.classList.toggle('flex', !!list.length);
+            list.forEach(x => {
+                const fig = el('div', 'relative shrink-0 rounded-lg overflow-hidden bg-slate-900 ' + (list.length > 1 ? 'w-[min(32rem,80%)]' : 'w-full'));
+                const v = el('video', 'w-full max-h-[45vh] object-contain bg-black cursor-zoom-in');
+                v.autoplay = true; v.muted = true; v.playsInline = true;
+                v.srcObject = x.stream;
+                v.play().catch(() => {});
+                v.title = 'Нажмите — на весь экран';
+                v.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); };
+                const cap = el('div', 'absolute left-2 top-2 px-2 py-0.5 rounded-md bg-black/70 text-[11px] font-semibold text-white flex items-center gap-1');
+                cap.innerHTML = '<i class="ph ph-monitor"></i> ';
+                cap.append(x.mine ? 'Ваш экран' : x.username);
+                fig.append(v, cap);
+                if (x.mine) {
+                    const stop = el('button', 'absolute right-2 top-2 px-2 py-1 rounded-md bg-red-600 hover:bg-red-500 text-[11px] font-bold text-white', 'Остановить');
+                    stop.type = 'button'; stop.onclick = () => Voice.stopScreen();
+                    fig.append(stop);
+                }
+                box.append(fig);
+            });
         }
         let voiceSig = '';
         Voice.onChange(vs => {
