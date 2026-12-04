@@ -231,6 +231,12 @@
                     } catch (e) { alert(e.message); }
                 };
                 card.append(del);
+                const edit = el('button', 'absolute top-2 right-12 w-8 h-8 rounded-lg bg-slate-950/80 border border-slate-700 text-indigo-300 hover:bg-indigo-950 transition flex items-center justify-center');
+                edit.type = 'button';
+                edit.title = 'Изменить';
+                edit.innerHTML = '<i class="ph ph-pencil-simple"></i>';
+                edit.onclick = () => startMediaEdit(item);
+                card.append(edit);
             }
             return card;
         }
@@ -246,8 +252,35 @@
             mediaSection.classList.toggle('hidden', !admin && mediaItems.length === 0);
         }
 
-        document.getElementById('mediaAddToggle').onclick = () => mediaForm.classList.toggle('hidden');
-        document.getElementById('mediaCancel').onclick = () => { mediaForm.reset(); mediaForm.classList.add('hidden'); };
+        // Изменение записи: та же форма, но сохраняет поверх
+        let editingMediaId = null;
+        const mediaSubmit = mediaForm.querySelector('[type=submit]');
+        function resetMediaForm() {
+            editingMediaId = null;
+            mediaForm.reset();
+            mediaSubmit.textContent = 'Опубликовать';
+            document.getElementById('mediaError').classList.add('hidden');
+        }
+        function startMediaEdit(item) {
+            resetMediaForm();
+            editingMediaId = item.id;
+            const f = mediaForm;
+            f.kind.value = item.kind;
+            f.elements.title.value = item.title || '';
+            f.body.value = item.body || '';
+            f.media_url.value = item.media_url || '';
+            f.link_url.value = item.link_url || '';
+            mediaSubmit.textContent = 'Сохранить изменения';
+            f.classList.remove('hidden');
+            f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            f.elements.title.focus();
+        }
+        document.getElementById('mediaAddToggle').onclick = () => {
+            const wasEditing = editingMediaId !== null;
+            resetMediaForm();
+            if (wasEditing) mediaForm.classList.remove('hidden'); else mediaForm.classList.toggle('hidden');
+        };
+        document.getElementById('mediaCancel').onclick = () => { resetMediaForm(); mediaForm.classList.add('hidden'); };
         mediaForm.onsubmit = async (e) => {
             e.preventDefault();
             const f = mediaForm;
@@ -259,11 +292,13 @@
                 return;
             }
             try {
-                await Auth.rpc('media_add', {
+                const args = {
                     p_token: Auth.token, p_kind: f.kind.value, p_title: f.elements.title.value.trim(), p_body: f.body.value.trim(),
                     p_media_url: f.media_url.value.trim(), p_link_url: f.link_url.value.trim()
-                });
-                f.reset();
+                };
+                if (editingMediaId !== null) await Auth.rpc('media_update', { ...args, p_id: editingMediaId });
+                else await Auth.rpc('media_add', args);
+                resetMediaForm();
                 f.classList.add('hidden');
                 await loadMedia();
             } catch (err) {

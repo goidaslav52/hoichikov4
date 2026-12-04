@@ -767,15 +767,15 @@ ${colorBar(s.data)}
 
         function resetToDefault() { loadPreset('danorisia5000'); }
 
-        function calculateParliamentSpots(totalSeats, numRowsOverride) {
-            if (totalSeats <= 0) return { spots: [], numRows: 0 };
+        function calculateParliamentSpots(totalSeats, numRowsOverride, rMaxOverride) {
+            if (totalSeats <= 0) return { spots: [], numRows: 0, minGap: Infinity };
             let rows = numRowsOverride || Math.max(2, Math.min(80, Math.round(0.55 * Math.sqrt(totalSeats))));
             rows = Math.max(1, Math.min(rows, totalSeats));
-            const rMin = 260, rMax = 680, cx = 800, cy = 820;
+            const rMin = 260, rMax = rMaxOverride || 680, cx = 800, cy = 820;
 
             const radii = []; let sumRadii = 0;
             for (let i = 0; i < rows; i++) {
-                const r = rows === 1 ? rMax : rMin + (i * (rMax - rMin) / (rows - 1));
+                const r = rows === 1 ? (rMin + rMax) / 2 : rMin + (i * (rMax - rMin) / (rows - 1));
                 radii.push(r); sumRadii += r;
             }
 
@@ -795,8 +795,11 @@ ${colorBar(s.data)}
             }
 
             const spots = [];
+            // Наименьшее расстояние между соседними местами: между рядами и внутри ряда
+            let minGap = rows > 1 ? (rMax - rMin) / (rows - 1) : Infinity;
             for (let i = 0; i < rows; i++) {
                 const r = radii[i]; const count = spotsPerRow[i];
+                if (count > 1) minGap = Math.min(minGap, 2 * r * Math.sin(Math.PI / (2 * count)));
                 for (let j = 0; j < count; j++) {
                     const angle = Math.PI - ((j + 0.5) / count) * Math.PI;
                     spots.push({ x: cx + r * Math.cos(angle), y: cy - r * Math.sin(angle), angle });
@@ -804,7 +807,7 @@ ${colorBar(s.data)}
             }
 
             spots.sort((a, b) => b.angle - a.angle);
-            return { spots, numRows: rows };
+            return { spots, numRows: rows, minGap };
         }
 
         function updateDiagram(userAdjustedRows = false) {
@@ -817,7 +820,7 @@ ${colorBar(s.data)}
             }
 
             let requestedRows = autoRowsChecked ? null : parseInt(document.getElementById('cfgRows').value, 10);
-            const { spots, numRows } = calculateParliamentSpots(totalSeats, requestedRows);
+            let { spots, numRows, minGap } = calculateParliamentSpots(totalSeats, requestedRows);
 
             if (autoRowsChecked) {
                 document.getElementById('cfgRows').value = numRows;
@@ -845,7 +848,19 @@ ${colorBar(s.data)}
             }
 
             const stepR = numRows > 1 ? (680 - 260) / (numRows - 1) : 40;
-            const spotRadius = Math.max(0.6, (stepR * 0.38) * sizeScale);
+            // Места не должны налезать друг на друга, на заголовок и на подпись «Всего мест» в центре
+            const textBottom = subtitleText ? 132 : titleText ? 92 : 8;
+            const centerLimit = 90;  // крупнее — места заходят на подпись «Всего мест» в центре
+            const minYOf = list => list.reduce((m, s) => Math.min(m, s.y), Infinity);
+            let minY = minYOf(spots);
+            const desired = Math.min((stepR * 0.38) * sizeScale, minGap * 0.48, centerLimit);
+            // Крупные места упираются в заголовок — опускаем внешний ряд дуги, а не уменьшаем места
+            if (minY - textBottom < desired && numRows > 1) {
+                const rMaxNew = Math.max(400, 680 - (desired - (minY - textBottom)));
+                ({ spots, minGap } = calculateParliamentSpots(totalSeats, numRows, rMaxNew));
+                minY = minYOf(spots);
+            }
+            const spotRadius = Math.max(0.6, Math.min(desired, minGap * 0.48, minY - textBottom));
 
             const isLightBg = bgColor === '#ffffff';
             const textPrimary = isLightBg ? '#0f172a' : '#ffffff';
