@@ -31,7 +31,13 @@ const TITLES: Record<string, string> = {
   mention: "Вас упомянули",
   votes: "Ваше сообщение оценили",
   suggestion: "Правка в вики",
+  message: "Новое сообщение",
+  voice: "Голосовой чат",
+  chat: "Чаты",
+  topic: "Новое в обсуждении",
 };
+// Уведомления о чате заменяют предыдущее того же чата, а не копятся пачкой
+const CHAT_KINDS = new Set(["message", "voice"]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -56,12 +62,15 @@ Deno.serve(async (req) => {
       title: TITLES[n.kind] ?? "hoichikov4.org",
       body: n.text,
       url: n.url || "/",
-      tag: "n" + n.id,
+      tag: CHAT_KINDS.has(n.kind) && n.url ? n.kind + ":" + n.url : "n" + n.id,
+      kind: n.kind,
     });
+    // Приглашение в голосовой через 10 минут уже не нужно
+    const ttl = n.kind === "voice" ? 600 : 86400;
     let sent = 0;
     await Promise.all(subs.map(async (s) => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: ttl });
         sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;

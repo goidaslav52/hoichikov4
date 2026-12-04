@@ -122,6 +122,7 @@
         menuEl.append(item('ph-user', 'Мой профиль', '/forum/#user-' + encodeURIComponent(Auth.me.username)));
         menuEl.append(item('ph-gear-six', 'Настройки профиля', '/forum/#settings'));
         menuEl.append(item('ph-chats-teardrop', 'Сообщения', '/chat/'));
+        menuEl.append(item('ph-bell', 'Уведомления', '/notifications/'));
         if (Auth.isAdmin) menuEl.append(item('ph-gauge', 'Админ-панель', '/admin/'));
         menuEl.append(item('ph-key', 'Сменить пароль', openPasswordModal));
         menuEl.append(item('ph-sign-out', 'Выйти', () => Auth.logout()));
