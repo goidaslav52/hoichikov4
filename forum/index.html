@@ -603,8 +603,11 @@
             const locked = !!(topicData && topicData.locked);
             return {
                 mine,
-                canEdit: !!me && !p.deleted && (asAdmin || (mine && !locked)),
+                // Изменять можно только свои сообщения (админ — и в закрытой теме)
+                canEdit: mine && !p.deleted && (!locked || Auth.isAdmin),
                 canDelete: !!me && !p.deleted && (mine || asAdmin),
+                // Плашку «удалено» убирает админ или автор, если удалял сам
+                canRemovePlaceholder: !!me && p.deleted && (Auth.isAdmin || (mine && p.deleted_by === 'author')),
                 canReply: !p.deleted && (!locked || Auth.isAdmin)
             };
         }
@@ -778,9 +781,31 @@
             box.append(head);
 
             if (!isCollapsed) {
-                const body = el('div', 'text-sm whitespace-pre-line break-words leading-relaxed ' + (n.deleted ? 'text-slate-600 italic' : 'text-slate-300'));
-                if (n.deleted) body.textContent = 'Сообщение удалено';
-                else body.append(linkify(n.body));
+                let body;
+                if (n.deleted) {
+                    // Плашка вместо удалённого сообщения; ответы под ней остаются
+                    body = el('div', 'mt-0.5 inline-flex items-center gap-2 flex-wrap px-3 py-1.5 rounded-lg border border-dashed text-xs italic ' +
+                        (n.deleted_by === 'admin' ? 'border-red-900/60 bg-red-950/20 text-red-300/80' : 'border-slate-700 bg-slate-950/50 text-slate-500'));
+                    body.append(el('i', 'ph ' + (n.deleted_by === 'admin' ? 'ph-shield-warning' : 'ph-trash') + ' not-italic'));
+                    body.append(el('span', null, n.deleted_by === 'admin' ? 'Сообщение удалено администратором' : 'Сообщение удалено автором'));
+                    if (pm.canRemovePlaceholder) {
+                        const rm = el('button', 'not-italic ml-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-red-900/60 text-slate-300 hover:text-red-200 font-semibold transition flex items-center gap-1');
+                        rm.type = 'button';
+                        rm.title = 'Убрать плашку — ответы поднимутся на уровень выше';
+                        rm.innerHTML = '<i class="ph ph-x"></i> Удалить';
+                        rm.onclick = async () => {
+                            if (!confirm('Убрать плашку? Ответы на это сообщение поднимутся на уровень выше.')) return;
+                            try {
+                                await Auth.rpc('forum_remove_placeholder', { p_token: Auth.token, p_post_id: n.id });
+                                loadTopic(currentTopic);
+                            } catch (e) { Site.toast(e.message, true); }
+                        };
+                        body.append(rm);
+                    }
+                } else {
+                    body = el('div', 'text-sm text-slate-300 whitespace-pre-line break-words leading-relaxed');
+                    body.append(linkify(n.body));
+                }
                 box.append(body);
 
                 const bar = el('div', 'mt-1 flex items-center gap-0.5 flex-wrap -ml-1');
