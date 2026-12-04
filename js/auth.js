@@ -119,6 +119,8 @@
             el.append(node('i', 'ph ' + icon + ' text-base text-slate-400'), document.createTextNode(label));
             return el;
         };
+        menuEl.append(item('ph-user', 'Мой профиль', '/forum/#user-' + encodeURIComponent(Auth.me.username)));
+        menuEl.append(item('ph-gear-six', 'Настройки профиля', '/forum/#settings'));
         if (Auth.isAdmin) menuEl.append(item('ph-gauge', 'Админ-панель', '/admin/'));
         menuEl.append(item('ph-key', 'Сменить пароль', openPasswordModal));
         menuEl.append(item('ph-sign-out', 'Выйти', () => Auth.logout()));

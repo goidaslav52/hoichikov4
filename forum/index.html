@@ -158,7 +158,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=5"></script>
+    <script src="/js/auth.js?v=6"></script>
     <script>
         const $ = id => document.getElementById(id);
         let currentTopic = null;   // id темы
@@ -497,6 +497,7 @@
                     f.elements.avatar.focus();
                 };
                 card.append(edit);
+                if (openSettings) { openSettings = false; edit.onclick(); }
             }
 
             // Действия администратора
@@ -1193,8 +1194,15 @@
         });
 
         // ---------- Маршруты ----------
-        function route() {
-            const m = location.hash.match(/^#topic-(\d+)(?:-(\d+))?$/);
+        let openSettings = false; // #settings из меню аккаунта: открыть свой профиль сразу с формой
+        async function route() {
+            if (location.hash === '#settings') {
+                await Auth.ready;
+                if (!Auth.me) { history.replaceState(null, '', location.pathname); Auth.openLogin('login'); route(); return; }
+                openSettings = true;
+                history.replaceState(null, '', '#user-' + encodeURIComponent(Auth.me.username));
+            }
+            const m =location.hash.match(/^#topic-(\d+)(?:-(\d+))?$/);
             const mu = location.hash.match(/^#user-(.+)$/);
             const isUsers = location.hash === '#users';
             // Ссылка на сообщение в уже открытой теме — просто прокрутить к нему
