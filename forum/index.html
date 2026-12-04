@@ -94,18 +94,30 @@
                 <i class="ph ph-lock-simple"></i> Тема закрыта, новые ответы не принимаются.
             </div>
             <form id="replyForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
-                <textarea name="body" rows="4" maxlength="5000" required placeholder="Ваш ответ"
+                <textarea name="body" rows="3" maxlength="5000" required placeholder="Написать комментарий"
                     class="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
                 <p data-error class="hidden text-xs text-red-400"></p>
                 <div class="flex items-center justify-between gap-2">
                     <span class="hidden sm:inline text-[11px] text-slate-500">Ctrl + Enter — отправить</span>
-                    <button type="submit" class="ml-auto px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition">Ответить</button>
+                    <button type="submit" class="ml-auto px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition">Комментировать</button>
                 </div>
             </form>
             <div id="replyLogin" class="hidden bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-5 text-center text-sm text-slate-400">
                 Чтобы ответить, <button type="button" data-open="login" class="text-indigo-400 hover:underline">войдите</button>
                 или <button type="button" data-open="register" class="text-indigo-400 hover:underline">создайте аккаунт</button>.
             </div>
+
+            <div id="commentsBar" class="hidden flex items-center justify-between gap-3 pt-2">
+                <h2 id="commentsCount" class="text-sm font-bold text-slate-300"></h2>
+                <label class="text-xs text-slate-500 flex items-center gap-2">Сортировка
+                    <select id="sortSel" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs outline-none">
+                        <option value="best">Лучшие</option>
+                        <option value="new">Новые</option>
+                        <option value="old">Старые</option>
+                    </select>
+                </label>
+            </div>
+            <div id="commentTree" class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl p-3 sm:p-4 space-y-3 empty:hidden"></div>
         </section>
 
         <!-- Участники -->
@@ -230,7 +242,10 @@
                 name.append(el('span', 'truncate', u.username));
                 const rb = roleBadge(u.role); if (rb) name.append(rb);
                 mid.append(name, el('div', 'text-[11px] text-slate-500 mt-0.5', 'С нами с ' + fmtDate(u.created_at)));
-                a.append(av, mid, el('div', 'text-xs font-semibold text-slate-400 shrink-0', `${u.posts} ${postsWord(u.posts)}`));
+                const right = el('div', 'text-right shrink-0');
+                right.append(el('div', 'text-xs font-semibold text-slate-400', `${u.posts} ${postsWord(u.posts)}`));
+                if (u.karma) right.append(el('div', 'text-[11px] mt-0.5 ' + (u.karma > 0 ? 'text-orange-400' : 'text-indigo-400'), `карма ${u.karma > 0 ? '+' : ''}${u.karma}`));
+                a.append(av, mid, right);
                 list.append(a);
             });
         }
@@ -273,7 +288,7 @@
             if (isMe) name.append(el('span', 'text-xs text-slate-500 font-normal', '(это вы)'));
             info.append(name, el('div', 'text-xs text-slate-500 mt-1', 'Зарегистрирован ' + fmtDate(p.created_at)));
             const stats = el('div', 'flex gap-3');
-            [['Темы', p.topics], ['Сообщения', p.posts]].forEach(([l, v]) => {
+            [['Темы', p.topics], ['Сообщения', p.posts], ['Карма', p.karma ?? 0]].forEach(([l, v]) => {
                 const s = el('div', 'bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-center');
                 s.append(el('div', 'text-lg font-extrabold text-white font-mono', String(v)), el('div', 'text-[10px] text-slate-500 uppercase tracking-wider', l));
                 stats.append(s);
@@ -330,8 +345,9 @@
                 const head = el('div', 'flex items-start justify-between gap-3 mb-2');
                 const t = el('div', 'min-w-0');
                 const link = el('a', 'text-sm font-semibold text-indigo-300 hover:underline break-words', post.topic_title);
-                link.href = '#topic-' + post.topic_id;
-                t.append(link, el('div', 'text-[11px] text-slate-500 mt-0.5', timeAgo(post.created_at) + (post.is_first ? ' · начал тему' : '')));
+                link.href = '#topic-' + post.topic_id + (post.is_first ? '' : '-' + post.id);
+                const sc = post.score || 0;
+                t.append(link, el('div', 'text-[11px] text-slate-500 mt-0.5', timeAgo(post.created_at) + (post.is_first ? ' · начал тему' : '') + ` · рейтинг ${sc > 0 ? '+' + sc : sc}`));
                 head.append(t);
                 if (me && (isMe || (Auth.isAdmin && p.role !== 'owner'))) {
                     const del = el('button', 'text-xs text-slate-500 hover:text-red-400 transition flex items-center gap-1 shrink-0');
@@ -466,12 +482,41 @@
         };
 
         // ---------- Тема ----------
+        // Глубже этого уровня ветки идут без дополнительного отступа (на узком экране — раньше)
+        const maxIndent = () => innerWidth < 420 ? 3 : innerWidth < 640 ? 5 : 8;
+        let resizeTimer = null, lastIndent = maxIndent();
+        addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => { if (maxIndent() !== lastIndent && topicData) { lastIndent = maxIndent(); renderPosts(); } }, 200);
+        });
+        let myVotes = new Map();         // id сообщения → 1 / -1
+        let collapsed = new Set();       // свёрнутые ветки
+        let focusPost = null;            // к какому сообщению прокрутить после загрузки
+        let sortMode = 'best';
+        try { sortMode = localStorage.getItem('hoichikov4_sort') || 'best'; } catch (e) {}
+        $('sortSel').value = sortMode;
+        $('sortSel').onchange = () => {
+            sortMode = $('sortSel').value;
+            try { localStorage.setItem('hoichikov4_sort', sortMode); } catch (e) {}
+            renderPosts();
+        };
+
+        async function loadMyVotes(id) {
+            myVotes = new Map();
+            if (!Auth.me || !Auth.token) return;
+            try {
+                const list = await Auth.rpc('forum_my_votes', { p_token: Auth.token, p_topic_id: id });
+                list.forEach(v => myVotes.set(v.post_id, v.value));
+            } catch (e) { /* голоса не загрузились — просто не подсвечиваем */ }
+        }
+
         async function loadTopic(id) {
             currentTopic = id;
             try {
                 const [topics, posts] = await Promise.all([
                     Auth.select(`forum_topics?id=eq.${id}&select=*`),
-                    Auth.select(`forum_posts?topic_id=eq.${id}&select=*&order=created_at.asc`)
+                    Auth.select(`forum_posts?topic_id=eq.${id}&select=*&order=created_at.asc`),
+                    loadMyVotes(id)
                 ]);
                 if (currentTopic !== id) return;
                 if (!topics.length) {
@@ -479,6 +524,8 @@
                     $('topicTitle').textContent = 'Тема не найдена';
                     $('topicMeta').textContent = 'Возможно, её удалили.';
                     $('postList').innerHTML = '';
+                    $('commentTree').innerHTML = '';
+                    $('commentsBar').classList.add('hidden');
                     updateReplyArea();
                     return;
                 }
@@ -499,7 +546,7 @@
             if (t.pinned) meta.append(el('span', 'text-amber-400 flex items-center gap-1', '📌 Закреплена'));
             if (t.locked) meta.append(el('span', 'text-slate-400 flex items-center gap-1', '🔒 Закрыта'));
             const by = el('span', null, 'Автор: ');
-            by.append(userLink(t.author, 'text-slate-300 hover:text-indigo-300 hover:underline'), ` · ${timeAgo(t.created_at)} · ${t.posts_count} ${postsWord(t.posts_count)}`);
+            by.append(userLink(t.author, 'text-slate-300 hover:text-indigo-300 hover:underline'), ` · ${timeAgo(t.created_at)}`);
             meta.append(by);
             $('btnPin').innerHTML = `<i class="ph ph-push-pin"></i> ${t.pinned ? 'Открепить' : 'Закрепить'}`;
             $('btnLock').innerHTML = `<i class="ph ${t.locked ? 'ph-lock-simple-open' : 'ph-lock-simple'}"></i> ${t.locked ? 'Открыть' : 'Закрыть'}`;
@@ -526,62 +573,280 @@
         $('btnPin').onclick = () => setFlags({ pinned: !topicData.pinned });
         $('btnLock').onclick = () => setFlags({ locked: !topicData.locked });
 
-        function renderPosts() {
-            const list = $('postList');
-            list.innerHTML = '';
-            const me = Auth.me;
-            lastPosts.forEach((p, i) => {
-                const card = el('article', 'bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl');
-                card.id = 'post-' + p.id;
-                const head = el('div', 'flex items-start justify-between gap-3 mb-3');
-                const who = el('div', 'flex items-center gap-2.5 min-w-0');
-                const av = avatar(p.author, 'w-8 h-8 text-xs');
-                const meta = el('div', 'min-w-0');
-                const nameRow = el('div', 'text-sm font-semibold text-slate-100 flex items-center gap-1.5 flex-wrap');
-                nameRow.append(userLink(p.author, 'truncate hover:text-indigo-300 hover:underline'));
-                const b = badge(p.author); if (b) nameRow.append(b);
-                meta.append(nameRow);
-                meta.append(el('div', 'text-[11px] text-slate-500', timeAgo(p.created_at) + (i === 0 ? ' · автор темы' : '') + (p.edited_at ? ' · изменено' : '')));
-                who.append(av, meta);
-                head.append(who);
-
-                const isOwner = me && me.username === p.author;
-                const asAdmin = Auth.isAdmin && (isOwner || !Auth.isOwnerName(p.author)); // сообщения главного админа трогает только он сам
-                const canModify = me && (asAdmin || (isOwner && !(topicData && topicData.locked)));
-                if (me && (isOwner || asAdmin)) {
-                    const actions = el('div', 'flex items-center gap-3 shrink-0');
-                    if (canModify) {
-                        const edit = el('button', 'text-xs text-slate-500 hover:text-indigo-300 transition flex items-center gap-1');
-                        edit.type = 'button';
-                        edit.innerHTML = '<i class="ph ph-pencil-simple"></i> <span class="hidden sm:inline">Изменить</span>';
-                        edit.onclick = () => startEdit(card, p, i === 0);
-                        actions.append(edit);
-                    }
-                    const del = el('button', 'text-xs text-slate-500 hover:text-red-400 transition flex items-center gap-1');
-                    del.type = 'button';
-                    del.innerHTML = '<i class="ph ph-trash"></i> <span class="hidden sm:inline">' + (i === 0 ? 'Удалить тему' : 'Удалить') + '</span>';
-                    del.onclick = async () => {
-                        if (!confirm(i === 0 ? 'Удалить всю тему со всеми ответами?' : 'Удалить сообщение?')) return;
-                        try {
-                            await Auth.rpc('forum_delete_post', { p_token: Auth.token, p_post_id: p.id });
-                            if (i === 0) location.hash = ''; else loadTopic(currentTopic);
-                        } catch (e) { Site.toast(e.message, true); }
-                    };
-                    actions.append(del);
-                    head.append(actions);
-                }
-                const body = el('div', 'text-sm text-slate-300 whitespace-pre-line break-words leading-relaxed');
-                body.dataset.body = '1';
-                body.append(linkify(p.body));
-                card.append(head, body);
-                list.append(card);
+        // Дерево: корень — первое сообщение темы; ответы без родителя (старые) — ответы на корень
+        function buildTree() {
+            if (!lastPosts.length) return null;
+            const nodes = new Map(lastPosts.map(p => [p.id, Object.assign({}, p, { children: [] })]));
+            const rootId = Math.min(...lastPosts.map(p => p.id));
+            const root = nodes.get(rootId);
+            nodes.forEach(n => {
+                if (n.id === rootId) return;
+                const parent = (n.parent_id && nodes.get(n.parent_id)) || root;
+                n.parentAuthor = parent === root ? null : (parent.deleted ? null : parent.author);
+                parent.children.push(n);
             });
+            const cmp = {
+                best: (a, b) => (b.score - a.score) || (new Date(a.created_at) - new Date(b.created_at)),
+                new: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+                old: (a, b) => new Date(a.created_at) - new Date(b.created_at)
+            }[sortMode] || ((a, b) => 0);
+            (function sortRec(n) { n.children.sort(cmp); n.children.forEach(sortRec); })(root);
+            return root;
         }
 
-        function startEdit(card, p, isFirst) {
-            const body = card.querySelector('[data-body]');
-            if (!body) return;
-            const form = el('form', 'space-y-2');
+        function countDesc(n) { return n.children.reduce((s, c) => s + 1 + countDesc(c), 0); }
+
+        function perms(p) {
+            const me = Auth.me;
+            const mine = !!me && me.username === p.author;
+            const asAdmin = Auth.isAdmin && (mine || !Auth.isOwnerName(p.author)); // сообщения главного админа трогает только он
+            const locked = !!(topicData && topicData.locked);
+            return {
+                mine,
+                canEdit: !!me && !p.deleted && (asAdmin || (mine && !locked)),
+                canDelete: !!me && !p.deleted && (mine || asAdmin),
+                canReply: !p.deleted && (!locked || Auth.isAdmin)
+            };
+        }
+
+        // Кнопки ▲ счёт ▼
+        function voteBar(p) {
+            const wrap = el('div', 'inline-flex items-center gap-0.5 bg-slate-950/60 border border-slate-800 rounded-full px-1 py-0.5');
+            const my = myVotes.get(p.id) || 0;
+            const mine = Auth.me && Auth.me.username === p.author;
+            const mk = (v, icon, activeCls, label) => {
+                const b = el('button', 'w-7 h-7 rounded-full flex items-center justify-center transition hover:bg-slate-800 ' + (my === v ? activeCls : 'text-slate-500 hover:text-slate-200'));
+                b.type = 'button';
+                b.title = label;
+                b.setAttribute('aria-label', label);
+                b.setAttribute('aria-pressed', my === v ? 'true' : 'false');
+                b.innerHTML = `<i class="ph ${icon} text-base"></i>`;
+                if (mine) { b.disabled = true; b.classList.add('opacity-40', 'cursor-not-allowed'); b.title = 'За своё сообщение голосовать нельзя'; }
+                b.onclick = () => vote(p, v);
+                return b;
+            };
+            const score = el('span', 'min-w-[1.75rem] text-center text-xs font-bold font-mono ' +
+                (my === 1 ? 'text-orange-400' : my === -1 ? 'text-indigo-400' : 'text-slate-300'), String(p.score || 0));
+            wrap.append(mk(1, 'ph-arrow-fat-up', 'text-orange-400 bg-orange-500/10', 'Плюс'), score, mk(-1, 'ph-arrow-fat-down', 'text-indigo-400 bg-indigo-500/10', 'Минус'));
+            return wrap;
+        }
+
+        async function vote(p, v) {
+            if (!Auth.me) { Auth.openLogin('login'); return; }
+            const old = myVotes.get(p.id) || 0;
+            const next = old === v ? 0 : v;
+            const src = lastPosts.find(x => x.id === p.id);
+            // Сразу показываем результат, потом сверяем с сервером
+            const oldScore = src.score || 0;
+            src.score = oldScore - old + next;
+            if (next) myVotes.set(p.id, next); else myVotes.delete(p.id);
+            renderPosts();
+            try {
+                const r = await Auth.rpc('forum_vote', { p_token: Auth.token, p_post_id: p.id, p_value: next });
+                src.score = r.score;
+            } catch (e) {
+                src.score = oldScore;
+                if (old) myVotes.set(p.id, old); else myVotes.delete(p.id);
+                Site.toast(e.message, true);
+            }
+            renderPosts();
+        }
+
+        function actionBtn(icon, label, cls) {
+            const b = el('button', 'text-xs font-semibold flex items-center gap-1 px-2 py-1 rounded-lg transition hover:bg-slate-800 ' + (cls || 'text-slate-500 hover:text-slate-200'));
+            b.type = 'button';
+            b.innerHTML = `<i class="ph ${icon}"></i> <span>${label}</span>`;
+            return b;
+        }
+
+        function deleteBtn(p, isRoot, hasReplies) {
+            const del = actionBtn('ph-trash', isRoot ? 'Удалить тему' : 'Удалить', 'text-slate-500 hover:text-red-400');
+            del.onclick = async () => {
+                const q = isRoot ? 'Удалить всю тему со всеми ответами?'
+                    : hasReplies ? 'Удалить сообщение? Вместо текста будет «удалено», ответы на него останутся.' : 'Удалить сообщение?';
+                if (!confirm(q)) return;
+                try {
+                    await Auth.rpc('forum_delete_post', { p_token: Auth.token, p_post_id: p.id });
+                    if (isRoot) location.hash = ''; else loadTopic(currentTopic);
+                } catch (e) { Site.toast(e.message, true); }
+            };
+            return del;
+        }
+
+        function renderPosts() {
+            const root = buildTree();
+            const list = $('postList');
+            const tree = $('commentTree');
+            list.innerHTML = '';
+            tree.innerHTML = '';
+            if (!root) { $('commentsBar').classList.add('hidden'); return; }
+
+            // Первое сообщение — пост темы
+            const pr = perms(root);
+            const card = el('article', 'bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl');
+            card.id = 'post-' + root.id;
+            const head = el('div', 'flex items-center gap-2.5 mb-3');
+            head.append(avatar(root.author, 'w-8 h-8 text-xs'));
+            const meta = el('div', 'min-w-0');
+            const nameRow = el('div', 'text-sm font-semibold text-slate-100 flex items-center gap-1.5 flex-wrap');
+            nameRow.append(userLink(root.author, 'truncate hover:text-indigo-300 hover:underline'));
+            const b = badge(root.author); if (b) nameRow.append(b);
+            meta.append(nameRow, el('div', 'text-[11px] text-slate-500', timeAgo(root.created_at) + (root.edited_at ? ' · изменено' : '')));
+            head.append(meta);
+            const body = el('div', 'text-sm text-slate-300 whitespace-pre-line break-words leading-relaxed');
+            body.append(linkify(root.body));
+            const bar = el('div', 'mt-4 flex items-center gap-1 flex-wrap');
+            bar.append(voteBar(root));
+            bar.append(el('span', 'text-xs text-slate-500 px-2 flex items-center gap-1', '💬 ' + countDesc(root)));
+            if (pr.canEdit) { const e = actionBtn('ph-pencil-simple', 'Изменить'); e.onclick = () => startEdit(body, root, true); bar.append(e); }
+            if (pr.canDelete) bar.append(deleteBtn(root, true, false));
+            card.append(head, body, bar);
+            list.append(card);
+
+            // Комментарии
+            const total = countDesc(root);
+            $('commentsBar').classList.toggle('hidden', total === 0);
+            $('commentsCount').textContent = total ? `${total} ${commentsWord(total)}` : '';
+            root.children.forEach(c => renderComment(c, 1, tree));
+
+            if (focusPost) {
+                const target = $('post-' + focusPost);
+                focusPost = null;
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const box = target.querySelector('[data-box]') || target;
+                    box.classList.add('ring-2', 'ring-indigo-500/70', 'rounded-xl');
+                    setTimeout(() => box.classList.remove('ring-2', 'ring-indigo-500/70'), 2500);
+                }
+            }
+        }
+
+        function commentsWord(n) {
+            const m10 = n % 10, m100 = n % 100;
+            if (m10 === 1 && m100 !== 11) return 'комментарий';
+            if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'комментария';
+            return 'комментариев';
+        }
+
+        function renderComment(n, depth, container) {
+            const pm = perms(n);
+            const isCollapsed = collapsed.has(n.id);
+            const wrap = el('div', 'flex gap-2');
+            wrap.id = 'post-' + n.id;
+
+            // Слева: аватар и линия ветки (нажатие сворачивает)
+            const rail = el('div', 'flex flex-col items-center shrink-0 w-7');
+            if (n.deleted) rail.append(el('div', 'w-7 h-7 rounded-full bg-slate-800 text-slate-500 text-xs flex items-center justify-center', '?'));
+            else rail.append(avatar(n.author, 'w-7 h-7 text-[11px]'));
+            if (!isCollapsed) {
+                const line = el('button', 'group flex-1 w-4 flex justify-center mt-1 cursor-pointer');
+                line.type = 'button';
+                line.title = 'Свернуть ветку';
+                line.setAttribute('aria-label', 'Свернуть ветку');
+                line.append(el('span', 'block w-0.5 h-full rounded bg-slate-700/70 group-hover:bg-indigo-400 transition'));
+                line.onclick = () => { collapsed.add(n.id); renderPosts(); };
+                rail.append(line);
+            }
+
+            const main = el('div', 'flex-1 min-w-0');
+            const box = el('div', 'px-1 py-0.5');
+            box.dataset.box = '1';
+            const head = el('div', 'text-xs flex items-center gap-1.5 flex-wrap min-h-[1.75rem]');
+            if (n.deleted) head.append(el('span', 'text-slate-500 italic', '[удалено]'));
+            else {
+                head.append(userLink(n.author, 'font-semibold text-slate-200 hover:text-indigo-300 hover:underline'));
+                const b = badge(n.author); if (b) head.append(b);
+                if (topicData && n.author === topicData.author) head.append(el('span', 'text-[10px] font-bold text-indigo-300', 'АВТОР'));
+            }
+            if (n.parentAuthor) {
+                const to = el('span', 'text-slate-500 flex items-center gap-0.5');
+                to.append(el('i', 'ph ph-arrow-bend-down-right'));
+                to.append(userLink(n.parentAuthor, 'text-slate-400 hover:text-indigo-300 hover:underline'));
+                head.append(to);
+            }
+            const when = el('a', 'text-slate-500 hover:underline', '· ' + timeAgo(n.created_at) + (n.edited_at && !n.deleted ? ' · изменено' : ''));
+            when.href = `#topic-${currentTopic}-${n.id}`;
+            when.title = 'Ссылка на сообщение';
+            head.append(when);
+            if (isCollapsed) {
+                const k = countDesc(n);
+                const open = el('button', 'ml-1 text-indigo-400 hover:underline font-semibold', `[+] развернуть${k ? ` (${k} ${commentsWord(k)})` : ''}`);
+                open.type = 'button';
+                open.onclick = () => { collapsed.delete(n.id); renderPosts(); };
+                head.append(open);
+            }
+            box.append(head);
+
+            if (!isCollapsed) {
+                const body = el('div', 'text-sm whitespace-pre-line break-words leading-relaxed ' + (n.deleted ? 'text-slate-600 italic' : 'text-slate-300'));
+                if (n.deleted) body.textContent = 'Сообщение удалено';
+                else body.append(linkify(n.body));
+                box.append(body);
+
+                const bar = el('div', 'mt-1 flex items-center gap-0.5 flex-wrap -ml-1');
+                if (!n.deleted) bar.append(voteBar(n));
+                if (pm.canReply) {
+                    const r = actionBtn('ph-chat-circle', 'Ответить');
+                    r.onclick = () => openReply(n, main, box);
+                    bar.append(r);
+                }
+                if (pm.canEdit) { const e = actionBtn('ph-pencil-simple', 'Изменить'); e.onclick = () => startEdit(body, n, false); bar.append(e); }
+                if (pm.canDelete) bar.append(deleteBtn(n, false, n.children.length > 0));
+                if (bar.children.length) box.append(bar);
+            }
+            main.append(box);
+            wrap.append(rail, main);
+            container.append(wrap);
+
+            if (!isCollapsed && n.children.length) {
+                // Глубокие ветки не сдвигаем дальше вправо — иначе на телефоне текст станет в одно слово
+                let kids;
+                if (depth < maxIndent()) { kids = el('div', 'mt-2 space-y-3'); main.append(kids); }
+                else kids = container;
+                n.children.forEach(c => renderComment(c, depth + 1, kids));
+            }
+        }
+
+        // Форма ответа под сообщением
+        function openReply(n, main, box) {
+            if (!requireLogin()) return;
+            const existing = main.querySelector(':scope > form[data-reply]');
+            if (existing) { existing.querySelector('textarea').focus(); return; }
+            const form = el('form', 'mt-2 mb-1 space-y-2');
+            form.dataset.reply = '1';
+            const ta = el('textarea', 'w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none');
+            ta.rows = 3;
+            ta.maxLength = 5000;
+            ta.required = true;
+            ta.placeholder = 'Ответ для ' + n.author;
+            const err = el('p', 'hidden text-xs text-red-400');
+            err.dataset.error = '1';
+            const actions = el('div', 'flex justify-end gap-2');
+            const cancel = el('button', 'px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition', 'Отмена');
+            cancel.type = 'button';
+            cancel.onclick = () => form.remove();
+            const send = el('button', 'px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition', 'Ответить');
+            send.type = 'submit';
+            actions.append(cancel, send);
+            form.append(ta, err, actions);
+            box.after(form);
+            ta.focus();
+            form.onsubmit = async e => {
+                e.preventDefault();
+                showError(form, '');
+                send.disabled = true;
+                try {
+                    const id = await Auth.rpc('forum_reply', { p_token: Auth.token, p_topic_id: currentTopic, p_body: ta.value, p_parent_id: n.id });
+                    collapsed.delete(n.id);
+                    focusPost = id;
+                    await loadTopic(currentTopic);
+                } catch (er) { showError(form, er.message); send.disabled = false; }
+            };
+        }
+
+        function startEdit(body, p, isFirst) {
+            if (!body || !body.isConnected) return;
+            const form = el('form', 'space-y-2 mt-1');
             let titleInput = null;
             if (isFirst && topicData) {
                 titleInput = el('input', 'w-full bg-slate-950 border border-slate-700 text-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none');
@@ -594,7 +859,7 @@
             ta.name = 'body';
             ta.value = p.body;
             ta.maxLength = 5000;
-            ta.rows = Math.min(14, Math.max(4, p.body.split('\n').length + 1));
+            ta.rows = Math.min(14, Math.max(3, p.body.split('\n').length + 1));
             const err = el('p', 'hidden text-xs text-red-400');
             err.dataset.error = '1';
             const actions = el('div', 'flex justify-end gap-2');
@@ -626,11 +891,11 @@
             const btn = f.querySelector('[type=submit]');
             btn.disabled = true;
             try {
-                await Auth.rpc('forum_reply', { p_token: Auth.token, p_topic_id: currentTopic, p_body: f.elements.body.value });
+                const rootId = lastPosts.length ? Math.min(...lastPosts.map(p => p.id)) : null;
+                const id = await Auth.rpc('forum_reply', { p_token: Auth.token, p_topic_id: currentTopic, p_body: f.elements.body.value, p_parent_id: rootId });
                 f.reset();
+                focusPost = id;
                 await loadTopic(currentTopic);
-                const lastCard = $('postList').lastElementChild;
-                if (lastCard) lastCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
             } catch (err) { showError(f, err.message); }
             finally { btn.disabled = false; }
         };
@@ -647,9 +912,17 @@
 
         // ---------- Маршруты ----------
         function route() {
-            const m = location.hash.match(/^#topic-(\d+)$/);
+            const m = location.hash.match(/^#topic-(\d+)(?:-(\d+))?$/);
             const mu = location.hash.match(/^#user-(.+)$/);
             const isUsers = location.hash === '#users';
+            // Ссылка на сообщение в уже открытой теме — просто прокрутить к нему
+            if (m && m[2] && topicData && Number(m[1]) === currentTopic) {
+                const pid = Number(m[2]);
+                collapsed.clear();
+                focusPost = pid;
+                renderPosts();
+                return;
+            }
             $('viewList').classList.toggle('hidden', !!(m || mu || isUsers));
             $('viewTopic').classList.toggle('hidden', !m);
             $('viewUsers').classList.toggle('hidden', !isUsers);
@@ -670,9 +943,13 @@
             if (m) {
                 topicData = null;
                 lastPosts = [];
+                collapsed = new Set();
+                focusPost = m[2] ? Number(m[2]) : null;
                 $('topicTitle').textContent = 'Загрузка...';
                 $('topicMeta').textContent = '';
                 $('postList').innerHTML = '';
+                $('commentTree').innerHTML = '';
+                $('commentsBar').classList.add('hidden');
                 updateReplyArea();
                 loadTopic(Number(m[1]));
             } else {
@@ -683,7 +960,11 @@
         }
         window.addEventListener('hashchange', route);
         Auth.onChange(() => {
-            if (topicData && !$('viewTopic').classList.contains('hidden')) { renderPosts(); updateReplyArea(); }
+            if (topicData && !$('viewTopic').classList.contains('hidden')) {
+                const id = currentTopic;
+                updateReplyArea();
+                loadMyVotes(id).then(() => { if (currentTopic === id) renderPosts(); });
+            }
             if (currentProfile && !$('viewUser').classList.contains('hidden')) loadProfile(currentProfile);
         });
         loadStaff().then(() => { if (topicData) renderPosts(); else if (allTopics.length) renderTopics(); });
