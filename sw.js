@@ -7,8 +7,8 @@ self.addEventListener('push', e => {
     try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
     e.waitUntil(self.registration.showNotification(d.title || 'hoichikov4.org', {
         body: d.body || '',
-        icon: '/apple-touch-icon.png',
-        badge: '/apple-touch-icon.png',
+        icon: '/icon-192.png',
+        badge: '/badge-96.png',     // значок в строке состояния Android: белый силуэт на прозрачном фоне
         tag: d.tag || undefined,
         renotify: !!d.tag,          // то же уведомление обновилось (новые сообщения в чате) — снова звук/вибрация
         vibrate: d.kind === 'voice' ? [200, 100, 200, 100, 400] : [120],

@@ -17,6 +17,9 @@
 - После изменения `js/site.js` или `js/auth.js` поднимать `?v=N` в подключениях на всех страницах.
 - Новые серверные функции — новым файлом `supabase/vN.sql` (security definer, проверка через `session_user_role`),
   затем добавить действие в `ACTIONS` админки, если оно логируется.
+- Каждый новый `supabase/vN.sql` заканчивать строкой `insert into public.schema_migrations(version) values ('vN') on conflict do nothing;`
+  и поднимать `SQL_LATEST` в `admin/index.html`. Перед пушем проверить, что номер vN не занят (облачный проект тоже пушит в `main`).
+- Служебные функции без проверки токена — `revoke execute ... from public, anon, authenticated` (Supabase по умолчанию открывает новые функции для `anon`).
 - Никогда не коммитить пароли и ключи; `supabase/accounts.sql` в `.gitignore` намеренно.
 - SQL применяет владелец в Supabase SQL Editor (у облачной сессии доступа к базе нет) —
   в конце работы явно сказать, какой файл нужно запустить.

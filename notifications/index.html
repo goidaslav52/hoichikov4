@@ -46,6 +46,10 @@
         <div id="needLogin" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
             <i class="ph ph-bell-slash text-4xl text-slate-500"></i>
             <p class="text-sm text-slate-300">Войдите, чтобы видеть свои уведомления.</p>
+            <div class="flex flex-wrap justify-center gap-2 pt-2">
+                <button type="button" onclick="Auth.openLogin('login')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl transition">Войти</button>
+                <a href="/register/?next=/notifications/" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-xl transition">Создать аккаунт</a>
+            </div>
         </div>
 
         <div id="box" class="hidden space-y-4">

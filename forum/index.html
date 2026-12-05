@@ -13,6 +13,7 @@
     <meta property="og:title" content="Форум — hoichikov4.org">
     <meta property="og:description" content="Форум hoichikov4.org: обсуждения, вопросы и новости сообщества.">
     <meta property="og:url" content="https://hoichikov4.org/forum/">
+    <link rel="canonical" href="https://hoichikov4.org/forum/">
     <meta property="og:image" content="https://hoichikov4.org/og.png">
     <meta name="twitter:card" content="summary_large_image">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -41,7 +42,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-extrabold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-indigo-400"></i> Форум</h1>
-                    <p class="text-sm text-slate-400 mt-1">Читать могут все. Чтобы писать, нужен аккаунт.</p>
+                    <p class="text-sm text-slate-400 mt-1"><span id="guestNote">Читать могут все. Чтобы писать, <a href="/register/?next=/forum/" class="text-indigo-400 hover:underline">создайте аккаунт</a> или <button type="button" data-open="login" class="text-indigo-400 hover:underline">войдите</button>.</span><span id="memberNote" class="hidden">Обсуждения, вопросы и новости сообщества.</span></p>
                 </div>
                 <div class="flex gap-2 self-start sm:self-auto">
                 <a href="#users" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-1.5"><i class="ph ph-users"></i> Участники</a>
@@ -1212,6 +1213,11 @@
             finally { btn.disabled = false; }
         };
         document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => Auth.openLogin(b.dataset.open));
+        // Подсказка «создайте аккаунт» — только гостям
+        Auth.onChange(me => {
+            document.getElementById('guestNote').classList.toggle('hidden', !!me);
+            document.getElementById('memberNote').classList.toggle('hidden', !me);
+        });
 
         // Ctrl + Enter отправляет форму
         document.addEventListener('keydown', e => {

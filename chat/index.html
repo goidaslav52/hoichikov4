@@ -42,7 +42,10 @@
                 <i class="ph ph-chats-teardrop text-5xl text-indigo-400"></i>
                 <h1 class="text-lg font-bold text-white">Личные сообщения и группы</h1>
                 <p class="text-sm text-slate-400">Войдите в аккаунт, чтобы переписываться с участниками и создавать групповые чаты.</p>
-                <button type="button" id="btnLogin" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl transition">Войти</button>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button type="button" id="btnLogin" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl transition">Войти</button>
+                    <a href="/register/?next=/chat/" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold rounded-xl transition">Создать аккаунт</a>
+                </div>
             </div>
         </div>
 
@@ -939,13 +942,43 @@
             return a;
         }
 
+        // Фото перед отправкой: уменьшаем до 1920 px и пересжимаем (обычно 3–5 МБ → 200–500 КБ).
+        // Заодно пропадают EXIF-данные снимка, в том числе GPS-координаты. GIF и остальные файлы — как есть.
+        async function prepareImage(file) {
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !window.createImageBitmap) return file;
+            let bmp;
+            try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { return file; }
+            const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+            const ctx = c.getContext('2d');
+            ctx.drawImage(bmp, 0, 0, c.width, c.height);
+            if (bmp.close) bmp.close();
+            const toBlob = (type, q) => new Promise(r => c.toBlob(r, type, q));
+            let out = await toBlob('image/webp', 0.85);
+            if (!out || out.type !== 'image/webp') {
+                // Браузер не умеет WebP (Safari). У PNG может быть прозрачность — JPEG её не сохранит
+                if (file.type === 'image/png') {
+                    if (file.size <= MAX_FILE) return file;
+                    ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+                }
+                out = await toBlob('image/jpeg', 0.85);
+            }
+            if (!out) return file;
+            // JPEG (снимки с телефона) берём пересжатым всегда — ради удаления GPS; остальное — только если стало меньше
+            if (file.type !== 'image/jpeg' && out.size >= file.size) return file;
+            const ext = out.type === 'image/webp' ? '.webp' : '.jpg';
+            return new File([out], (file.name || 'image').replace(/\.[^.]+$/, '') + ext, { type: out.type });
+        }
+
         async function sendFiles(files) {
             if (!current || !files.length) return;
             const chatId = current, reply = replyTo;
             $('btnFile').disabled = true;
             try {
-                for (const file of files) {
-                    if (file.size > MAX_FILE) { toast(`«${file.name}» больше 4 МБ`, true); continue; }
+                for (const orig of files) {
+                    const file = await prepareImage(orig);
+                    if (file.size > MAX_FILE) { toast(`«${orig.name}» больше 4 МБ`, true); continue; }
                     const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(file); });
                     const id = await Auth.rpc('chat_send_file', { p_token: Auth.token, p_chat_id: chatId, p_data: data, p_mime: file.type || 'application/octet-stream', p_name: file.name, p_reply_to: reply ? reply.id : null });
                     fileMeta.set(id, { id, name: file.name, mime: IMG_MIME.includes(file.type) ? file.type : (file.type || 'application/octet-stream'), size: file.size });

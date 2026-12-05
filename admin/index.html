@@ -32,6 +32,9 @@
             <!-- Статистика -->
             <section id="stats" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></section>
 
+            <!-- База, файлы, версии SQL -->
+            <section id="sysInfo" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4"></section>
+
             <!-- Пользователи -->
             <section class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
                 <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -130,6 +133,54 @@
                 card.append(top, el('div', 'text-2xl font-extrabold text-white mt-1 font-mono', String(value)));
                 $('stats').append(card);
             });
+        }
+
+        // ---------- База и файлы ----------
+        // Номер последнего файла supabase/vN.sql в репозитории: поднимать вместе с новым vN.sql
+        const SQL_LATEST = 19;
+        const DB_LIMIT = 500 * 1024 * 1024; // бесплатный тариф Supabase
+        const mb = b => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + ' МБ';
+        async function loadSystem() {
+            const box = $('sysInfo');
+            let s;
+            try { s = await Auth.rpc('admin_system_info', { p_token: Auth.token }); }
+            catch (e) {
+                box.innerHTML = '';
+                box.append(el('div', 'text-xs text-amber-300', '⚠️ Нет сведений о базе: похоже, не запущен supabase/v19.sql (' + e.message + ')'));
+                box.classList.remove('hidden');
+                return;
+            }
+            box.innerHTML = '';
+            const h = el('h2', 'text-base font-bold text-white flex items-center gap-2');
+            h.innerHTML = '<i class="ph ph-database text-indigo-400"></i>';
+            h.append('База и файлы');
+            box.append(h);
+            const bar = (label, used, cap, hint) => {
+                const pct = Math.min(100, Math.round(used / cap * 100));
+                const row = el('div', 'space-y-1.5');
+                const top = el('div', 'flex items-baseline justify-between gap-3 text-sm');
+                top.append(el('span', 'text-slate-300', label), el('span', 'font-mono text-xs text-slate-400', `${mb(used)} из ${mb(cap)} · ${pct}%`));
+                const track = el('div', 'h-2 rounded-full bg-slate-800 overflow-hidden');
+                const fill = el('div', 'h-full rounded-full ' + (pct >= 85 ? 'bg-red-500' : pct >= 60 ? 'bg-amber-500' : 'bg-indigo-500'));
+                fill.style.width = Math.max(pct, 1) + '%';
+                track.append(fill);
+                row.append(top, track);
+                if (hint) row.append(el('p', 'text-xs text-slate-400', hint));
+                box.append(row);
+            };
+            bar('База данных', s.db_bytes, DB_LIMIT, 'Лимит бесплатного тарифа Supabase.');
+            bar('Файлы и голосовые в чатах', s.files_bytes + s.voice_bytes, s.total_cap,
+                `Файлов: ${s.files_count}, голосовых: ${s.voice_count}. Когда место кончается, самые старые удаляются сами; у каждого — до ${mb(s.user_cap)}.`);
+            const nums = (s.migrations || []).map(m => parseInt(String(m.version).replace(/\D/g, ''), 10)).filter(n => n > 0);
+            const last = nums.length ? Math.max(...nums) : 0;
+            const missing = [];
+            for (let n = 3; n <= SQL_LATEST; n++) if (!nums.includes(n)) missing.push('v' + n);
+            const ver = el('div', 'text-xs ' + (missing.length ? 'text-amber-300' : 'text-slate-400'));
+            ver.textContent = missing.length
+                ? `⚠️ В базе не применены: ${missing.join(', ')}. Запустите эти файлы из папки supabase/ в Supabase SQL Editor.`
+                : `SQL в базе актуален: последний применённый — v${last}.`;
+            box.append(ver);
+            box.classList.remove('hidden');
         }
 
         async function loadUsers() {
@@ -359,6 +410,7 @@
             if (!ok) return;
             try { await loadUsers(); } catch (e) { Site.toast(e.message, true); }
             loadStats();
+            loadSystem();
             loadReports();
             loadLog();
         }));
