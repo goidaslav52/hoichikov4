@@ -34,7 +34,41 @@
     const secUrl = id => link({ s: id });
     const userUrl = n => link({ u: n });
     const userLink = n => n ? `<a href="${esc(userUrl(n))}">${esc(n)}</a>` : '—';
-    function setTitle(t) { document.title = `${t} — Вики hoichikov4.org`; }
+    // ---------- Для поисковиков: заголовок, описание, канонический адрес, noindex ----------
+    const SITE = 'https://hoichikov4.org';
+    const DEF_DESC = 'Свободная вики-энциклопедия hoichikov4.org: государства, города, история и законы.';
+    let pageNoindex = false;
+    function metaTag(attr, key) {
+        let m = document.head.querySelector(`meta[${attr}="${key}"]`);
+        if (!m) { m = document.createElement('meta'); m.setAttribute(attr, key); document.head.append(m); }
+        return m;
+    }
+    function setTitle(t) {
+        document.title = `${t} — Вики hoichikov4.org`;
+        metaTag('property', 'og:title').content = document.title;
+    }
+    function seo(o = {}) {
+        let desc = String(o.desc || DEF_DESC).replace(/\s+/g, ' ').trim();
+        if (desc.length > 200) desc = desc.slice(0, 200).replace(/\s+\S*$/, '') + '…';
+        const url = SITE + (o.path || '/wiki/');
+        metaTag('name', 'description').content = desc;
+        metaTag('property', 'og:description').content = desc;
+        metaTag('property', 'og:url').content = url;
+        metaTag('property', 'og:type').content = o.type || 'website';
+        metaTag('property', 'og:image').content = o.image || SITE + '/og.png';
+        metaTag('name', 'robots').content = (o.noindex || pageNoindex) ? 'noindex, follow' : 'index, follow';
+        let c = document.head.querySelector('link[rel=canonical]');
+        if (!c) { c = document.createElement('link'); c.rel = 'canonical'; document.head.append(c); }
+        c.href = url;
+    }
+    // Текст для описания: первый содержательный абзац без вики-ссылок
+    function plainIntro(html) {
+        const d = document.createElement('div');
+        d.innerHTML = M.sanitize(html || '');
+        d.querySelectorAll('sup, table, figure, .wk-gallery, pre').forEach(x => x.remove());
+        const p = [...d.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || d;
+        return p.textContent.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\s+/g, ' ').trim();
+    }
 
     // ===================== Данные =====================
     async function load() {
@@ -721,6 +755,7 @@
     // ===================== Страницы =====================
     function viewMain() {
         setTitle('Заглавная страница');
+        seo({ path: '/wiki/', desc: `Вики-энциклопедия hoichikov4.org: статьи о государствах, городах, истории, партиях и законах. Разделы: ${children(null).map(s => s.title).slice(0, 8).join(', ') || 'пока нет'}.` });
         const arts = Object.values(S.arts);
         const n = arts.length;
         const tops = children(null);
@@ -800,10 +835,37 @@
         if (ib) body.prepend(ib);
         if (!can(lvl)) body.querySelectorAll('.wx-editsec').forEach(e => { e.title = 'Предложить правку этого раздела'; });
         if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+        const intro = plainIntro(art.content);
+        const secNames = art.sections.filter(x => S.secs[x]).map(x => S.secs[x].title);
+        const desc = intro || `${art.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.join(', ') + ')' : ''}.`;
+        const image = artImage(art);
+        seo({ path: artUrl(id), desc, type: 'article', image });
+        jsonLd({
+            '@context': 'https://schema.org', '@type': 'Article', headline: art.title.slice(0, 110), description: desc.slice(0, 300),
+            mainEntityOfPage: SITE + artUrl(id), inLanguage: 'ru',
+            datePublished: art.created_at || undefined, dateModified: art.updated_at || art.created_at || undefined,
+            image: image || undefined, articleSection: secNames.length ? secNames : undefined,
+            publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' }
+        });
+    }
+    // Картинка статьи: из карточки или первая в тексте
+    function artImage(art) {
+        const ib = art.infobox || {};
+        const tpl = ib.template && S.tpls[ib.template];
+        if (tpl) for (const f of tpl.fields) if (f.t === 'image' && IMG_RE.test((ib.values || {})[f.k] || '')) return ib.values[f.k];
+        const m = String(art.content || '').match(/<img[^>]+src="(https:\/\/[^"]+)"/i);
+        return m ? m[1] : null;
+    }
+    function jsonLd(obj) {
+        let el = document.getElementById('wxLd');
+        if (!obj) { if (el) el.remove(); return; }
+        if (!el) { el = document.createElement('script'); el.type = 'application/ld+json'; el.id = 'wxLd'; document.head.append(el); }
+        el.textContent = JSON.stringify(obj);
     }
 
     function viewMissing(id) {
         setTitle('Нет статьи');
+        seo({ noindex: true });
         const title = new URLSearchParams(location.search).get('title') || id;
         page.innerHTML = `<h1 class="wx-h1">${esc(title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>
 <div class="wx-note">В вики пока нет статьи с таким названием.</div>
@@ -817,10 +879,16 @@
         const s = S.secs[id];
         if (!s) {
             setTitle('Нет раздела');
+            seo({ noindex: true });
             page.innerHTML = `<h1 class="wx-h1">Раздел не найден</h1><p>Раздела «${esc(id)}» нет. <a href="${link({ p: 'sections' })}">Все разделы</a></p>`;
             return;
         }
         setTitle('Раздел: ' + s.title);
+        {
+            const n = artsInTree(id).length;
+            const d = s.description ? plainIntro(M.wikiToHtml(s.description)) : '';
+            seo({ path: secUrl(id), desc: d || `Раздел «${s.title}» Вики hoichikov4.org: ${n} ${plural(n, 'статья', 'статьи', 'статей')}${children(id).length ? ', подразделы: ' + children(id).map(k => k.title).join(', ') : ''}.` });
+        }
         const lvl = secLevel([id]);
         const parentLvl = secLevel(s.parent_id ? [s.parent_id] : []);
         const crumbs = chain(id).reverse();
@@ -1331,6 +1399,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
         const u = await Auth.rpc('wiki_user', { p_username: name });
         if (!u) { page.innerHTML = `<h1 class="wx-h1">Участник:${esc(name)}</h1><div class="wx-note">Такого участника нет.</div>`; return; }
         if (u.username !== name) history.replaceState(null, '', userUrl(u.username));
+        if (!pageNoindex) seo({ path: userUrl(u.username), type: 'profile', desc: (u.content ? plainIntro(u.content) : '') || `Участник ${u.username} Вики hoichikov4.org: ${ROLE[u.role] || u.role}, правок — ${u.edits}.`, noindex: !u.edits && !(u.content || '').trim() });
         const own = me && (me.username === u.username || me.role === 'admin');
         page.innerHTML = userTabs(u.username, 'read', own) + `<h1 class="wx-h1">Участник:${esc(u.username)}</h1><div class="wx-from">Страница участника Вики hoichikov4.org</div>
 <div class="wx-user-card">
@@ -1529,6 +1598,95 @@ ${mayEdit ? `<div class="wx-row"><a class="wx-btn wx-sm" href="${esc(link({ p: '
         render();
     }
 
+    // ---------- Выбор участника: свой выпадающий список с поиском ----------
+    function userPicker(input, loadUsers, already) {
+        const wrap = document.createElement('div');
+        wrap.className = 'wx-pick';
+        input.replaceWith(wrap);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wx-pick-btn';
+        btn.tabIndex = -1;
+        btn.setAttribute('aria-label', 'Показать всех участников');
+        btn.innerHTML = '<i class="ph ph-caret-down"></i>';
+        const box = document.createElement('div');
+        box.className = 'wx-pick-list';
+        box.id = input.id + '_list';
+        box.setAttribute('role', 'listbox');
+        box.hidden = true;
+        wrap.append(input, btn, box);
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-controls', box.id);
+        input.setAttribute('aria-expanded', 'false');
+        let users = null, shown = [], idx = -1;
+        const ROLE_SHORT = { editor: 'редактор', banned: 'заблокирован' };
+        function open() {
+            if (!users) {
+                box.innerHTML = '<div class="wx-pick-empty">Загрузка…</div>';
+                box.hidden = false;
+                loadUsers().then(l => { users = l; if (!box.hidden) render(); })
+                    .catch(() => { box.innerHTML = '<div class="wx-pick-empty">Не удалось загрузить список</div>'; });
+                return;
+            }
+            render();
+        }
+        function close() { box.hidden = true; input.setAttribute('aria-expanded', 'false'); idx = -1; }
+        function render() {
+            const q = input.value.trim().toLowerCase();
+            shown = users.filter(u => !q || u.username.toLowerCase().includes(q))
+                .sort((a, b) => (q ? (a.username.toLowerCase().startsWith(q) ? 0 : 1) - (b.username.toLowerCase().startsWith(q) ? 0 : 1) : 0) || a.username.localeCompare(b.username, 'ru'))
+                .slice(0, 60);
+            idx = shown.length && q ? 0 : -1;
+            const hl = name => {
+                if (!q) return esc(name);
+                const i = name.toLowerCase().indexOf(q);
+                return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + q.length)) + '</mark>' + esc(name.slice(i + q.length));
+            };
+            box.innerHTML = shown.length ? shown.map((u, i) => {
+                const lvl = already && already[u.username.toLowerCase()];
+                const meta = lvl ? 'сейчас: ' + LEVEL[lvl].toLowerCase() : [ROLE_SHORT[u.role], u.posts ? u.posts + ' ' + plural(u.posts, 'сообщение', 'сообщения', 'сообщений') : ''].filter(Boolean).join(' · ');
+                return `<button type="button" class="wx-pick-item${i === idx ? ' on' : ''}" role="option" data-i="${i}">` +
+                    `<span class="wx-pick-av">${u.avatar_url && /^https:/.test(u.avatar_url) ? `<img src="${esc(u.avatar_url)}" alt="" loading="lazy">` : esc(u.username.slice(0, 1).toUpperCase())}</span>` +
+                    `<span class="wx-pick-name">${hl(u.username)}</span><span class="wx-pick-meta">${esc(meta)}</span></button>`;
+            }).join('') : '<div class="wx-pick-empty">Никого не найдено</div>';
+            box.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+        }
+        function pick(i) {
+            const u = shown[i];
+            if (!u) return;
+            input.value = u.username;
+            close();
+            input.focus();
+        }
+        function move(d) {
+            if (!shown.length) return;
+            idx = (idx + d + shown.length) % shown.length;
+            box.querySelectorAll('.wx-pick-item').forEach((el, i) => {
+                el.classList.toggle('on', i === idx);
+                if (i === idx) el.scrollIntoView({ block: 'nearest' });
+            });
+        }
+        input.addEventListener('focus', open);
+        input.addEventListener('click', () => { if (box.hidden) open(); });
+        input.addEventListener('input', () => (users ? render() : open()));
+        input.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (box.hidden) open(); else move(1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+            else if (e.key === 'Enter' && !box.hidden && idx >= 0) { e.preventDefault(); pick(idx); }
+            else if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); close(); }
+            else if (e.key === 'Tab') close();
+        });
+        btn.addEventListener('click', () => { if (box.hidden) { input.focus(); open(); } else close(); });
+        box.addEventListener('mousedown', e => e.preventDefault());
+        box.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
+        document.addEventListener('mousedown', function outside(e) {
+            if (!document.body.contains(wrap)) { document.removeEventListener('mousedown', outside); return; }
+            if (!wrap.contains(e.target)) close();
+        });
+    }
+
     // ---------- Права ----------
     let usersCache = null;
     async function viewRights(scope, target) {
@@ -1572,7 +1730,7 @@ ${mine.map(p => row(p, null)).join('') || `<tr><td colspan="${manage ? 5 : 4}" c
 ${inherited.length ? `<h2 class="wx-sec-h" style="margin-top:16px">Действуют сверху</h2><div class="wx-scroll"><table class="wx-table"><thead><tr><th>Участник</th><th>Право</th><th>Откуда</th><th>Выдал</th></tr></thead><tbody>${inherited.map(([p, src, href]) => row(p, src, href).replace(/<td><\/td><\/tr>$/, '</tr>')).join('')}</tbody></table></div>` : ''}
 ${manage ? `<form class="wx-box" id="rtForm"><h3>Выдать право</h3>
   <div class="wx-grid3">
-    <div><label class="wx-lbl" for="rtUser">Участник (ник)</label><input type="text" id="rtUser" list="rtUsers" autocomplete="off" required><datalist id="rtUsers"></datalist></div>
+    <div><label class="wx-lbl" for="rtUser">Участник (ник)</label><input type="text" id="rtUser" autocomplete="off" spellcheck="false" placeholder="Начните вводить ник…" required></div>
     <div><label class="wx-lbl" for="rtLevel">Право</label><select id="rtLevel"><option value="edit">Может править</option><option value="manage">Управляет</option><option value="deny">Запрет</option></select></div>
     <div style="align-self:end"><button type="submit" class="wx-btn wx-pri" style="width:100%">Выдать</button></div>
   </div>
@@ -1590,10 +1748,10 @@ ${manage ? `<form class="wx-box" id="rtForm"><h3>Выдать право</h3>
         const form = $('rtForm');
         if (form) {
             form.onsubmit = e => { e.preventDefault(); const u = $('rtUser').value.trim(); if (u) set(u, $('rtLevel').value); };
-            (usersCache ? Promise.resolve(usersCache) : Auth.rpc('users_list').then(r => (usersCache = r))).then(list => {
-                const dl = $('rtUsers');
-                if (dl) dl.innerHTML = list.filter(u => u.role !== 'admin' && u.role !== 'owner').map(u => `<option value="${esc(u.username)}"></option>`).join('');
-            }).catch(() => { });
+            const here = {};
+            mine.forEach(p => { here[p.username.toLowerCase()] = p.level; });
+            userPicker($('rtUser'), () => (usersCache ? Promise.resolve(usersCache) : Auth.rpc('users_list').then(r => (usersCache = r)))
+                .then(list => list.filter(u => u.role !== 'admin' && u.role !== 'owner' && (!me || u.username !== me.username))), here);
         }
         const pr = $('rtProtect');
         if (pr) pr.onclick = async () => {
@@ -1708,11 +1866,16 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
     let routing = 0;
     async function route() {
         const n = ++routing;
+        jsonLd(null);
         const p = new URLSearchParams(location.search);
         $('wxSide').classList.remove('open');
         $('wxMenuBtn').setAttribute('aria-expanded', 'false');
         if (!location.hash) window.scrollTo(0, 0);
         const a = p.get('a'), s = p.get('s'), u = p.get('u'), pg = p.get('p'), action = p.get('action');
+        // В поиск попадают только статьи, разделы, участники и обзорные страницы; редактор, история, права, обсуждения — нет
+        pageNoindex = !!action || p.has('talk') || p.has('rev') ||
+            ['search', 'suggestions', 'deleted', 'rights', 'random', 'newsection'].includes(pg) || (pg === 'templates' && p.has('edit'));
+        seo({ path: pg && !pageNoindex ? '/wiki/?p=' + encodeURIComponent(pg) : location.pathname + location.search });
         try {
             if (action === 'create') viewEditor(null, p);
             else if (a !== null) {
