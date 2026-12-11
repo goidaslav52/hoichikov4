@@ -965,7 +965,8 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
     <div><label class="wx-lbl" for="sfTitle">Название *</label><input type="text" id="sfTitle" maxlength="100" value="${esc(s ? s.title : '')}" placeholder="Например: Государства"></div>
     <div><label class="wx-lbl" for="sfId">Адрес (латиница)</label><input type="text" id="sfId" maxlength="80" value="${esc(s ? s.id : '')}" ${s ? 'disabled' : ''} placeholder="gosudarstva" autocapitalize="off" spellcheck="false"></div>
     <div><label class="wx-lbl" for="sfParent">Раздел выше</label><select id="sfParent"><option value="">— верхний уровень —</option>${sectionOptions(s ? s.parent_id : parentId, s ? s.id : null)}</select></div>
-    <div><label class="wx-lbl" for="sfSort">Порядок (меньше — выше)</label><input type="text" id="sfSort" inputmode="numeric" value="${esc(String(s ? s.sort : 0))}"></div>
+    <div><label class="wx-lbl" for="sfSort">Место в списке</label><input type="text" id="sfSort" inputmode="numeric" value="${esc(String(s ? s.sort : 0))}" aria-describedby="sfSortHint">
+      <div class="wx-muted wx-small" id="sfSortHint" style="margin-top:4px">Влияет только на то, в каком порядке разделы одного уровня стоят в боковом меню, на заглавной и в «Все разделы»: меньше число — выше. При одинаковом числе — по алфавиту. Обычно можно оставить 0.</div></div>
   </div>
   <div style="margin-top:12px"><label class="wx-lbl" for="sfDesc">Описание раздела (можно использовать разметку вики)</label><textarea id="sfDesc" rows="6" maxlength="3000">${esc(s ? s.description : '')}</textarea></div>
   <div id="sfErr" class="wx-note err" hidden style="margin-top:10px"></div>

@@ -199,6 +199,20 @@ html.light input,html.light textarea,html.light select{color:#111111}
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeFooter);
     else placeFooter();
 
+    // Без браузерных подсказок «что вводили раньше» в полях сайта.
+    // Поля входа и регистрации не трогаем: у них свой autocomplete (username / password) для менеджера паролей.
+    const NO_AC = 'input:not([type]), input[type=text], input[type=search], input[type=url], input[type=number], input[type=email], input[type=tel], textarea';
+    function noAutocomplete(root) {
+        if (!root || root.nodeType !== 1) return;
+        const list = root.matches(NO_AC) ? [root] : root.querySelectorAll(NO_AC);
+        list.forEach(el => { if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off'); });
+    }
+    new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(noAutocomplete)))
+        .observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('focusin', e => noAutocomplete(e.target), true);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => noAutocomplete(document.body));
+    else noAutocomplete(document.body);
+
     // Короткое уведомление внизу экрана: Site.toast('Готово') / Site.toast('Ошибка', true)
     let toastEl, toastTimer;
     function toast(msg, isError) {
