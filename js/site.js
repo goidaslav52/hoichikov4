@@ -37,40 +37,40 @@
     // Страницы свёрстаны в тёмных цветах; светлая тема перекрашивает основные классы.
     const LIGHT_CSS = `
 html.light{color-scheme:light}
-html.light body{background:#eef2f7!important;color:#0f172a}
-html.light .bg-slate-950{background-color:#eef2f7!important}
-html.light .bg-slate-950\\/50,html.light .bg-slate-950\\/60{background-color:#f1f5f9!important}
-html.light .bg-slate-950\\/85{background-color:rgba(15,23,42,.55)!important}
+html.light body{background:#f4f4f4!important;color:#111111}
+html.light .bg-slate-950{background-color:#f4f4f4!important}
+html.light .bg-slate-950\\/50,html.light .bg-slate-950\\/60{background-color:#f0f0f0!important}
+html.light .bg-slate-950\\/85{background-color:rgba(0,0,0,.5)!important}
 html.light .bg-slate-900,html.light .bg-slate-900\\/90,html.light .bg-slate-900\\/60,html.light .bg-slate-900\\/50,html.light .bg-slate-900\\/40{background-color:#fff!important}
-html.light .bg-slate-850{background-color:#f1f5f9!important}
-html.light .bg-slate-800,html.light .bg-slate-800\\/80,html.light .bg-slate-800\\/70,html.light .bg-slate-800\\/60{background-color:#e2e8f0!important}
-html.light .hover\\:bg-slate-700:hover,html.light .hover\\:bg-slate-800:hover{background-color:#cbd5e1!important}
-html.light .hover\\:bg-slate-800\\/50:hover,html.light .hover\\:bg-slate-800\\/70:hover{background-color:#f1f5f9!important}
-html.light .text-white:not([class*="bg-indigo-6"]):not([class*="bg-red-6"]):not([class*="bg-gradient"]):not([class*="bg-emerald-6"]){color:#0f172a!important}
-html.light .text-slate-100,html.light .text-slate-200{color:#1e293b!important}
-html.light .text-slate-300{color:#334155!important}
-html.light .text-slate-400{color:#475569!important}
-html.light .text-slate-500{color:#64748b!important}
-html.light .text-slate-600{color:#94a3b8!important}
-html.light .hover\\:text-white:hover,html.light .hover\\:text-slate-200:hover{color:#0f172a!important}
-html.light .border-slate-700,html.light .border-slate-700\\/70{border-color:#cbd5e1!important}
-html.light .border-slate-800{border-color:#e2e8f0!important}
-html.light .divide-slate-800>*+*,html.light .divide-slate-800\\/80>*+*{border-color:#e2e8f0!important}
-html.light .text-indigo-300,html.light .text-indigo-400{color:#4f46e5!important}
+html.light .bg-slate-850{background-color:#f0f0f0!important}
+html.light .bg-slate-800,html.light .bg-slate-800\\/80,html.light .bg-slate-800\\/70,html.light .bg-slate-800\\/60{background-color:#e3e3e3!important}
+html.light .hover\\:bg-slate-700:hover,html.light .hover\\:bg-slate-800:hover{background-color:#d0d0d0!important}
+html.light .hover\\:bg-slate-800\\/50:hover,html.light .hover\\:bg-slate-800\\/70:hover{background-color:#f0f0f0!important}
+html.light .text-white:not([class*="bg-indigo-6"]):not([class*="bg-indigo-7"]):not([class*="bg-red-6"]):not([class*="bg-gradient"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-sky-6"]):not([class*="bg-sky-7"]):not([class*="bg-rose-7"]):not([class*="bg-amber-7"]):not([class*="bg-teal-7"]){color:#111111!important}
+html.light .text-slate-100,html.light .text-slate-200{color:#1f1f1f!important}
+html.light .text-slate-300{color:#333333!important}
+html.light .text-slate-400{color:#4a4a4a!important}
+html.light .text-slate-500{color:#666666!important}
+html.light .text-slate-600{color:#999999!important}
+html.light .hover\\:text-white:hover,html.light .hover\\:text-slate-200:hover{color:#111111!important}
+html.light .border-slate-700,html.light .border-slate-700\\/70{border-color:#d0d0d0!important}
+html.light .border-slate-800{border-color:#e3e3e3!important}
+html.light .divide-slate-800>*+*,html.light .divide-slate-800\\/80>*+*{border-color:#e3e3e3!important}
+html.light .text-indigo-300,html.light .text-indigo-400{color:#1d47a8!important}
 html.light .text-amber-200,html.light .text-amber-300,html.light .text-amber-400{color:#b45309!important}
 html.light .text-emerald-300,html.light .text-emerald-400{color:#047857!important}
 html.light .text-red-200,html.light .text-red-300,html.light .text-red-400{color:#b91c1c!important}
 html.light .text-sky-300{color:#0369a1!important}
-html.light .bg-indigo-950,html.light .bg-indigo-950\\/80,html.light .bg-indigo-950\\/90{background-color:#e0e7ff!important}
-html.light .border-indigo-800,html.light .border-indigo-800\\/60,html.light .border-indigo-800\\/80,html.light .border-indigo-900\\/60{border-color:#c7d2fe!important}
+html.light .bg-indigo-950,html.light .bg-indigo-950\\/80,html.light .bg-indigo-950\\/90{background-color:#dbe7fe!important}
+html.light .border-indigo-800,html.light .border-indigo-800\\/60,html.light .border-indigo-800\\/80,html.light .border-indigo-900\\/60{border-color:#bfd4fe!important}
 html.light .bg-red-950\\/20,html.light .bg-red-950\\/40,html.light .bg-red-950\\/50,html.light .bg-red-950\\/60{background-color:#fee2e2!important}
-html.light .shadow-xl,html.light .shadow-2xl{--tw-shadow-color:rgba(15,23,42,.08)}
-html.light .wiki-content,html.light .wiki-content p,html.light .wiki-content li{color:#1e293b!important}
-html.light .wiki-content h2,html.light .wiki-content h3{color:#0f172a!important;border-color:#e2e8f0!important}
-html.light .wiki-content blockquote{background:#f1f5f9!important;color:#334155!important}
-html.light ::-webkit-scrollbar-track{background:#e2e8f0}
-html.light ::-webkit-scrollbar-thumb{background:#94a3b8}
-html.light input,html.light textarea,html.light select{color:#0f172a}
+html.light .shadow-xl,html.light .shadow-2xl{--tw-shadow-color:rgba(0,0,0,.08)}
+html.light .wiki-content,html.light .wiki-content p,html.light .wiki-content li{color:#1f1f1f!important}
+html.light .wiki-content h2,html.light .wiki-content h3{color:#111111!important;border-color:#e3e3e3!important}
+html.light .wiki-content blockquote{background:#f0f0f0!important;color:#333333!important}
+html.light ::-webkit-scrollbar-track{background:#e3e3e3}
+html.light ::-webkit-scrollbar-thumb{background:#999999}
+html.light input,html.light textarea,html.light select{color:#111111}
 `;
     const styleEl = document.createElement('style');
     styleEl.textContent = LIGHT_CSS + `
@@ -81,7 +81,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
     const applyTheme = t => {
         document.documentElement.classList.toggle('light', t === 'light');
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.content = t === 'light' ? '#eef2f7' : '#070d19';
+        if (meta) meta.content = t === 'light' ? '#f4f4f4' : '#0c0c0c';
     };
     applyTheme(ls.get('hoichikov4_theme') || 'dark');
 
@@ -98,7 +98,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
     }
 
     // ---------- Шапка ----------
-    const ACTIVE = 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30';
+    const ACTIVE = 'bg-indigo-600 text-white';
     const IDLE = 'bg-slate-800 text-slate-200 hover:bg-slate-700 transition';
     const cur = n => n.id === page ? ' aria-current="page"' : '';
     const ICON_BTN = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center';
@@ -112,7 +112,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
 <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
   <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
     <a href="/" class="flex items-center gap-3 group min-w-0">
-      <div class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:opacity-90 transition">
+      <div class="w-10 h-10 shrink-0 rounded bg-indigo-600 flex items-center justify-center group-hover:opacity-90 transition">
         <i class="ph ph-buildings text-white text-xl"></i>
       </div>
       <div class="min-w-0 hidden min-[400px]:block">
@@ -320,7 +320,7 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
             `<a href="${href}" class="flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition"><i class="ph ${icon} text-indigo-400 text-lg mt-0.5"></i><span class="min-w-0"><span class="block font-semibold text-slate-100 truncate">${esc(title)}</span>${sub ? `<span class="block text-xs text-slate-500 truncate">${esc(sub)}</span>` : ''}</span></a>`;
         const group = (name, html) => html ? `<div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">${name}</div>${html}` : '';
         const html =
-            group('Статьи вики', arts.map(x => item('/wiki/#' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('')) +
+            group('Статьи вики', arts.map(x => item('/wiki/?a=' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('')) +
             group('Темы форума', topics.map(t => item('/forum/#topic-' + t.id, 'ph-chat-text', t.title, t.author)).join('')) +
             group('Участники', users.map(u => item('/forum/#user-' + encodeURIComponent(u.username), 'ph-user', u.username, (u.posts || 0) + ' сообщ.')).join(''));
         box.innerHTML = html || '<div class="p-4 text-xs text-slate-500">Ничего не найдено</div>';
@@ -394,9 +394,9 @@ html.light input,html.light textarea,html.light select{color:#0f172a}
     }
 
     const NOTIF_ICON = { reply: 'ph-arrow-bend-up-left', comment: 'ph-chat-circle', mention: 'ph-at', votes: 'ph-arrow-fat-up', suggestion: 'ph-book-open-text',
-        message: 'ph-chats-teardrop', voice: 'ph-phone-call', chat: 'ph-users-three', topic: 'ph-chat-text' };
+        message: 'ph-chats-teardrop', voice: 'ph-phone-call', chat: 'ph-users-three', topic: 'ph-chat-text', wiki: 'ph-key', wiki_talk: 'ph-chats-circle' };
     const NOTIF_TITLE = { reply: 'Новый ответ', comment: 'Новый комментарий', mention: 'Вас упомянули', votes: 'Ваше сообщение оценили',
-        suggestion: 'Правка в вики', message: 'Новое сообщение', voice: 'Голосовой чат', chat: 'Чаты', topic: 'Новое в обсуждении' };
+        suggestion: 'Правка в вики', wiki: 'Права в вики', wiki_talk: 'Обсуждение в вики', message: 'Новое сообщение', voice: 'Голосовой чат', chat: 'Чаты', topic: 'Новое в обсуждении' };
 
     // ---------- Сигнал о новом: звук, всплывашка, мигающая вкладка ----------
     const SOUND_KEY = 'hoichikov4_notif_sound';

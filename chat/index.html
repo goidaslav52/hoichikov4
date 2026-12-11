@@ -5,34 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>Чаты — hoichikov4.org</title>
     <meta name="description" content="Личные сообщения и групповые чаты hoichikov4.org.">
-    <meta name="theme-color" content="#070d19">
+    <meta name="theme-color" content="#0c0c0c">
     <meta name="robots" content="noindex">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <script>
-        tailwind.config = { darkMode: 'class', theme: { extend: { colors: { slate: { 850: '#131e32', 950: '#070d19' } } } } }
-    </script>
+    <script src="/js/tw.js?v=1"></script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
         html, body { height: 100%; }
         #msgs { overscroll-behavior: contain; }
-        .bubble-mine { background: linear-gradient(135deg, #4f46e5, #6d28d9); color: #fff; }
-        .bubble-other { background: #1e293b; color: #e2e8f0; }
-        html.light .bubble-other { background: #fff !important; color: #0f172a !important; border: 1px solid #e2e8f0; }
+        .bubble-mine { background: #2557c9; color: #fff; }
+        .bubble-other { background: #262626; color: #dcdcdc; }
+        html.light .bubble-other { background: #fff !important; color: #161616 !important; border: 1px solid #dcdcdc; }
         html.light .bubble-mine, html.light .bubble-mine * { color: #fff !important; }
-        html.light #chatBg { background-color: #e2e8f0 !important; }
+        html.light #chatBg { background-color: #dcdcdc !important; }
         .msg-row:hover .msg-actions { opacity: 1; }
-        .speaking { box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #34d399; }
-        .spoiler { background: #475569; color: transparent; border-radius: 4px; padding: 0 3px; cursor: pointer; }
+        .speaking { box-shadow: 0 0 0 2px #161616, 0 0 0 4px #34d399; }
+        .spoiler { background: #525252; color: transparent; border-radius: 4px; padding: 0 3px; cursor: pointer; }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white overflow-hidden">
 
-    <script src="/js/site.js?v=7" data-page="chat" data-subtitle="Чаты"></script>
+    <script src="/js/site.js?v=8" data-page="chat" data-subtitle="Чаты"></script>
 
     <main id="app" class="flex-1 min-h-0 w-full max-w-7xl mx-auto flex sm:p-3 lg:p-4 gap-3">
 
@@ -162,9 +160,9 @@
                 img.onerror = () => img.replaceWith(avatarEl(name, null, size, group));
                 return img;
             }
-            const hues = ['from-indigo-600 to-violet-500', 'from-sky-600 to-cyan-500', 'from-emerald-600 to-teal-500', 'from-rose-600 to-pink-500', 'from-amber-600 to-orange-500', 'from-fuchsia-600 to-purple-500'];
+            const hues = ['bg-indigo-700', 'bg-sky-700', 'bg-emerald-700', 'bg-rose-700', 'bg-amber-700', 'bg-teal-700'];
             let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-            const d = el('div', cls + 'bg-gradient-to-tr ' + hues[h % hues.length]);
+            const d = el('div', cls + hues[h % hues.length]);
             if (group) d.innerHTML = '<i class="ph ph-users-three"></i>';
             else d.textContent = String(name || '?').slice(0, 1).toUpperCase();
             return d;

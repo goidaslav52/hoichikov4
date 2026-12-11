@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Генератор парламента — hoichikov4.org</title>
     <meta name="description" content="Генератор диаграмм парламента: фракции, пресеты, экспорт в SVG и PNG.">
-    <meta name="theme-color" content="#070d19">
+    <meta name="theme-color" content="#0c0c0c">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta property="og:type" content="website">
@@ -19,31 +19,20 @@
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        slate: { 850: '#131e32', 950: '#070d19' }
-                    }
-                }
-            }
-        }
-    </script>
+    <script src="/js/tw.js?v=1"></script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #0f172a; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        ::-webkit-scrollbar-track { background: #161616; }
+        ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #525252; }
 
         .bg-checkered {
-            background-color: #0f172a;
+            background-color: #161616;
             background-image: 
-                linear-gradient(45deg, #1e293b 25%, transparent 25%), 
-                linear-gradient(-45deg, #1e293b 25%, transparent 25%), 
-                linear-gradient(45deg, transparent 75%, #1e293b 75%), 
-                linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+                linear-gradient(45deg, #262626 25%, transparent 25%), 
+                linear-gradient(-45deg, #262626 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #262626 75%), 
+                linear-gradient(-45deg, transparent 75%, #262626 75%);
             background-size: 20px 20px;
             background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
         }
@@ -58,7 +47,7 @@
         html.embed #svgFrame { min-height: 0 !important; height: 100vh; border: 0 !important; border-radius: 0 !important; padding: 4px !important; }
         html.embed #parliamentSvg { max-height: 100%; height: 100%; }
 
-        .party-row.dragging { opacity: 0.4; border-style: dashed; border-color: #6366f1; }
+        .party-row.dragging { opacity: 0.4; border-style: dashed; border-color: #3b6fe6; }
         .drag-handle { cursor: grab; user-select: none; }
         .drag-handle:active { cursor: grabbing; }
     </style>
@@ -74,7 +63,7 @@
         <span id="toastMsg" class="text-sm font-medium">Действие выполнено</span>
     </div>
 
-    <script src="/js/site.js?v=7" data-page="parlament" data-subtitle="Генератор парламента"></script>
+    <script src="/js/site.js?v=8" data-page="parlament" data-subtitle="Генератор парламента"></script>
 
     <!-- Main Content Layout -->
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -259,7 +248,7 @@
                 </div>
 
                 <div id="svgFrame" class="w-full flex-1 min-h-[200px] sm:min-h-[480px] bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-center p-3 relative overflow-hidden">
-                    <svg id="parliamentSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" class="w-full h-auto max-h-[700px] drop-shadow-2xl"></svg>
+                    <svg id="parliamentSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" class="w-full h-auto max-h-[700px]"></svg>
                 </div>
             </div>
 
@@ -337,7 +326,7 @@
             a.target = '_blank';
             a.rel = 'noopener';
             a.textContent = 'Открыть в генераторе ↗';
-            a.style.cssText = 'position:absolute;right:8px;bottom:6px;font:600 11px sans-serif;color:#818cf8;text-decoration:none;background:rgba(7,13,25,.7);padding:3px 8px;border-radius:6px';
+            a.style.cssText = 'position:absolute;right:8px;bottom:6px;font:600 11px sans-serif;color:#6292f5;text-decoration:none;background:rgba(12,12,12,.75);padding:3px 8px;border-radius:3px';
             frame.append(a);
         }
 
