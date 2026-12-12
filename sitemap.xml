@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://hoichikov4.org/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-11-12</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-12-12</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
   <url><loc>https://hoichikov4.org/forum/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/parlament</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://hoichikov4.org/about/</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
@@ -10,8 +10,27 @@
   <url><loc>https://hoichikov4.org/wiki/?p=sections</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=templates</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=help</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?a=afina-v-sotssetyakh</loc><lastmod>2026-12-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?a=danorisiya</loc><lastmod>2026-12-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?a=dorogi</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?a=goyda</loc><lastmod>2026-11-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?a=kirlandiya</loc><lastmod>2026-12-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?a=parlament-danorisii</loc><lastmod>2026-12-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?s=afina</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=chelsvik</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=danorisiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi_chelsvik</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi_danorisiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi_kimoniya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi_kirlandiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=dorogi_vineziya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?s=gosudarstva</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?s=goyda</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=kimoniya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=kirlandiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=respublika_lersika</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?s=vineziya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?u=Goidaslav52</loc><lastmod>2026-12-12</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?u=Equizer999</loc><lastmod>2026-12-12</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>
