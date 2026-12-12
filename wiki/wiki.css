@@ -223,7 +223,7 @@ html.light body { background: #f6f6f6 !important; }
 /* Участник */
 .wx-user-card { float: right; width: 260px; margin: 0 0 14px 20px; border: 1px solid var(--line); background: var(--soft); font-size: 14px; }
 .wx-user-card .av { display: grid; place-items: center; padding: 12px; border-bottom: 1px solid var(--line2); }
-.wx-user-card .av img, .wx-user-card .av span { width: 96px; height: 96px; object-fit: cover; display: grid; place-items: center; font: 700 40px var(--serif); background: var(--soft2); border: 1px solid var(--line2); }
+.wx-user-card .av img, .wx-user-card .av span { width: 96px; height: 96px; object-fit: cover; display: grid; place-items: center; font: 700 40px var(--serif); background: var(--soft2); border: 1px solid var(--line2); border-radius: 1%; }
 .wx-user-card dl { margin: 0; padding: 8px 12px; }
 .wx-user-card dt { color: var(--mute); font-size: 12.5px; }
 .wx-user-card dd { margin: 0 0 6px; }
@@ -240,7 +240,7 @@ html.light body { background: #f6f6f6 !important; }
 .wx-pick-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line2); background: none; color: var(--ink); text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
 .wx-pick-item:last-child { border-bottom: 0; }
 .wx-pick-item:hover, .wx-pick-item.on { background: var(--soft2); }
-.wx-pick-av { width: 26px; height: 26px; flex: none; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; overflow: hidden; }
+.wx-pick-av { width: 26px; height: 26px; flex: none; border-radius: 1%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; overflow: hidden; }
 .wx-pick-av img { width: 100%; height: 100%; object-fit: cover; }
 .wx-pick-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wx-pick-name mark { background: none; color: var(--link); font-weight: 700; }
