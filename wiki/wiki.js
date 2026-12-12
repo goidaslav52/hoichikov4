@@ -1129,7 +1129,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
   <button type="button" class="wx-btn" id="edCopy" hidden><i class="ph ph-telegram-logo"></i> Скопировать для Telegram</button>
   ${art && canManage(lvl) ? '<button type="button" class="wx-btn wx-danger" id="edDel" style="margin-left:auto"><i class="ph ph-trash"></i> Удалить статью</button>' : ''}
 </div>
-<details class="wx-box"><summary style="cursor:pointer;font-weight:600">Шпаргалка по коду</summary><div style="margin-top:8px" class="wx-scroll">${cheatHtml()}</div></details>`;
+<details class="wx-box"><summary style="cursor:pointer;font-weight:600">Шпаргалка по коду</summary><div style="margin-top:8px" class="wx-scroll">${cheatHtml()}</div><p class="wx-small" style="margin:8px 0 0">Полный гайд по вики — <a href="${GUIDE_URL}" target="_blank">на форуме</a>.</p></details>`;
 
         const markDirty = () => { dirty = true; };
         const ed = textEditor($('edText'), art ? art.content : (isNew ? '<p></p>' : ''), markDirty);
@@ -1908,6 +1908,7 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
     function viewHelp() {
         setTitle('Как править');
         page.innerHTML = `<h1 class="wx-h1">Как править вики</h1>
+<div class="wx-note ok" style="margin-top:12px"><i class="ph ph-book-open"></i> Полный гайд по вики — как читать, создавать статьи, оформлять карточки, вставлять картинки и получить права — <a href="${GUIDE_URL}">на форуме</a>. Там же можно задать вопрос.</div>
 <div class="wx-body" style="margin-top:10px">
 <p>У редактора два режима: <b>«Визуально»</b> — как в обычном текстовом редакторе, с кнопками, и <b>«Код»</b> — разметка в стиле Википедии. Переключаться можно в любой момент, текст не теряется.</p>
 <h2>Кто может править</h2>
@@ -1918,8 +1919,9 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
 <p>В редакторе справа выберите шаблон («Государство», «Город», «Персона»…) и заполните поля — пустые не показываются. Можно добавить и свои строки. Шаблоны настраиваются на странице <a href="${link({ p: 'templates' })}">«Шаблоны карточек»</a>.</p>
 <h2>Шпаргалка по коду</h2>
 </div><div class="wx-scroll">${cheatHtml()}</div>
-<p class="wx-muted wx-small" style="margin-top:16px">Подробный пошаговый учебник появится позже.</p>`;
+<p class="wx-small" style="margin-top:16px">Подробнее — в <a href="${GUIDE_URL}">гайде по вики на форуме</a>.</p>`;
     }
+    const GUIDE_URL = '/forum/#topic-11';
 
     function viewRandom() {
         const ids = Object.keys(S.arts);
