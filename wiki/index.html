@@ -19,7 +19,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="/js/tw.js?v=1"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <link rel="stylesheet" href="/wiki/wiki.css?v=2">
+    <link rel="stylesheet" href="/wiki/wiki.css?v=3">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
 
@@ -81,10 +81,19 @@
     </div>
 
     <!-- Просмотр картинки -->
-    <div id="wxLight" class="wx-light" hidden><img alt=""><p></p></div>
+    <div id="wxLight" class="wx-light" hidden role="dialog" aria-modal="true" aria-label="Просмотр картинки">
+        <div class="wx-light-bar">
+            <span data-count></span>
+            <a data-orig target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>
+            <button type="button" data-close aria-label="Закрыть">✕</button>
+        </div>
+        <button type="button" class="wx-light-nav prev" data-prev aria-label="Предыдущая картинка">‹</button>
+        <figure><img alt=""><figcaption></figcaption></figure>
+        <button type="button" class="wx-light-nav next" data-next aria-label="Следующая картинка">›</button>
+    </div>
 
     <script src="/js/auth.js?v=8"></script>
     <script src="/wiki/markup.js?v=1"></script>
-    <script src="/wiki/wiki.js?v=3"></script>
+    <script src="/wiki/wiki.js?v=4"></script>
 </body>
 </html>

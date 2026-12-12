@@ -428,19 +428,94 @@
             own ? ['Править', link({ u: name, action: 'edit' }), cur === 'edit'] : null
         ]);
     }
-    function bindLightbox(root) {
-        root.querySelectorAll('figure img, .wx-ibox img').forEach(img => {
-            img.addEventListener('click', () => {
-                const lb = $('wxLight');
-                lb.querySelector('img').src = img.src;
-                lb.querySelector('img').alt = img.alt;
-                const cap = img.closest('figure') && img.closest('figure').querySelector('figcaption');
-                lb.querySelector('p').textContent = cap ? cap.textContent : img.alt || '';
-                lb.hidden = false;
-            });
+    // ---------- Просмотр картинок на сайте ----------
+    // Любая картинка в статье (и ссылка, ведущая прямо на картинку) открывается здесь, а не уводит на чужой сайт.
+    // Ctrl/колёсико мыши по ссылке по-прежнему открывают её в новой вкладке.
+    const IMG_LINK_RE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+    const IMG_HOSTS = /^(i\.imgur\.com|i\.ibb\.co|upload\.wikimedia\.org|media\.discordapp\.net|cdn\.discordapp\.com|i\.postimg\.cc|i\.pinimg\.com)$/i;
+    function isImageLink(a) {
+        if (!a || !a.href) return false;
+        let u;
+        try { u = new URL(a.href); } catch (e) { return false; }
+        return /^https?:$/.test(u.protocol) && (IMG_LINK_RE.test(u.pathname) || (IMG_HOSTS.test(u.hostname) && !/\.(html?|php)$/i.test(u.pathname)));
+    }
+    function viewable(root) {
+        // Картинки (кроме редактора и превью YouTube) и ссылки на картинки — в порядке появления
+        return [...root.querySelectorAll('img, a[href]')].filter(el => {
+            if (el.closest('.wx-visual, .wx-light, .wx-pick, .wx-user-card')) return false;
+            if (el.tagName === 'IMG') return !!el.currentSrc || !!el.src;
+            return isImageLink(el) && !el.querySelector('img');
         });
     }
-    $('wxLight').addEventListener('click', () => { $('wxLight').hidden = true; });
+    function itemOf(el) {
+        if (el.tagName === 'A') return { src: el.href, cap: el.textContent.trim() === el.href ? '' : el.textContent.trim() };
+        const fig = el.closest('figure');
+        const cap = fig && fig.querySelector('figcaption');
+        const link = el.closest('a[href]');
+        return { src: link && isImageLink(link) ? link.href : (el.currentSrc || el.src), cap: (cap ? cap.textContent : el.alt || '').trim() };
+    }
+    const LB = { list: [], i: 0 };
+    function lightShow() {
+        const lb = $('wxLight');
+        const it = LB.list[LB.i];
+        const img = lb.querySelector('img');
+        img.src = it.src;
+        img.alt = it.cap;
+        lb.querySelector('figcaption').textContent = it.cap;
+        lb.querySelector('[data-orig]').href = it.src;
+        lb.querySelector('[data-count]').textContent = LB.list.length > 1 ? `${LB.i + 1} из ${LB.list.length}` : '';
+        lb.querySelector('[data-prev]').hidden = lb.querySelector('[data-next]').hidden = LB.list.length < 2;
+    }
+    function lightOpen(list, i) {
+        LB.list = list;
+        LB.i = i;
+        lightShow();
+        $('wxLight').hidden = false;
+        document.documentElement.style.overflow = 'hidden';
+        $('wxLight').querySelector('[data-close]').focus();
+    }
+    function lightClose() {
+        $('wxLight').hidden = true;
+        document.documentElement.style.overflow = '';
+        $('wxLight').querySelector('img').removeAttribute('src');
+    }
+    const lightStep = d => { LB.i = (LB.i + d + LB.list.length) % LB.list.length; lightShow(); };
+    $('wxLight').addEventListener('click', e => {
+        if (e.target.closest('[data-prev]')) lightStep(-1);
+        else if (e.target.closest('[data-next]')) lightStep(1);
+        else if (e.target.closest('[data-close]') || !e.target.closest('figure, a, .wx-light-bar')) lightClose();
+    });
+    document.addEventListener('keydown', e => {
+        if ($('wxLight').hidden) return;
+        if (e.key === 'Escape') lightClose();
+        else if (e.key === 'ArrowLeft' && LB.list.length > 1) lightStep(-1);
+        else if (e.key === 'ArrowRight' && LB.list.length > 1) lightStep(1);
+    });
+    page.addEventListener('click', e => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        const img = e.target.closest('img');
+        const a = e.target.closest('a[href]');
+        let el = null;
+        if (img && !img.closest('.wx-visual, .wx-pick, .wx-user-card')) el = img;
+        else if (a && isImageLink(a) && !a.closest('.wx-visual')) el = a;
+        if (!el) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // Листать можно в пределах той же статьи / превью / карточки
+        const scope = el.closest('.wx-body, .wx-preview, #edIbPreview, #tfPreview, .wx-feat, .wx-ibox') || page;
+        const list = viewable(scope);
+        const idx = list.indexOf(el);
+        if (idx < 0) lightOpen([itemOf(el)], 0);
+        else lightOpen(list.map(itemOf), idx);
+    });
+    // Помечает картинки и ссылки на картинки: курсор «лупа» и подсказка
+    function bindLightbox(root) {
+        viewable(root).forEach(el => {
+            el.classList.add('wx-zoom');
+            if (el.tagName === 'A' && !el.title) el.title = 'Открыть картинку';
+            if (el.tagName === 'A') { el.removeAttribute('target'); }
+        });
+    }
 
     // ===================== Диалог =====================
     function dialog(title, fields, okLabel) {
@@ -611,6 +686,8 @@
                 { id: 'x', label: 'Текст ссылки', value: sel }
             ], 'Вставить');
             if (!r || !/^https?:\/\/\S+\.\S+$/i.test(r.u)) { if (r) toast('Адрес должен начинаться с https://', true); return; }
+            // Ссылка ведёт прямо на картинку и текста нет — вставляем картинку, а не ссылку
+            if (!r.x && /^https:/i.test(r.u) && isImageLink({ href: r.u })) { put(`[[Файл:${r.u.replace(/[|\]]/g, encodeURIComponent)}|мини|справа]]`, true); return; }
             if (mode === 'code') taWrap(`[${r.u} `, ']', r.x || 'текст');
             else if (range && !range.collapsed) cmd('createLink', r.u);
             else insHtml(`<a href="${esc(r.u)}">${esc(r.x || r.u)}</a>`);
@@ -715,6 +792,13 @@
         vis.addEventListener('paste', e => {
             e.preventDefault();
             const h = e.clipboardData.getData('text/html');
+            const plain = e.clipboardData.getData('text/plain').trim();
+            // Вставили ссылку на картинку — сразу показываем саму картинку (миниатюра справа, как в Википедии)
+            if (/^https:\/\/\S+$/i.test(plain) && isImageLink({ href: plain })) {
+                document.execCommand('insertHTML', false, M.wikiToHtml(`[[Файл:${plain.replace(/[|\]]/g, encodeURIComponent)}|мини|справа]]`));
+                changed();
+                return;
+            }
             if (h) document.execCommand('insertHTML', false, M.sanitize(h));
             else document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
             changed();
