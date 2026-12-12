@@ -55,7 +55,7 @@
         metaTag('property', 'og:description').content = desc;
         metaTag('property', 'og:url').content = url;
         metaTag('property', 'og:type').content = o.type || 'website';
-        metaTag('property', 'og:image').content = o.image || SITE + '/og.png';
+        metaTag('property', 'og:image').content = o.image || SITE + '/og.png?v=2';
         metaTag('name', 'robots').content = (o.noindex || pageNoindex) ? 'noindex, follow' : 'index, follow';
         let c = document.head.querySelector('link[rel=canonical]');
         if (!c) { c = document.createElement('link'); c.rel = 'canonical'; document.head.append(c); }
