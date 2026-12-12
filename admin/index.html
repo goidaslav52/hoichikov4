@@ -132,7 +132,7 @@
 
         // ---------- База и файлы ----------
         // Номер последнего файла supabase/vN.sql в репозитории: поднимать вместе с новым vN.sql
-        const SQL_LATEST = 20;
+        const SQL_LATEST = 21;
         const DB_LIMIT = 500 * 1024 * 1024; // бесплатный тариф Supabase
         const mb = b => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + ' МБ';
         async function loadSystem() {
