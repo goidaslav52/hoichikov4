@@ -19,7 +19,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="/js/tw.js?v=1"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <link rel="stylesheet" href="/wiki/wiki.css?v=4">
+    <link rel="stylesheet" href="/wiki/wiki.css?v=5">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
 
@@ -52,6 +52,7 @@
                 <h3>Инструменты</h3>
                 <a href="/wiki/?action=create" data-nav id="wxNewLink">Создать статью</a>
                 <a href="/wiki/?p=suggestions" data-nav>Предложения правок <span id="wxSuggCount" class="wx-count" hidden></span></a>
+                <a href="/wiki/?p=mysuggestions" data-nav>Мои предложения</a>
                 <a href="/wiki/?p=deleted" data-nav id="wxDeletedLink" hidden>Удалённые статьи</a>
                 <a href="/wiki/?p=rights" data-nav id="wxRightsLink" hidden>Права на всю вики</a>
                 <a id="wxMyPage" href="/wiki/" data-nav>Моя страница участника</a>
@@ -94,6 +95,6 @@
 
     <script src="/js/auth.js?v=8"></script>
     <script src="/wiki/markup.js?v=1"></script>
-    <script src="/wiki/wiki.js?v=7"></script>
+    <script src="/wiki/wiki.js?v=8"></script>
 </body>
 </html>

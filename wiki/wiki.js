@@ -6,7 +6,7 @@
     const esc = M.escHtml;
     const $ = id => document.getElementById(id);
     const page = $('wxPage');
-    const S = { arts: {}, secs: {}, tpls: {}, tplOrder: [], perms: [] };
+    const S = { arts: {}, secs: {}, tpls: {}, tplOrder: [], perms: [], media: {} };
     let me = null;
     let dirty = false;
 
@@ -72,16 +72,19 @@
 
     // ===================== Данные =====================
     async function load() {
-        const [arts, secs, tpls, perms] = await Promise.all([
+        const [arts, secs, tpls, perms, media] = await Promise.all([
             Auth.select('wiki_articles?select=*&order=created_at.asc'),
             Auth.select('wiki_sections?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_templates?select=*&order=sort.asc,title.asc').catch(() => []),
-            Auth.select('wiki_perms?select=scope,target,username,level,granted_by,created_at').catch(() => [])
+            Auth.select('wiki_perms?select=scope,target,username,level,granted_by,created_at').catch(() => []),
+            Auth.select('wiki_media?select=*&order=sort.asc,created_at.asc').catch(() => [])
         ]);
         S.arts = {};
         arts.forEach(a => { a.sections = a.sections || []; S.arts[a.id] = a; });
         S.secs = {};
-        secs.forEach(s => { s.sort = Number(s.sort) || 0; S.secs[s.id] = s; });
+        secs.forEach(s => { s.sort = Number(s.sort) || 0; s.kind = s.kind || 'articles'; S.secs[s.id] = s; });
+        S.media = {};
+        media.forEach(m => { m.sort = Number(m.sort) || 0; (S.media[m.section_id] = S.media[m.section_id] || []).push(m); });
         S.tpls = {};
         S.tplOrder = tpls.map(t => t.id);
         tpls.forEach(t => { t.fields = Array.isArray(t.fields) ? t.fields : []; S.tpls[t.id] = t; });
@@ -140,6 +143,12 @@
     }
     const artsIn = id => Object.values(S.arts).filter(a => a.sections.includes(id));
     const artsInTree = id => { const t = subtree(id); return Object.values(S.arts).filter(a => a.sections.some(s => t.has(s))); };
+    // Медиа-разделы: видео вместо статей
+    const isMedia = id => !!S.secs[id] && S.secs[id].kind === 'media';
+    const mediaIn = id => S.media[id] || [];
+    const mediaInTree = id => [...subtree(id)].reduce((n, x) => n + mediaIn(x).length, 0);
+    const secCount = id => isMedia(id) ? mediaInTree(id) : artsInTree(id).length;
+    const secCountText = id => { const n = secCount(id); return isMedia(id) ? `${n} видео` : `${n} ${plural(n, 'статья', 'статьи', 'статей')}`; };
     function sectionOptions(selected, exclude) {
         const ex = exclude ? subtree(exclude) : new Set();
         const out = [];
@@ -861,7 +870,7 @@
   <div>
     <section class="wx-panel"><h2>Разделы</h2><div><ul>${tops.map(s => {
             const kids = children(s.id);
-            return `<li><b><a href="${esc(secUrl(s.id))}">${esc(s.title)}</a></b> <span class="wx-muted wx-small">(${artsInTree(s.id).length})</span>${kids.length ? '<br><span class="wx-small">' + kids.map(k => `<a href="${esc(secUrl(k.id))}">${esc(k.title)}</a>`).join(' · ') + '</span>' : ''}</li>`;
+            return `<li><b><a href="${esc(secUrl(s.id))}">${esc(s.title)}</a></b> <span class="wx-muted wx-small">(${isMedia(s.id) ? secCountText(s.id) : secCount(s.id)})</span>${kids.length ? '<br><span class="wx-small">' + kids.map(k => `<a href="${esc(secUrl(k.id))}">${esc(k.title)}</a>`).join(' · ') + '</span>' : ''}</li>`;
         }).join('') || '<li class="wx-muted">Разделов пока нет</li>'}</ul>
       <p class="wx-small" style="margin:8px 0 0"><a href="${link({ p: 'sections' })}">Все разделы →</a></p></div></section>
     <section class="wx-panel"><h2>Свежие правки</h2><div id="wxRecentMini" class="wx-small wx-muted">Загрузка…</div></section>
@@ -959,6 +968,137 @@
 </div>`;
     }
 
+    // ---------- Медиа: видео YouTube, Rutube, VK или файл ----------
+    const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'ссылка'; } };
+    function videoOf(url) {
+        const u = String(url || '');
+        let m;
+        if ((m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)))
+            return { name: 'YouTube', thumb: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`, embed: `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1` };
+        if ((m = u.match(/rutube\.ru\/(?:video|play\/embed|shorts)\/([0-9a-f]{32})/i))) return { name: 'Rutube', embed: `https://rutube.ru/play/embed/${m[1]}` };
+        if (/^https:\/\/(?:vk\.com|vkvideo\.ru)\/video_ext\.php\?/i.test(u)) return { name: 'VK Видео', embed: u };
+        if ((m = u.match(/^https:\/\/(?:[\w-]+\.)?(?:vk\.com|vkvideo\.ru)\/.*?(?:video|clip)(-?\d+)_(\d+)/i)))
+            return { name: 'VK Видео', embed: `https://vk.com/video_ext.php?oid=${m[1]}&id=${m[2]}&hd=2&autoplay=1` };
+        if (/^https:\/\/[^\s?#]+\.(?:mp4|webm|m4v|mov)(?:[?#]|$)/i.test(u)) return { name: 'файл', file: true };
+        return { name: hostOf(u) };
+    }
+    function mediaPlayer(m) {
+        const v = videoOf(m.url);
+        if (v.file) {
+            const el = document.createElement('video');
+            el.className = 'wx-mplayer';
+            el.controls = true;
+            el.preload = 'metadata';
+            el.playsInline = true;
+            el.src = m.url;
+            return el;
+        }
+        if (!v.embed) {
+            const a = document.createElement('a');
+            a.className = 'wx-mplayer wx-mthumb';
+            a.href = m.url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.innerHTML = `<span class="wx-mname"><i class="ph ph-arrow-square-out"></i> Открыть на ${esc(v.name)}</span>`;
+            return a;
+        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'wx-mplayer wx-mthumb';
+        b.setAttribute('aria-label', 'Смотреть: ' + m.title);
+        if (v.thumb) b.style.backgroundImage = `url("${v.thumb}")`;
+        b.innerHTML = '<span class="wx-mplay" aria-hidden="true"></span>' + (v.thumb ? '' : `<span class="wx-mname">${esc(v.name)}</span>`);
+        b.onclick = () => {
+            const fr = document.createElement('iframe');
+            fr.className = 'wx-mplayer';
+            fr.src = v.embed;
+            fr.title = m.title;
+            fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+            fr.allowFullscreen = true;
+            b.replaceWith(fr);
+        };
+        return b;
+    }
+    function mediaCard(m, opts = {}) {
+        const card = document.createElement('div');
+        card.className = 'wx-mcard';
+        if (m.id) card.id = 'm' + m.id;
+        card.append(mediaPlayer(m));
+        const body = document.createElement('div');
+        body.className = 'wx-mbody';
+        body.innerHTML = `<b>${m.id ? `<a href="#m${m.id}">${esc(m.title)}</a>` : esc(m.title)}</b>`;
+        if (m.description) {
+            const d = document.createElement('div');
+            d.className = 'wx-mdesc';
+            d.innerHTML = M.wikiToHtml(m.description);
+            enhance(d);
+            body.append(d);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'wx-mmeta';
+        meta.innerHTML = `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(videoOf(m.url).name)} ↗</a>`;
+        (opts.actions || []).forEach(([label, fn, cls]) => {
+            const x = document.createElement('button');
+            x.type = 'button';
+            x.className = 'wx-linkbtn' + (cls ? ' ' + cls : '');
+            x.textContent = label;
+            x.onclick = fn;
+            meta.append(' · ', x);
+        });
+        body.append(meta);
+        card.append(body);
+        return card;
+    }
+    const VIDEO_HINT = 'YouTube, Rutube, VK Видео или прямая ссылка на файл .mp4';
+    // Добавить или изменить видео (нужно право править раздел)
+    async function mediaDialog(secId, m) {
+        const fields = [
+            { id: 't', label: 'Название *', value: m ? m.title : '', placeholder: 'Например: Серия 1. Данорисия' },
+            { id: 'u', label: 'Ссылка на видео *', type: 'url', value: m ? m.url : '', placeholder: 'https://youtu.be/…', hint: VIDEO_HINT },
+            { id: 'd', label: 'Описание (можно разметку вики)', type: 'textarea', rows: 3, value: m ? m.description : '' }
+        ];
+        if (m) {
+            const opts = Object.values(S.secs).filter(x => x.kind === 'media' && can(secLevel([x.id])))
+                .map(x => [x.id, chain(x.id).reverse().map(c => c.title).join(' › ')]).sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+            fields.push({ id: 's', label: 'Раздел', type: 'select', value: m.section_id, options: opts });
+            fields.push({ id: 'o', label: 'Место в списке', value: String(m.sort), hint: 'Видео идут по возрастанию; можно дробное: 1.5' });
+        }
+        for (;;) {
+            const r = await dialog(m ? 'Изменить видео' : 'Добавить видео', fields, m ? 'Сохранить' : 'Добавить');
+            if (!r) return;
+            try {
+                await Auth.rpc('wiki_media_save', {
+                    p_token: Auth.token, p_id: m ? m.id : null, p_section: m ? (r.s || m.section_id) : secId, p_title: r.t, p_url: r.u, p_description: r.d,
+                    p_sort: m && r.o !== '' ? (parseFloat(r.o.replace(',', '.').replace(/\s/g, '')) || 0) : null
+                });
+                await load();
+                toast(m ? 'Сохранено' : 'Видео добавлено');
+                viewSection(secId);
+                return;
+            } catch (e) { toast(e.message, true); fields.forEach(f => { f.value = r[f.id]; }); }
+        }
+    }
+    // Предложить видео: в раздел (secId) или в свой предложенный медиа-раздел (pend)
+    async function mediaSuggestDialog(secId, pend, after) {
+        if (!me) { Auth.openLogin('login'); return; }
+        const fields = [
+            { id: 't', label: 'Название *', placeholder: 'Например: Серия 1. Данорисия' },
+            { id: 'u', label: 'Ссылка на видео *', type: 'url', placeholder: 'https://youtu.be/…', hint: VIDEO_HINT },
+            { id: 'd', label: 'Описание (можно разметку вики)', type: 'textarea', rows: 3 },
+            { id: 'c', label: 'Комментарий для проверяющего' }
+        ];
+        for (;;) {
+            const r = await dialog(pend ? `Видео в разделе «${pend.title}»` : 'Предложить видео', fields, 'Отправить на проверку');
+            if (!r) return;
+            try {
+                await Auth.rpc('wiki_media_suggest', { p_token: Auth.token, p_section: secId, p_parent_sugg: pend ? pend.id : null, p_title: r.t, p_url: r.u, p_description: r.d, p_comment: r.c });
+                toast('Отправлено на проверку — вам придёт уведомление');
+                if (after) after();
+                return;
+            } catch (e) { toast(e.message, true); fields.forEach(f => { f.value = r[f.id]; }); }
+        }
+    }
+
     function viewSection(id) {
         const s = S.secs[id];
         if (!s) {
@@ -968,46 +1108,68 @@
             return;
         }
         setTitle('Раздел: ' + s.title);
+        const media = isMedia(id);
         {
-            const n = artsInTree(id).length;
             const d = s.description ? plainIntro(M.wikiToHtml(s.description)) : '';
-            seo({ path: secUrl(id), desc: d || `Раздел «${s.title}» Вики hoichikov4.org: ${n} ${plural(n, 'статья', 'статьи', 'статей')}${children(id).length ? ', подразделы: ' + children(id).map(k => k.title).join(', ') : ''}.` });
+            seo({ path: secUrl(id), desc: d || `Раздел «${s.title}» Вики hoichikov4.org: ${secCountText(id)}${children(id).length ? ', подразделы: ' + children(id).map(k => k.title).join(', ') : ''}.` });
         }
         const lvl = secLevel([id]);
         const parentLvl = secLevel(s.parent_id ? [s.parent_id] : []);
         const crumbs = chain(id).reverse();
         const kids = children(id);
         const arts = artsIn(id).sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+        const vids = mediaIn(id).slice().sort((a, b) => (a.sort - b.sort) || String(a.created_at).localeCompare(String(b.created_at)));
         const groups = {};
         arts.forEach(a => { const L = (a.title[0] || '#').toUpperCase(); (groups[L] = groups[L] || []).push(a); });
+        const artList = arts.length ? `<div class="wx-alpha">${Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ru')).map(L =>
+            `<div><h4>${esc(L)}</h4><ul>${groups[L].map(a => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a></li>`).join('')}</ul></div>`).join('')}</div>` : '';
+        const addBtn = media
+            ? (can(lvl) ? '<button type="button" class="wx-btn wx-pri" id="wxMediaAdd"><i class="ph ph-plus"></i> Видео</button>' : '<button type="button" class="wx-btn" id="wxMediaAdd">Предложить видео</button>')
+            : (can(lvl) ? `<a class="wx-btn wx-pri" href="${esc(link({ action: 'create', s: id }))}"><i class="ph ph-plus"></i> Статья</a>` : `<a class="wx-btn" href="${esc(link({ action: 'create', s: id }))}">Предложить статью</a>`);
         page.innerHTML = tabs([['Раздел', secUrl(id), true]], [
             ['Читать', secUrl(id), true],
             canManage(lvl) ? ['Изменить', link({ s: id, action: 'edit' }), false] : null,
             canManage(lvl) ? ['Права', link({ s: id, action: 'rights' }), false] : null
         ]) +
             `<div class="wx-crumbs"><a href="/wiki/">Вики</a> › <a href="${link({ p: 'sections' })}">Разделы</a>${crumbs.slice(0, -1).map(c => ` › <a href="${esc(secUrl(c.id))}">${esc(c.title)}</a>`).join('')}</div>` +
-            `<h1 class="wx-h1">Раздел: ${esc(s.title)}</h1>` +
+            `<h1 class="wx-h1">${media ? 'Медиа' : 'Раздел'}: ${esc(s.title)}</h1>` +
             '<div class="wx-body" id="wxSecDesc" style="margin-top:10px"></div>' +
             `<div class="wx-row">
-              ${can(lvl) ? `<a class="wx-btn wx-pri" href="${esc(link({ action: 'create', s: id }))}"><i class="ph ph-plus"></i> Статья</a>` : `<a class="wx-btn" href="${esc(link({ action: 'create', s: id }))}">Предложить статью</a>`}
-              ${canManage(lvl) ? `<a class="wx-btn" href="${esc(link({ s: id, action: 'newsub' }))}"><i class="ph ph-plus"></i> Подраздел</a>` : ''}
+              ${addBtn}
+              ${canManage(lvl) ? `<a class="wx-btn" href="${esc(link({ s: id, action: 'newsub' }))}"><i class="ph ph-plus"></i> Подраздел</a>` : `<a class="wx-btn" href="${esc(link({ s: id, action: 'newsub' }))}">Предложить подраздел</a>`}
               ${canManage(parentLvl) ? '<button type="button" class="wx-btn wx-danger" id="wxSecDel"><i class="ph ph-trash"></i> Удалить раздел</button>' : ''}
             </div>` +
             (kids.length ? `<h2 class="wx-sec-h" style="margin-top:18px">Подразделы (${kids.length})</h2><div class="wx-subs">${kids.map(k => {
                 const sub = children(k.id).length;
-                const cnt = artsInTree(k.id).length;
-                return `<div class="wx-sub"><b><a href="${esc(secUrl(k.id))}">${esc(k.title)}</a></b><span>${cnt} ${plural(cnt, 'статья', 'статьи', 'статей')}${sub ? ` · ${sub} ${plural(sub, 'подраздел', 'подраздела', 'подразделов')}` : ''}</span></div>`;
+                return `<div class="wx-sub"><b><a href="${esc(secUrl(k.id))}">${esc(k.title)}</a></b><span>${secCountText(k.id)}${sub ? ` · ${sub} ${plural(sub, 'подраздел', 'подраздела', 'подразделов')}` : ''}</span></div>`;
             }).join('')}</div>` : '') +
-            `<h2 class="wx-sec-h" style="margin-top:18px">Статьи в разделе «${esc(s.title)}» (${arts.length})</h2>` +
-            (arts.length ? `<div class="wx-alpha">${Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ru')).map(L =>
-                `<div><h4>${esc(L)}</h4><ul>${groups[L].map(a => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a></li>`).join('')}</ul></div>`).join('')}</div>`
-                : '<p class="wx-muted">В этом разделе пока нет статей.</p>');
+            (media
+                ? `<h2 class="wx-sec-h" style="margin-top:18px">Видео в разделе «${esc(s.title)}» (${vids.length})</h2>` +
+                  (vids.length ? '<div class="wx-media" id="wxMedia"></div>' : `<p class="wx-muted">${kids.length ? 'Видео — в подразделах выше.' : 'В этом разделе пока нет видео.'}</p>`) +
+                  (arts.length ? `<h2 class="wx-sec-h" style="margin-top:18px">Статьи (${arts.length})</h2>${artList}` : '')
+                : `<h2 class="wx-sec-h" style="margin-top:18px">Статьи в разделе «${esc(s.title)}» (${arts.length})</h2>` +
+                  (artList || '<p class="wx-muted">В этом разделе пока нет статей.</p>'));
         const desc = $('wxSecDesc');
         if (s.description) { desc.innerHTML = M.wikiToHtml(s.description); enhance(desc); } else desc.remove();
+        if (media) {
+            const grid = $('wxMedia');
+            if (grid) vids.forEach(m => {
+                const acts = [];
+                if (can(lvl)) acts.push(['Изменить', () => mediaDialog(id, m)]);
+                if (canManage(lvl) || (can(lvl) && me && m.created_by === me.username)) acts.push(['Удалить', async () => {
+                    if (!confirm(`Удалить видео «${m.title}»?`)) return;
+                    try { await Auth.rpc('wiki_media_delete', { p_token: Auth.token, p_id: m.id }); await load(); toast('Видео удалено'); viewSection(id); }
+                    catch (e) { toast(e.message, true); }
+                }, 'wx-danger']);
+                grid.append(mediaCard(m, { actions: acts }));
+            });
+            $('wxMediaAdd').onclick = () => (can(lvl) ? mediaDialog(id, null) : mediaSuggestDialog(id, null));
+            if (location.hash && /^#m\d+$/.test(location.hash)) { const el = document.querySelector(location.hash); if (el) el.scrollIntoView({ block: 'center' }); }
+        }
         const del = $('wxSecDel');
         if (del) del.onclick = async () => {
             if (kids.length) { toast('Сначала удалите или перенесите подразделы', true); return; }
-            if (!confirm(`Удалить раздел «${s.title}»? Статьи останутся, но уберутся из этого раздела.`)) return;
+            if (!confirm(`Удалить раздел «${s.title}»? ${vids.length ? `Видео в нём (${vids.length}) удалятся. ` : ''}Статьи останутся, но уберутся из этого раздела.`)) return;
             try {
                 await Auth.rpc('wiki_section_delete', { p_token: Auth.token, p_id: id });
                 await load();
@@ -1022,39 +1184,73 @@
         const walk = (pid, depth) => {
             const list = children(pid);
             if (!list.length) return '';
-            return '<ul style="list-style:none;padding-left:' + (depth ? 20 : 0) + 'px;margin:0">' + list.map(s => {
-                const cnt = artsInTree(s.id).length;
-                return `<li style="padding:3px 0"><a href="${esc(secUrl(s.id))}"${depth ? '' : ' style="font-weight:700"'}>${esc(s.title)}</a> <span class="wx-muted wx-small">(${cnt})</span>${walk(s.id, depth + 1)}</li>`;
-            }).join('') + '</ul>';
+            return '<ul style="list-style:none;padding-left:' + (depth ? 20 : 0) + 'px;margin:0">' + list.map(s =>
+                `<li style="padding:3px 0"><a href="${esc(secUrl(s.id))}"${depth ? '' : ' style="font-weight:700"'}>${esc(s.title)}</a> <span class="wx-muted wx-small">(${isMedia(s.id) ? secCountText(s.id) : secCount(s.id)})</span>${walk(s.id, depth + 1)}</li>`
+            ).join('') + '</ul>';
         };
         const free = Object.values(S.arts).filter(a => !a.sections.length);
-        page.innerHTML = `<h1 class="wx-h1">Все разделы</h1><p class="wx-muted wx-small" style="margin-top:8px">Разделы и подразделы вики. Число в скобках — статьи вместе с подразделами.</p>
-${canManage(secLevel([])) ? `<div class="wx-row"><a class="wx-btn wx-pri" href="${link({ p: 'newsection' })}"><i class="ph ph-plus"></i> Новый раздел верхнего уровня</a></div>` : ''}
+        page.innerHTML = `<h1 class="wx-h1">Все разделы</h1><p class="wx-muted wx-small" style="margin-top:8px">Разделы и подразделы вики. Число в скобках — статьи вместе с подразделами (в медиа-разделах — видео).</p>
+<div class="wx-row">${canManage(secLevel([])) ? `<a class="wx-btn wx-pri" href="${link({ p: 'newsection' })}"><i class="ph ph-plus"></i> Новый раздел верхнего уровня</a>` : `<a class="wx-btn" href="${link({ p: 'newsection' })}">Предложить раздел</a>`}</div>
 <div class="wx-box" style="background:none">${walk(null, 0) || '<span class="wx-muted">Разделов пока нет</span>'}</div>
 ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free.length})</h2><ul>${free.map(a => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}`;
     }
 
-    function viewSectionEdit(id, parentId) {
+    // Свои предложения (для страницы «Мои предложения» и для работы внутри предложенного раздела)
+    const mySuggestions = () => Auth.rpc('wiki_my_suggestions', { p_token: Auth.token });
+    async function myPendingSection(id) {
+        if (!me) return null;
+        try { return (await mySuggestions()).find(x => String(x.id) === String(id) && x.kind === 'section' && x.status === 'pending') || null; }
+        catch (e) { return null; }
+    }
+
+    // Новый раздел, изменение раздела или предложение раздела (у кого нет права управлять местом, куда он встанет).
+    // ?ps=N — подраздел внутри своего предложенного, ещё не принятого раздела
+    async function viewSectionEdit(id, parentId, p) {
         const s = id ? S.secs[id] : null;
         if (id && !s) return viewSection(id);
-        const lvl = s ? secLevel([id]) : secLevel(parentId ? [parentId] : []);
-        if (!canManage(lvl)) {
-            page.innerHTML = '<div class="wx-note err">Нет прав: разделы создают и меняют администраторы, редакторы и те, кому доверили управлять разделом.</div>';
+        const psId = p ? p.get('ps') : null;
+        const pend = psId ? await myPendingSection(psId) : null;
+        if (psId && !pend) {
+            page.innerHTML = `<div class="wx-note err">Предложенный раздел не найден или уже рассмотрен. <a href="${link({ p: 'mysuggestions' })}">Мои предложения</a></div>`;
             return;
         }
+        if (s && !canManage(secLevel([id]))) {
+            page.innerHTML = '<div class="wx-note err">Нет прав: разделы меняют администраторы, редакторы и те, кому доверили управлять разделом.</div>';
+            return;
+        }
+        const kind0 = s ? s.kind : pend ? (pend.sec_kind || 'articles') : (parentId && S.secs[parentId] ? S.secs[parentId].kind : 'articles');
         setTitle(s ? 'Изменение раздела' : 'Новый раздел');
-        page.innerHTML = `<h1 class="wx-h1">${s ? 'Изменение раздела: ' + esc(s.title) : 'Новый раздел'}</h1>
+        page.innerHTML = `<h1 class="wx-h1" id="sfH1"></h1>
+<div id="sfNote" style="margin-top:12px"></div>
 <form id="wxSecForm" style="margin-top:14px;max-width:720px">
   <div class="wx-grid2">
-    <div><label class="wx-lbl" for="sfTitle">Название *</label><input type="text" id="sfTitle" maxlength="100" value="${esc(s ? s.title : '')}" placeholder="Например: Государства"></div>
+    <div><label class="wx-lbl" for="sfTitle">Название *</label><input type="text" id="sfTitle" maxlength="100" value="${esc(s ? s.title : '')}" placeholder="${kind0 === 'media' ? 'Например: Данорисия' : 'Например: Государства'}"></div>
     <div><label class="wx-lbl" for="sfId">Адрес (латиница)</label><input type="text" id="sfId" maxlength="80" value="${esc(s ? s.id : '')}" ${s ? 'disabled' : ''} placeholder="gosudarstva" autocapitalize="off" spellcheck="false"></div>
-    <div><label class="wx-lbl" for="sfParent">Раздел выше</label><select id="sfParent"><option value="">— верхний уровень —</option>${sectionOptions(s ? s.parent_id : parentId, s ? s.id : null)}</select></div>
-    <div><label class="wx-lbl" for="sfSort">Место в списке</label><input type="text" id="sfSort" inputmode="decimal" value="${esc(String(s ? +s.sort : 0))}"></div>
+    ${pend
+        ? `<div><span class="wx-lbl">Раздел выше</span><div><span class="wx-chip wx-chip-pend">${esc(pend.title)}&nbsp;<small>(на проверке)</small></span></div></div>`
+        : `<div><label class="wx-lbl" for="sfParent">Раздел выше</label><select id="sfParent"><option value="">— верхний уровень —</option>${sectionOptions(s ? s.parent_id : parentId, s ? s.id : null)}</select></div>`}
+    <div><label class="wx-lbl" for="sfKind">Что внутри</label><select id="sfKind"><option value="articles">Статьи</option><option value="media">Медиа — видео вместо статей</option></select></div>
+    <div id="sfSortWrap"><label class="wx-lbl" for="sfSort">Место в списке</label><input type="text" id="sfSort" inputmode="decimal" value="${esc(String(s ? +s.sort : 0))}"></div>
   </div>
   <div style="margin-top:12px"><label class="wx-lbl" for="sfDesc">Описание раздела (можно использовать разметку вики)</label><textarea id="sfDesc" rows="6" maxlength="3000">${esc(s ? s.description : '')}</textarea></div>
+  <div style="margin-top:12px" id="sfComWrap"><label class="wx-lbl" for="sfCom">Комментарий для проверяющего</label><input type="text" id="sfCom" maxlength="500"></div>
   <div id="sfErr" class="wx-note err" hidden style="margin-top:10px"></div>
-  <div class="wx-row"><button type="submit" class="wx-btn wx-pri">${s ? 'Сохранить' : 'Создать раздел'}</button><a class="wx-btn" href="${esc(s ? secUrl(s.id) : parentId ? secUrl(parentId) : link({ p: 'sections' }))}">Отмена</a></div>
+  <div class="wx-row"><button type="submit" class="wx-btn wx-pri" id="sfSave"></button><a class="wx-btn" href="${esc(s ? secUrl(s.id) : pend ? link({ p: 'mysuggestions' }) : parentId ? secUrl(parentId) : link({ p: 'sections' }))}">Отмена</a></div>
 </form>`;
+        $('sfKind').value = kind0;
+        const parentNow = () => (pend ? null : ($('sfParent').value || null));
+        const suggestNow = () => !s && (!!pend || !canManage(secLevel(parentNow() ? [parentNow()] : [])));
+        function refreshMode() {
+            const sg = suggestNow();
+            const sub = !!pend || !!parentNow();
+            $('sfH1').innerHTML = s ? 'Изменение раздела: ' + esc(s.title) : sg ? (sub ? 'Предложить подраздел' : 'Предложить раздел') : (sub ? 'Новый подраздел' : 'Новый раздел');
+            $('sfSave').innerHTML = s ? 'Сохранить' : !sg ? 'Создать раздел' : me ? '<i class="ph ph-paper-plane-tilt"></i> Отправить на проверку' : '<i class="ph ph-sign-in"></i> Войти и отправить';
+            $('sfSortWrap').hidden = sg;
+            $('sfComWrap').hidden = !sg;
+            $('sfNote').innerHTML = sg ? `<div class="wx-note">${me ? '' : 'Вы не вошли в аккаунт. '}${pend ? `Подраздел будет внутри предложенного раздела «${esc(pend.title)}». ` : 'У вас нет права создавать разделы здесь — раздел появится после проверки. '}Пока он на проверке, в нём уже можно написать подразделы, статьи или видео — на странице <a href="${link({ p: 'mysuggestions' })}">«Мои предложения»</a>. Проверяющий рассмотрит каждое отдельно: может принять раздел, но не принять что-то внутри.</div>` : '';
+        }
+        refreshMode();
+        if (!pend) $('sfParent').addEventListener('change', refreshMode);
         let idTouched = !!s;
         $('sfId').addEventListener('input', () => { idTouched = true; });
         $('sfTitle').addEventListener('input', () => { if (!idTouched) $('sfId').value = M.slug($('sfTitle').value); });
@@ -1062,12 +1258,24 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
             e.preventDefault();
             const err = $('sfErr');
             err.hidden = true;
-            const btn = e.submitter || $('wxSecForm').querySelector('[type=submit]');
+            const sg = suggestNow();
+            if (sg && !Auth.me) { Auth.openLogin('login'); return; }
+            const btn = $('sfSave');
             btn.disabled = true;
             try {
+                if (sg) {
+                    await Auth.rpc('wiki_section_suggest', {
+                        p_token: Auth.token, p_id: $('sfId').value.trim().toLowerCase(), p_parent: parentNow(), p_parent_sugg: pend ? pend.id : null,
+                        p_title: $('sfTitle').value.trim(), p_description: $('sfDesc').value, p_kind: $('sfKind').value, p_comment: $('sfCom').value.trim()
+                    });
+                    toast('Раздел отправлен на проверку — в нём уже можно писать');
+                    go(link({ p: 'mysuggestions' }));
+                    return;
+                }
                 const nid = await Auth.rpc('wiki_section_save', {
-                    p_token: Auth.token, p_id: s ? s.id : $('sfId').value.trim().toLowerCase(), p_parent: $('sfParent').value || null,
-                    p_title: $('sfTitle').value.trim(), p_description: $('sfDesc').value, p_sort: parseFloat($('sfSort').value.replace(',', '.').replace(/\s/g, '')) || 0, p_create: !s
+                    p_token: Auth.token, p_id: s ? s.id : $('sfId').value.trim().toLowerCase(), p_parent: parentNow(),
+                    p_title: $('sfTitle').value.trim(), p_description: $('sfDesc').value, p_sort: parseFloat($('sfSort').value.replace(',', '.').replace(/\s/g, '')) || 0,
+                    p_create: !s, p_kind: $('sfKind').value
                 });
                 await load();
                 toast(s ? 'Раздел сохранён' : 'Раздел создан');
@@ -1078,8 +1286,14 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
     }
 
     // ---------- Редактор статьи ----------
-    function viewEditor(id, p) {
-        const art = id ? S.arts[id] : null;
+    async function viewEditor(id, p) {
+        // ?ps=N — новая статья внутри своего предложенного раздела: уходит на проверку вместе с ним
+        const pend = p.get('ps') ? await myPendingSection(p.get('ps')) : null;
+        if (p.get('ps') && !pend) {
+            page.innerHTML = `<div class="wx-note err">Предложенный раздел не найден или уже рассмотрен. <a href="${link({ p: 'mysuggestions' })}">Мои предложения</a></div>`;
+            return;
+        }
+        const art = id && !pend ? S.arts[id] : null;
         const isNew = !art;
         const presetTitle = p.get('title') || '';
         const presetId = (id && !art) ? id : (p.get('id') || '');
@@ -1088,6 +1302,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
         const st = { template: ib.template && S.tpls[ib.template] ? ib.template : '', header: ib.header || '', values: ib.values || {}, rows: Array.isArray(ib.rows) ? ib.rows.map(r => [String(r[0] || ''), String(r[1] || '')]) : [] };
         const lvl = art ? artLevel(id) : null;
         const modeNow = () => {
+            if (pend) return 'suggest';
             if (!art) return can(secLevel(secs)) ? 'edit' : 'suggest';
             if (!can(lvl)) return 'suggest';
             const added = secs.filter(x => !art.sections.includes(x));
@@ -1124,7 +1339,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
 <div id="edErr" class="wx-note err" hidden style="margin-top:10px"></div>
 <div class="wx-row">
   <button type="button" class="wx-btn wx-pri" id="edSave"></button>
-  <a class="wx-btn" href="${esc(art ? artUrl(id) : (secs[0] ? secUrl(secs[0]) : '/wiki/'))}" id="edCancel">Отмена</a>
+  <a class="wx-btn" href="${esc(art ? artUrl(id) : pend ? link({ p: 'mysuggestions' }) : (secs[0] ? secUrl(secs[0]) : '/wiki/'))}" id="edCancel">Отмена</a>
   <button type="button" class="wx-btn" id="edCopy" hidden><i class="ph ph-telegram-logo"></i> Скопировать для Telegram</button>
   ${art && canManage(lvl) ? '<button type="button" class="wx-btn wx-danger" id="edDel" style="margin-left:auto"><i class="ph ph-trash"></i> Удалить статью</button>' : ''}
 </div>
@@ -1141,12 +1356,13 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
             $('edCopy').hidden = m === 'edit';
             const notes = [];
             if (art && art.protected && me && me.role !== 'admin') notes.push('<div class="wx-note warn">Статья защищена — правку проверит администратор.</div>');
-            if (m === 'suggest') notes.push(`<div class="wx-note">${!me ? 'Вы не вошли в аккаунт. ' : ''}${art && can(lvl) ? 'У вас нет права добавлять статьи в выбранный раздел — ' : 'У вас нет права ' + (isNew ? 'создавать статьи в выбранном разделе' : 'править эту статью') + ' напрямую — '}правка уйдёт на проверку тому, у кого оно есть, а вам придёт уведомление. Можно и просто скопировать текст и отправить его в Telegram <a href="https://t.me/hoichikov4" target="_blank" rel="noopener">@hoichikov4</a>.</div>`);
+            if (pend) notes.push(`<div class="wx-note">Статья будет в предложенном разделе «${esc(pend.title)}» и уйдёт на проверку вместе с ним. Проверяющий может принять раздел, а статью — нет, или наоборот подождать с ней.</div>`);
+            else if (m === 'suggest') notes.push(`<div class="wx-note">${!me ? 'Вы не вошли в аккаунт. ' : ''}${art && can(lvl) ? 'У вас нет права добавлять статьи в выбранный раздел — ' : 'У вас нет права ' + (isNew ? 'создавать статьи в выбранном разделе' : 'править эту статью') + ' напрямую — '}правка уйдёт на проверку тому, у кого оно есть, а вам придёт уведомление. Можно и просто скопировать текст и отправить его в Telegram <a href="https://t.me/hoichikov4" target="_blank" rel="noopener">@hoichikov4</a>.</div>`);
             $('edNote').innerHTML = notes.join('');
         }
 
         function renderSecs() {
-            $('edSecs').innerHTML = secs.filter(x => S.secs[x]).map(x => `<span class="wx-chip">${esc(chain(x).reverse().map(c => c.title).join(' › '))}<button type="button" data-rm="${esc(x)}" aria-label="Убрать раздел">×</button></span>`).join('') +
+            $('edSecs').innerHTML = (pend ? `<span class="wx-chip wx-chip-pend">${esc(pend.title)}&nbsp;<small>(на проверке)</small></span>` : '') + secs.filter(x => S.secs[x]).map(x => `<span class="wx-chip">${esc(chain(x).reverse().map(c => c.title).join(' › '))}<button type="button" data-rm="${esc(x)}" aria-label="Убрать раздел">×</button></span>`).join('') +
                 `<select id="edSecAdd" style="width:auto;max-width:100%"><option value="">＋ добавить раздел…</option>${sectionOptions('', null)}</select>`;
             $('edSecAdd').onchange = e => { const v = e.target.value; if (v && !secs.includes(v)) { secs.push(v); dirty = true; } renderSecs(); refreshMode(); };
             $('edSecs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { secs = secs.filter(x => x !== b.dataset.rm); dirty = true; renderSecs(); refreshMode(); });
@@ -1260,10 +1476,10 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
                     toast(isNew ? 'Статья опубликована' : 'Изменения сохранены');
                     go(artUrl(d.id));
                 } else {
-                    await Auth.rpc('wiki_suggest', { p_token: Auth.token, p_id: d.id, p_title: d.title, p_sections: d.sections, p_infobox: d.infobox, p_content: d.content, p_comment: d.summary });
+                    await Auth.rpc('wiki_suggest', { p_token: Auth.token, p_id: d.id, p_title: d.title, p_sections: d.sections, p_infobox: d.infobox, p_content: d.content, p_comment: d.summary, p_parent_sugg: pend ? pend.id : null });
                     dirty = false;
                     toast('Отправлено на проверку — вам придёт уведомление');
-                    go(art ? artUrl(d.id) : '/wiki/');
+                    go(art ? artUrl(d.id) : link({ p: 'mysuggestions' }));
                 }
             } catch (e) {
                 $('edErr').textContent = e.message;
@@ -1844,48 +2060,283 @@ ${manage ? `<form class="wx-box" id="rtForm"><h3>Выдать право</h3>
         };
     }
 
-    // ---------- Предложения и удалённые ----------
+    // ---------- Предложения: проверка (можно принять часть правки) и свои ----------
+    const SG_STATUS = { pending: 'на проверке', approved: 'принято', partial: 'принято частично', rejected: 'отклонено', withdrawn: 'отозвано' };
+    function sgKind(s) {
+        if (s.kind === 'section') return { icon: 'ph-folder-simple-plus', label: (s.sec_kind === 'media' ? 'медиа-' : '') + (s.sec_parent ? 'подраздел' : 'раздел') };
+        if (s.kind === 'media') return { icon: 'ph-film-strip', label: 'видео' };
+        return { icon: s.is_new ? 'ph-file-plus' : 'ph-pencil-simple', label: s.is_new ? 'новая статья' : 'правка статьи' };
+    }
+    const sgTarget = s => s.kind === 'section' ? secUrl(s.article_id) : s.kind === 'media' ? secUrl(s.sec_parent) : artUrl(s.article_id);
+    // Дерево: то, что написано внутри предложенного раздела, — под ним
+    function sgTree(items) {
+        const byId = new Map(items.map(x => [x.id, x]));
+        const kids = new Map();
+        const roots = [];
+        items.forEach(x => {
+            if (x.parent_sugg && byId.has(x.parent_sugg)) { if (!kids.has(x.parent_sugg)) kids.set(x.parent_sugg, []); kids.get(x.parent_sugg).push(x); }
+            else roots.push(x);
+        });
+        return { roots, byId, kids: id => kids.get(id) || [] };
+    }
+    const sgCount = (s, T, onlyPending) => T.kids(s.id).reduce((n, c) => n + (onlyPending && c.status !== 'pending' ? 0 : 1) + sgCount(c, T, onlyPending), 0);
+    function sgNode(s, T, item) {
+        const wrap = document.createElement('div');
+        wrap.className = 'wx-sg';
+        wrap.append(item(s, T));
+        const kids = T.kids(s.id);
+        if (kids.length) {
+            const k = document.createElement('div');
+            k.className = 'wx-sg-kids';
+            kids.forEach(c => k.append(sgNode(c, T, item)));
+            wrap.append(k);
+        }
+        return wrap;
+    }
+    // Где окажется раздел или видео: существующий раздел, предложенный раздел или верх вики
+    function sgWhere(secId, T) {
+        if (!secId) return 'верхний уровень вики';
+        if (S.secs[secId]) return `<a href="${esc(secUrl(secId))}">${esc(chain(secId).reverse().map(c => c.title).join(' › '))}</a>`;
+        const ps = [...T.byId.values()].find(x => x.kind === 'section' && x.article_id === secId);
+        return ps ? `предложенный раздел «${esc(ps.title)}»` : `${esc(secId)} (раздела нет)`;
+    }
+
+    // Части правки статьи, которые можно принять по отдельности: название, разделы, карточка, куски текста
+    function blocksOf(html) {
+        const t = document.createElement('template');
+        t.innerHTML = html || '';
+        const out = [];
+        t.content.childNodes.forEach(n => {
+            if (n.nodeType === 1) out.push(n.outerHTML);
+            else if (n.nodeType === 3 && n.textContent.trim()) out.push(esc(n.textContent));
+        });
+        return out;
+    }
+    const ibText = ib => !ib ? '' : [ib.header ? 'Заголовок: ' + ib.header : '', ...Object.entries(ib.values || {}).map(([k, v]) => `${(ib.labels || {})[k] || k}: ${v}`),
+        ...(ib.rows || []).map(r => `${r[0]}: ${r[1]}`)].filter(Boolean).join('\n') || '(пустая)';
+    function sgParts(s, cur) {
+        const parts = [], seq = [];
+        const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const secTitles = arr => (arr || []).map(x => S.secs[x] ? S.secs[x].title : x).join(', ') || '—';
+        if (cur && cur.title !== s.title) parts.push({ type: 'title', label: 'Название', del: [cur.title], add: [s.title] });
+        if (cur && !same(cur.sections, s.sections)) parts.push({ type: 'sections', label: 'Разделы', del: [secTitles(cur.sections)], add: [secTitles(s.sections)] });
+        if (!same(cur ? cur.infobox : null, s.infobox)) parts.push({ type: 'infobox', label: 'Карточка', del: cur && cur.infobox ? [ibText(cur.infobox)] : [], add: s.infobox ? [ibText(s.infobox)] : [] });
+        const ob = blocksOf(cur ? cur.content : ''), nb = blocksOf(s.content);
+        const ops = diffLines(ob, nb) || ob.map(b => ['-', b]).concat(nb.map(b => ['+', b]));
+        let h = null, prev = '';
+        const put = p => { parts.push(p); seq.push({ part: p }); };
+        const flush = () => {
+            if (!h) return;
+            if (h.del.length && h.add.length) put(h);
+            else (h.del.length ? h.del : h.add).forEach((b, i) => put({ type: 'text', del: h.del.length ? [b] : [], add: h.add.length ? [b] : [], ctx: i ? '' : h.ctx }));
+            h = null;
+        };
+        ops.forEach(([op, b]) => {
+            if (op === '=') { flush(); seq.push({ eq: b }); prev = b; return; }
+            if (!h) h = { type: 'text', del: [], add: [], ctx: prev };
+            (op === '-' ? h.del : h.add).push(b);
+        });
+        flush();
+        return { parts, seq };
+    }
+    function sgMerge(s, cur, P) {
+        const on = p => !p || p.on !== false;
+        const pick = type => P.parts.find(p => p.type === type);
+        const html = [];
+        P.seq.forEach(x => { if (x.eq !== undefined) html.push(x.eq); else html.push(...(on(x.part) ? x.part.add : x.part.del)); });
+        return {
+            title: !cur || on(pick('title')) ? s.title : cur.title,
+            sections: !cur || on(pick('sections')) ? s.sections : cur.sections,
+            infobox: on(pick('infobox')) ? s.infobox : (cur ? cur.infobox : null),
+            content: html.join('\n')
+        };
+    }
+    function partHtml(p, i) {
+        const lines = [];
+        const oneLine = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 90) + '…' : t; };
+        const show = (arr, cls, sign) => arr.forEach(b => (p.type === 'text' ? M.htmlToWiki(b).trim() : String(b)).split('\n')
+            .forEach(l => lines.push(`<div class="${cls}">${sign} ${esc(l) || ' '}</div>`)));
+        if (p.ctx) lines.push(`<div class="gap">  … ${esc(oneLine(M.htmlToWiki(p.ctx)))}</div>`);
+        show(p.del, 'del', '-');
+        show(p.add, 'add', '+');
+        const what = p.label || (p.add.length && p.del.length ? 'замена текста' : p.add.length ? 'добавлен текст' : 'удалён текст');
+        return `<div class="wx-part"><label><input type="checkbox" data-part="${i}" checked> Принять: ${esc(what)}</label><div class="wx-diff">${lines.join('')}</div></div>`;
+    }
+    function sgSecList(s, T) {
+        return (s.sections || []).map(x => S.secs[x] ? `<a href="${esc(secUrl(x))}">${esc(S.secs[x].title)}</a>` : sgWhere(x, T)).join(', ') || 'без раздела';
+    }
+
+    function sgReviewItem(s, T) {
+        const k = sgKind(s);
+        const blocked = !!(s.parent_sugg && T.byId.has(s.parent_sugg));
+        const cur = s.kind === 'article' ? S.arts[s.article_id] || null : null;
+        const nKids = sgCount(s, T);
+        const d = document.createElement('details');
+        d.className = 'wx-box wx-sg-item';
+        d.innerHTML = `<summary><i class="ph ${k.icon}"></i> <b>${esc(s.title)}</b> · ${k.label} · ${esc(s.author)} · ${fmtDT(s.created_at)}</summary>
+${s.comment ? `<p class="wx-note" style="margin:8px 0 0">💬 ${esc(s.comment)}</p>` : ''}
+<div class="wx-row">
+  <button type="button" class="wx-btn wx-pri wx-sm" data-ok${blocked ? ' disabled title="Сначала примите раздел, в котором это написано"' : ''}><i class="ph ph-check"></i> <span>Принять</span></button>
+  ${nKids ? `<button type="button" class="wx-btn wx-sm" data-all${blocked ? ' disabled' : ''}><i class="ph ph-checks"></i> Принять со всем внутри (${nKids})</button>` : ''}
+  <button type="button" class="wx-btn wx-sm" data-no><i class="ph ph-x"></i> Отклонить${nKids ? ' всё' : ''}</button>
+  ${cur ? `<a class="wx-btn wx-sm" href="${esc(artUrl(s.article_id))}" target="_blank">Текущая версия</a>` : ''}
+</div>
+${blocked ? '<p class="wx-small wx-muted" style="margin:0 0 8px">Написано внутри предложенного раздела — принять можно после него.</p>' : ''}
+<div data-body></div>`;
+        const okBtn = d.querySelector('[data-ok]');
+        let P = null;
+        const updateOk = () => {
+            if (!P) return;
+            const n = P.parts.length, on = P.parts.filter(p => p.on !== false).length;
+            okBtn.querySelector('span').textContent = on === n ? 'Принять' : `Принять выбранное (${on} из ${n})`;
+            okBtn.disabled = blocked || (n > 0 && on === 0);
+        };
+        const act = async fn => {
+            const btns = [...d.querySelectorAll('button')];
+            const was = btns.map(b => b.disabled);
+            btns.forEach(b => { b.disabled = true; });
+            try { toast(await fn()); await load(); refreshCount(); viewSuggestions(); }
+            catch (e) {
+                toast(e.message, true);
+                if (e.reload) { await load(); refreshCount(); viewSuggestions(); return; }
+                btns.forEach((b, i) => { b.disabled = was[i]; });
+                updateOk();
+            }
+        };
+        d.addEventListener('toggle', () => {
+            if (!d.open || d.dataset.done) return;
+            d.dataset.done = 1;
+            const body = d.querySelector('[data-body]');
+            if (s.kind === 'section') {
+                body.innerHTML = `<div class="wx-small">Где: ${sgWhere(s.sec_parent, T)} · адрес: <code>${esc(s.article_id)}</code> · внутри: ${s.sec_kind === 'media' ? 'видео' : 'статьи'}</div><div class="wx-body" data-desc style="margin-top:8px"></div>`;
+                const dd = body.querySelector('[data-desc]');
+                if (s.description) { dd.innerHTML = M.wikiToHtml(s.description); enhance(dd); } else dd.remove();
+                return;
+            }
+            if (s.kind === 'media') {
+                body.innerHTML = `<div class="wx-small" style="margin-bottom:8px">Раздел: ${sgWhere(s.sec_parent, T)}</div>`;
+                const g = document.createElement('div');
+                g.className = 'wx-media';
+                g.append(mediaCard({ title: s.title, url: s.url, description: s.description }));
+                body.append(g);
+                return;
+            }
+            P = sgParts(s, cur);
+            const changed = cur && s.created_at && cur.updated_at && new Date(cur.updated_at) > new Date(s.created_at);
+            body.innerHTML = (cur ? '' : `<div class="wx-small" style="margin-bottom:6px">Разделы: ${sgSecList(s, T)}</div>`) +
+                (changed ? '<div class="wx-note warn">Статью меняли после того, как предложили эту правку. Сравнение — с текущей версией: если часть правки откатывает чужие изменения, снимите с неё галочку.</div>' : '') +
+                (P.parts.length
+                    ? `<p class="wx-small wx-muted" style="margin:0 0 6px">${cur ? 'Изменения по сравнению с текущей версией' : 'Текст новой статьи'} по частям. Снимите галочку с того, что не нужно принимать. <button type="button" class="wx-linkbtn" data-allon>Выбрать всё</button> · <button type="button" class="wx-linkbtn" data-alloff>Снять всё</button></p>` +
+                      P.parts.map(partHtml).join('')
+                    : '<p class="wx-muted">Нет различий с текущей версией.</p>') +
+                '<div class="wx-row"><button type="button" class="wx-btn wx-sm" data-prev><i class="ph ph-eye"></i> Как будет выглядеть</button></div><div data-prevbox></div>';
+            body.querySelectorAll('[data-part]').forEach(cb => cb.onchange = () => { P.parts[+cb.dataset.part].on = cb.checked; updateOk(); });
+            const setAll = v => { body.querySelectorAll('[data-part]').forEach(cb => { cb.checked = v; P.parts[+cb.dataset.part].on = v; }); updateOk(); };
+            const on1 = body.querySelector('[data-allon]'), off1 = body.querySelector('[data-alloff]');
+            if (on1) on1.onclick = () => setAll(true);
+            if (off1) off1.onclick = () => setAll(false);
+            body.querySelector('[data-prev]').onclick = () => {
+                const mg = sgMerge(s, cur, P);
+                const box = body.querySelector('[data-prevbox]');
+                box.className = 'wx-body wx-box';
+                box.innerHTML = `<h2 style="margin-top:0">${esc(mg.title)}</h2>` + M.sanitize(mg.content);
+                enhance(box);
+                const ib = renderInfobox(mg.infobox, mg.title);
+                if (ib) box.querySelector('h2').after(ib);
+            };
+        });
+        okBtn.onclick = () => act(async () => {
+            const args = { p_token: Auth.token, p_id: s.id, p_approve: true };
+            if (P && P.parts.some(p => p.on === false)) {
+                const mg = sgMerge(s, cur, P);
+                Object.assign(args, { p_title: mg.title, p_sections: mg.sections, p_infobox: mg.infobox, p_content: mg.content, p_partial: true });
+            }
+            await Auth.rpc('wiki_suggestion_review', args);
+            return args.p_partial ? 'Принято частично' : 'Принято';
+        });
+        const all = d.querySelector('[data-all]');
+        if (all) all.onclick = () => {
+            if (!confirm(`Принять «${s.title}» и всё, что внутри (${nKids})?`)) return;
+            act(async () => {
+                const order = [];
+                const walk = x => { order.push(x); T.kids(x.id).forEach(walk); };
+                walk(s);
+                let n = 0;
+                try { for (const x of order) { await Auth.rpc('wiki_suggestion_review', { p_token: Auth.token, p_id: x.id, p_approve: true }); n++; } }
+                catch (e) { e.reload = n > 0; if (n) e.message = `Принято ${n} из ${order.length}, дальше ошибка: ${e.message}`; throw e; }
+                return `Принято: ${n}`;
+            });
+        };
+        d.querySelector('[data-no]').onclick = () => {
+            if (!confirm(nKids ? `Отклонить «${s.title}» вместе со всем, что написано внутри (${nKids})?` : 'Отклонить предложение?')) return;
+            act(async () => { await Auth.rpc('wiki_suggestion_review', { p_token: Auth.token, p_id: s.id, p_approve: false }); return 'Отклонено'; });
+        };
+        return d;
+    }
+
     async function viewSuggestions() {
         setTitle('Предложения правок');
-        page.innerHTML = '<h1 class="wx-h1">Предложения правок</h1><p class="wx-muted wx-small" style="margin-top:8px">Правки и новые статьи от участников, которые вы можете принять.</p><div id="sgList" class="wx-muted">Загрузка…</div>';
+        page.innerHTML = `<h1 class="wx-h1">Предложения правок</h1><p class="wx-muted wx-small" style="margin-top:8px">Правки, новые статьи, разделы и видео от участников, которые вы можете принять.
+Правку статьи можно принять частично: откройте её и снимите галочки с ненужных частей. То, что написано внутри предложенного раздела, показано под ним:
+можно принять раздел, а что-то внутри — отклонить или оставить на потом.</p><div id="sgList" class="wx-muted">Загрузка…</div>`;
         if (!me) { $('sgList').innerHTML = 'Войдите в аккаунт.'; return; }
         let items;
         try { items = await Auth.rpc('wiki_suggestions_list', { p_token: Auth.token }); }
         catch (e) { $('sgList').textContent = e.message; return; }
         const box = $('sgList');
+        if (!box) return;
         box.classList.remove('wx-muted');
         if (!items.length) { box.innerHTML = '<p class="wx-muted">Новых предложений нет.</p>'; return; }
+        const T = sgTree(items);
         box.innerHTML = '';
-        items.forEach(s => {
-            const d = document.createElement('details');
-            d.className = 'wx-box';
-            d.innerHTML = `<summary style="cursor:pointer"><b>${esc(s.title)}</b> · ${s.is_new ? 'новая статья' : 'правка'} · ${esc(s.author)} · ${fmtDT(s.created_at)}</summary>
-${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}</p>` : ''}
-<div class="wx-row"><button type="button" class="wx-btn wx-pri wx-sm" data-ok><i class="ph ph-check"></i> Принять и опубликовать</button><button type="button" class="wx-btn wx-sm" data-no><i class="ph ph-x"></i> Отклонить</button>${s.is_new ? '' : `<a class="wx-btn wx-sm" href="${esc(artUrl(s.article_id))}">Текущая версия</a>`}</div>
-<div data-body></div>`;
-            d.addEventListener('toggle', () => {
-                if (!d.open || d.dataset.done) return;
-                d.dataset.done = 1;
-                const body = d.querySelector('[data-body]');
-                const cur = S.arts[s.article_id];
-                if (cur) body.innerHTML = '<p class="wx-small wx-muted">Изменения по сравнению с текущей версией:</p>' + diffHtml(cur, s);
-                else {
-                    body.className = 'wx-body';
-                    body.innerHTML = M.sanitize(s.content);
-                    enhance(body);
-                    const ib = renderInfobox(s.infobox, s.title);
-                    if (ib) body.prepend(ib);
-                }
-            });
-            const review = async ok => {
-                if (!ok && !confirm('Отклонить предложение?')) return;
-                try { const aid = await Auth.rpc('wiki_suggestion_review', { p_token: Auth.token, p_id: s.id, p_approve: ok }); toast(ok ? 'Опубликовано' : 'Отклонено'); await load(); refreshCount(); if (ok) go(artUrl(aid)); else viewSuggestions(); }
-                catch (e) { toast(e.message, true); }
-            };
-            d.querySelector('[data-ok]').onclick = () => review(true);
-            d.querySelector('[data-no]').onclick = () => review(false);
-            box.append(d);
-        });
+        T.roots.forEach(s => box.append(sgNode(s, T, sgReviewItem)));
+    }
+
+    function sgMyItem(s, T) {
+        const k = sgKind(s);
+        const pending = s.status === 'pending';
+        const done = s.status === 'approved' || s.status === 'partial';
+        const el = document.createElement('div');
+        el.className = 'wx-box wx-sg-item';
+        el.innerHTML = `<div><i class="ph ${k.icon}"></i> <b>${done ? `<a href="${esc(sgTarget(s))}">${esc(s.title)}</a>` : esc(s.title)}</b> · ${k.label} · ${fmtDT(s.created_at)}
+ <span class="wx-sg-st st-${esc(s.status)}">${esc(SG_STATUS[s.status] || s.status)}</span>${s.reviewed_by && s.status !== 'pending' && s.status !== 'withdrawn' ? ` <span class="wx-muted wx-small">— ${esc(s.reviewed_by)}</span>` : ''}</div>
+${s.kind === 'section' ? `<div class="wx-small wx-muted">Где: ${sgWhere(s.sec_parent, T)} · внутри: ${s.sec_kind === 'media' ? 'видео' : 'статьи'}</div>` : ''}
+${s.kind === 'media' ? `<div class="wx-small wx-muted">Раздел: ${sgWhere(s.sec_parent, T)} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(videoOf(s.url).name)} ↗</a></div>` : ''}
+${s.kind === 'article' && s.parent_sugg ? `<div class="wx-small wx-muted">Разделы: ${sgSecList(s, T)}</div>` : ''}
+${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
+        ? `<a class="wx-btn wx-sm" href="${esc(link({ p: 'newsection', ps: s.id }))}"><i class="ph ph-plus"></i> Подраздел</a>` +
+          (s.sec_kind === 'media' ? '<button type="button" class="wx-btn wx-sm" data-vid><i class="ph ph-plus"></i> Видео</button>'
+                                  : `<a class="wx-btn wx-sm" href="${esc(link({ action: 'create', ps: s.id }))}"><i class="ph ph-plus"></i> Статья</a>`)
+        : ''}<button type="button" class="wx-btn wx-sm wx-danger" data-wd>Отозвать</button></div>` : ''}`;
+        const vid = el.querySelector('[data-vid]');
+        if (vid) vid.onclick = () => mediaSuggestDialog(null, s, viewMySuggestions);
+        const wd = el.querySelector('[data-wd]');
+        if (wd) wd.onclick = async () => {
+            const n = sgCount(s, T, true);
+            if (!confirm(n ? `Отозвать «${s.title}» вместе со всем, что внутри (${n})?` : `Отозвать «${s.title}»?`)) return;
+            try { await Auth.rpc('wiki_suggestion_withdraw', { p_token: Auth.token, p_id: s.id }); toast('Отозвано'); viewMySuggestions(); }
+            catch (e) { toast(e.message, true); }
+        };
+        return el;
+    }
+
+    async function viewMySuggestions() {
+        setTitle('Мои предложения');
+        page.innerHTML = `<h1 class="wx-h1">Мои предложения</h1>
+<p class="wx-muted wx-small" style="margin-top:8px">Что вы отправили на проверку за последние 30 дней. В предложенном разделе можно сразу написать подразделы, статьи или видео — проверяющий рассмотрит каждое отдельно.</p>
+<div class="wx-row"><a class="wx-btn" href="${link({ p: 'newsection' })}"><i class="ph ph-folder-simple-plus"></i> Предложить раздел</a><a class="wx-btn" href="${link({ action: 'create' })}"><i class="ph ph-file-plus"></i> Предложить статью</a></div>
+<div id="mySg" class="wx-muted">Загрузка…</div>`;
+        if (!me) { $('mySg').innerHTML = 'Войдите в аккаунт, чтобы предлагать правки.'; return; }
+        let items;
+        try { items = await mySuggestions(); }
+        catch (e) { $('mySg').textContent = e.message; return; }
+        const box = $('mySg');
+        if (!box) return;
+        box.classList.remove('wx-muted');
+        if (!items.length) { box.innerHTML = '<p class="wx-muted">Вы пока ничего не предлагали.</p>'; return; }
+        const T = sgTree(items);
+        box.innerHTML = '';
+        T.roots.slice().reverse().forEach(s => box.append(sgNode(s, T, sgMyItem)));
     }
 
     async function viewDeleted() {
@@ -1914,6 +2365,9 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
 <p>Читать вики могут все. Править — администраторы, редакторы и участники, которым выдали право на раздел или статью (вкладка «Права» у раздела или статьи). Остальные нажимают «Предложить правку»: её проверят и опубликуют, а автору придёт уведомление.</p>
 <h2>Разделы</h2>
 <p>Разделы и подразделы создаются на странице раздела кнопкой «＋ Подраздел». Статья может быть в нескольких разделах — они выбираются в редакторе статьи и видны внизу статьи.</p>
+<p>Раздел бывает <b>медиа</b> — в нём вместо статей видео (YouTube, Rutube, VK Видео или ссылка на файл .mp4). Вид выбирается в настройках раздела («Что внутри»); подразделы медиа-раздела по умолчанию тоже медиа.</p>
+<h2>Предложения</h2>
+<p>Без права можно предложить правку статьи, новую статью, раздел, подраздел или видео. В предложенном разделе ещё до проверки можно написать подразделы, статьи и видео — на странице <a href="${link({ p: 'mysuggestions' })}">«Мои предложения»</a>. Проверяющий рассматривает каждое отдельно: может принять раздел, а статью в нём — нет. Правку статьи можно принять частично: только нужные куски текста, название, разделы или карточку.</p>
 <h2>Карточка</h2>
 <p>В редакторе справа выберите шаблон («Государство», «Город», «Персона»…) и заполните поля — пустые не показываются. Можно добавить и свои строки. Шаблоны настраиваются на странице <a href="${link({ p: 'templates' })}">«Шаблоны карточек»</a>.</p>
 <h2>Шпаргалка по коду</h2>
@@ -1960,20 +2414,20 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
         const a = p.get('a'), s = p.get('s'), u = p.get('u'), pg = p.get('p'), action = p.get('action');
         // В поиск попадают только статьи, разделы, участники и обзорные страницы; редактор, история, права, обсуждения — нет
         pageNoindex = !!action || p.has('talk') || p.has('rev') ||
-            ['search', 'suggestions', 'deleted', 'rights', 'random', 'newsection'].includes(pg) || (pg === 'templates' && p.has('edit'));
+            ['search', 'suggestions', 'mysuggestions', 'deleted', 'rights', 'random', 'newsection'].includes(pg) || (pg === 'templates' && p.has('edit'));
         seo({ path: pg && !pageNoindex ? '/wiki/?p=' + encodeURIComponent(pg) : location.pathname + location.search });
         try {
-            if (action === 'create') viewEditor(null, p);
+            if (action === 'create') await viewEditor(null, p);
             else if (a !== null) {
-                if (action === 'edit') viewEditor(S.arts[a] ? a : (findArt(a) || a), p);
+                if (action === 'edit') await viewEditor(S.arts[a] ? a : (findArt(a) || a), p);
                 else if (action === 'history') await viewHistory(a, p);
                 else if (action === 'rights') await viewRights('article', a);
                 else if (p.has('talk')) await viewTalk('a:' + a);
                 else viewArticle(a);
             } else if (s !== null) {
                 if (action === 'rights') await viewRights('section', s);
-                else if (action === 'edit') viewSectionEdit(s);
-                else if (action === 'newsub') viewSectionEdit(null, s);
+                else if (action === 'edit') await viewSectionEdit(s, null, p);
+                else if (action === 'newsub') await viewSectionEdit(null, s, p);
                 else viewSection(s);
             } else if (u !== null) {
                 if (p.has('talk')) await viewTalk('u:' + u);
@@ -1981,7 +2435,8 @@ ${s.comment ? `<p class="wx-note" style="margin-top:8px">💬 ${esc(s.comment)}<
                 else await viewUser(u);
             } else switch (pg) {
                 case 'sections': viewSections(); break;
-                case 'newsection': viewSectionEdit(null, null); break;
+                case 'newsection': await viewSectionEdit(null, null, p); break;
+                case 'mysuggestions': await viewMySuggestions(); break;
                 case 'recent': await viewRecent(); break;
                 case 'random': viewRandom(); return;
                 case 'users': await viewUsers(); break;
