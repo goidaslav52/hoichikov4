@@ -314,3 +314,14 @@ html.light body { background: #f6f6f6 !important; }
     .wx-h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .wx * { transition: none !important; } }
+
+/* Закреплённые статьи */
+.wx-pinned { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--soft); padding: 8px 14px 10px; margin: 14px 0; }
+.wx-pinned h2 { font: 600 14px var(--sans); color: var(--ink2); margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+.wx-pinned h2 i { color: var(--accent); }
+.wx-pinned ul { margin: 0; padding-left: 20px; }
+.wx-pinned li { padding: 2px 0; }
+.wx-pinned li a { font-weight: 600; }
+.wx-unpin { color: var(--mute) !important; margin-left: 4px; font-size: 13px; vertical-align: middle; }
+.wx-unpin:hover { color: var(--red) !important; }
+.wx-pin-mark { color: var(--accent); white-space: nowrap; }

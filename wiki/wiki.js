@@ -142,6 +142,21 @@
         return out;
     }
     const artsIn = id => Object.values(S.arts).filter(a => a.sections.includes(id));
+    // Закреплённые статьи (закрепляет только главный администратор): сверху, свежезакреплённые первыми
+    const pinnedOf = list => list.filter(a => a.pinned_at).sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
+    const isOwner = () => !!(Auth.isOwner);
+    function pinnedBlock(list, title) {
+        if (!list.length) return '';
+        return `<section class="wx-pinned"><h2><i class="ph ph-push-pin"></i> ${esc(title)}</h2><ul>${list.map(a =>
+            `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a>${isOwner() ? ` <button type="button" class="wx-linkbtn wx-unpin" data-id="${esc(a.id)}" title="Открепить"><i class="ph ph-x"></i></button>` : ''}</li>`).join('')}</ul></section>`;
+    }
+    async function setPin(id, on, after) {
+        try { await Auth.rpc('wiki_pin', { p_token: Auth.token, p_id: id, p_on: on }); await load(); toast(on ? 'Статья закреплена' : 'Статья откреплена'); after(); }
+        catch (e) { toast(e.message, true); }
+    }
+    function bindUnpin(after) {
+        page.querySelectorAll('.wx-unpin').forEach(b => { b.onclick = e => { e.preventDefault(); setPin(b.dataset.id, false, after); }; });
+    }
     const artsInTree = id => { const t = subtree(id); return Object.values(S.arts).filter(a => a.sections.some(s => t.has(s))); };
     // Медиа-разделы: видео вместо статей
     const isMedia = id => !!S.secs[id] && S.secs[id].kind === 'media';
@@ -862,6 +877,7 @@
   <h1>Добро пожаловать в Вики hoichikov4.org</h1>
   <div class="wx-muted">Энциклопедия, которую пишут участники сайта. Сейчас в ней ${n} ${plural(n, 'статья', 'статьи', 'статей')} в ${Object.keys(S.secs).length} ${plural(Object.keys(S.secs).length, 'разделе', 'разделах', 'разделах')}.</div>
 </div>
+${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
 <div class="wx-mp">
   <div>
     <section class="wx-panel"><h2>Статья дня</h2><div id="wxFeat" class="wx-feat wx-body"></div></section>
@@ -897,6 +913,7 @@
                 `<h3 style="margin:0 0 4px;font:400 21px var(--serif)"><a href="${esc(artUrl(feat.id))}">${esc(feat.title)}</a></h3>` +
                 `<p>${esc(text.length > 600 ? text.slice(0, 600).replace(/\s+\S*$/, '') + '…' : text)}</p><p class="wx-small"><a href="${esc(artUrl(feat.id))}">Читать далее →</a></p>`;
         } else $('wxFeat').innerHTML = '<p class="wx-muted">Статей пока нет.</p>';
+        bindUnpin(viewMain);
         Auth.rpc('wiki_recent', { p_limit: 8 }).then(rows => {
             const el = $('wxRecentMini');
             if (!el) return;
@@ -915,7 +932,8 @@
         setTitle(art.title);
         const lvl = artLevel(id);
         page.innerHTML = artTabs(id, 'read') +
-            `<h1 class="wx-h1">${esc(art.title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>` +
+            `<h1 class="wx-h1">${esc(art.title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}</div>` +
+            (isOwner() ? `<div class="wx-row" style="margin:6px 0 12px"><button type="button" class="wx-btn wx-sm" id="wxPin"><i class="ph ph-push-pin${art.pinned_at ? '-slash' : ''}"></i> ${art.pinned_at ? 'Открепить' : 'Закрепить'}</button></div>` : '') +
             (art.protected ? '<div class="wx-note warn"><i class="ph ph-lock-simple"></i> Статья защищена: править её могут только администраторы. Остальные могут предложить правку.</div>' : '') +
             '<div class="wx-body" id="wxBody"></div>' + catlinks(art.sections) +
             (art.updated_at ? `<div class="wx-lastmod">Последняя правка: ${fmtDT(art.updated_at)}${art.updated_by ? ' · ' + userLink(art.updated_by) : ''}</div>` : '');
@@ -926,6 +944,8 @@
         enhance(body, { toc: true, editBase: link({ a: id, action: 'edit' }) });
         const ib = renderInfobox(art.infobox, art.title);
         if (ib) body.prepend(ib);
+        const pinBtn = $('wxPin');
+        if (pinBtn) pinBtn.onclick = () => setPin(id, !art.pinned_at, () => viewArticle(id));
         if (!can(lvl)) body.querySelectorAll('.wx-editsec').forEach(e => { e.title = 'Предложить правку этого раздела'; });
         if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
         const intro = plainIntro(art.content);
@@ -1139,6 +1159,7 @@
               ${canManage(lvl) ? `<a class="wx-btn" href="${esc(link({ s: id, action: 'newsub' }))}"><i class="ph ph-plus"></i> Подраздел</a>` : `<a class="wx-btn" href="${esc(link({ s: id, action: 'newsub' }))}">Предложить подраздел</a>`}
               ${canManage(parentLvl) ? '<button type="button" class="wx-btn wx-danger" id="wxSecDel"><i class="ph ph-trash"></i> Удалить раздел</button>' : ''}
             </div>` +
+            pinnedBlock(pinnedOf(arts), 'Закреплённые') +
             (kids.length ? `<h2 class="wx-sec-h" style="margin-top:18px">Подразделы (${kids.length})</h2><div class="wx-subs">${kids.map(k => {
                 const sub = children(k.id).length;
                 return `<div class="wx-sub"><b><a href="${esc(secUrl(k.id))}">${esc(k.title)}</a></b><span>${secCountText(k.id)}${sub ? ` · ${sub} ${plural(sub, 'подраздел', 'подраздела', 'подразделов')}` : ''}</span></div>`;
@@ -1151,6 +1172,7 @@
                   (artList || '<p class="wx-muted">В этом разделе пока нет статей.</p>'));
         const desc = $('wxSecDesc');
         if (s.description) { desc.innerHTML = M.wikiToHtml(s.description); enhance(desc); } else desc.remove();
+        bindUnpin(() => viewSection(id));
         if (media) {
             const grid = $('wxMedia');
             if (grid) vids.forEach(m => {
