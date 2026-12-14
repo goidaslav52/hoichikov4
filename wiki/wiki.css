@@ -109,8 +109,24 @@ html.light body { background: #f6f6f6 !important; }
 .wx-body img { max-width: 100%; height: auto; }
 .wx-body figure { margin: 0 0 1em; }
 /* Статьи из Википедии */
-.wx-body .wk-ibox { float: right; clear: right; width: 330px; max-width: 45%; margin: 0 0 12px 18px; font-size: 12.5px; line-height: 1.4; }
-.wx-body .wk-ibox th, .wx-body .wk-ibox td { padding: 3px 6px; }
+.wx-body .wk-ibox { float: right; clear: right; width: auto; min-width: 270px; max-width: min(420px, 45%); margin: 0 0 12px 18px; font-size: 12.5px; line-height: 1.4;
+    border: 1px solid var(--line); background: var(--soft); border-collapse: separate; border-spacing: 3px; }
+.wx-body .wk-ibox th, .wx-body .wk-ibox td { padding: 2px 5px; border: 0; background: none; text-align: left; }
+.wx-body .wk-ibox .wk-ib-above { font-size: 125%; font-weight: 700; text-align: center; padding: 4px; }
+.wx-body .wk-ibox .wk-ib-head { text-align: center; background: var(--soft2); font-weight: 700; }
+.wx-body .wk-ibox .wk-ib-center, .wx-body .wk-ibox .wk-ib-cap { text-align: center; }
+.wx-body .wk-ib-cap { font-size: 92%; color: var(--ink2); }
+.wx-body .wk-ib-label { font-weight: 700; white-space: normal; }
+.wx-body .wk-grid { background: none; border: 0; margin: 0 auto; }
+.wx-body .wk-grid > * > tr > th, .wx-body .wk-grid > * > tr > td, .wx-body .wk-grid > tr > th, .wx-body .wk-grid > tr > td { border: 0; background: none; padding: 2px 4px; }
+.wx-body .wk-table th { text-align: center; }
+.wx-body .wk-legend { display: inline-block; width: 1.15em; height: 1.15em; border: 1px solid var(--line); vertical-align: -.2em; margin-right: 5px; }
+.wx-body .wk-legend-row { margin: 2px 0; font-size: 13px; }
+.wx-body ul.wk-plainlist, .wx-body ul.wk-hlist { list-style: none; margin: 0; padding: 0; }
+.wx-body ul.wk-hlist li { display: inline; }
+.wx-body ul.wk-hlist li:not(:last-child)::after { content: " · "; font-weight: 700; }
+.wx-body .wk-cols { column-width: 22em; column-gap: 2em; margin-bottom: 1em; }
+.wx-body .wk-cols li { break-inside: avoid; }
 .wx-body .wk-scroll { overflow-x: auto; max-width: 100%; margin: 0 0 1em; }
 .wx-body .wk-scroll > table { margin: 0; }
 .wx-body .wk-langs { font-size: 13px; color: var(--ink2); margin: 0 0 12px; }

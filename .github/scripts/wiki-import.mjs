@@ -56,18 +56,20 @@ const DROP_HEAD = /^(references|notes|citations|sources|bibliography|further rea
 const RM = ['style','link','script','meta','.mw-editsection','sup.reference','.mw-references-wrap','ol.references','.reflist','.refbegin',
   '.navbox','.navbox-styles','.vertical-navbox','.ambox','.ombox','.tmbox','.hatnote','.dablink','.shortdescription','.mw-empty-elt','.noprint',
   '.sistersitebox','.side-box','.portalbox','.portal','#coordinates','.geo-default','.mw-cite-backlink','.printfooter','.catlinks','.authority-control',
-  'table.sidebar','.sidebar','.metadata','.mw-indicators','.navbar','.mbox-small','.box-Update'];
+  'table.sidebar','.sidebar','.metadata','.mw-indicators','.navbar','.mbox-small','.box-Update','.mw-collapsible-toggle','.sortkey','.reflist-columns'];
 
 async function api(lang, params) {
   const u = `https://${lang}.wikipedia.org/w/api.php?format=json&formatversion=2&maxlag=5&` + new URLSearchParams(params);
-  for (let i = 0; i < 5; i++) {
+  let last = '';
+  for (let i = 0; i < 7; i++) {
     try {
       const r = await fetch(u, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA } });
-      if (r.ok) { const j = await r.json(); if (!(j.error && j.error.code === 'maxlag')) return j; }
-    } catch (e) {}
-    await sleep(2000 * (i + 1));
+      if (r.ok) { const j = await r.json(); if (!(j.error && j.error.code === 'maxlag')) return j; last = 'maxlag'; }
+      else { last = 'HTTP ' + r.status; const ra = +r.headers.get('retry-after'); if (ra) { await sleep(Math.min(ra, 60) * 1000); continue; } }
+    } catch (e) { last = e.message; }
+    await sleep(3000 * (i + 1));
   }
-  throw new Error('Википедия недоступна: ' + lang + ' ' + JSON.stringify(params).slice(0, 80));
+  throw new Error('Википедия недоступна (' + last + '): ' + lang + ' ' + (params.page || params.action));
 }
 async function parse(lang, title) {
   const j = await api(lang, { action: 'parse', page: title, prop: 'text|langlinks|displaytitle|revid', redirects: 1, disableeditsection: 1, disabletoc: 1 });
@@ -89,6 +91,25 @@ function convert(html, lang) {
   const doc = new DOMParser().parseFromString('<!doctype html><html><body>' + html + '</body></html>', 'text/html');
   const root = doc.querySelector('.mw-parser-output') || doc.body;
   root.querySelectorAll(RM.join(',')).forEach(n => n.remove());
+  // скрытое в Википедии (display:none) не переносим
+  [...root.querySelectorAll('[style]')].forEach(el => { if (/display\s*:\s*none/i.test(el.getAttribute('style'))) el.remove(); });
+  // классы Википедии → наши классы wk-* (цветные квадраты, списки без точек, инфобокс)
+  [...root.querySelectorAll('[class], ul, td[align], th[align], tr[align]')].forEach(el => {
+    const c = ' ' + (el.getAttribute('class') || '') + ' ', has = k => c.includes(' ' + k + ' ');
+    const al = (el.getAttribute('align') || '').toLowerCase();
+    if (/^(left|right|center)$/.test(al)) el.setAttribute('style', (el.getAttribute('style') || '') + ';text-align:' + al);
+    let w = '';
+    if (el.tagName === 'TABLE') w = has('infobox') ? 'wk-ibox' : has('wikitable') ? 'wk-table' : 'wk-grid';
+    else if (el.tagName === 'SPAN' && (has('legend-color') || has('legend-block'))) w = 'wk-legend';
+    else if (el.tagName === 'DIV' && has('legend')) w = 'wk-legend-row';
+    else if (el.tagName === 'DIV' && (has('div-col') || has('columns'))) w = 'wk-cols';
+    else if (el.tagName === 'UL' && (has('plainlist') || el.closest('.plainlist'))) w = 'wk-plainlist';
+    else if (el.tagName === 'UL' && el.closest('.hlist')) w = 'wk-hlist';
+    else if (/^T[HD]$/.test(el.tagName)) w = has('infobox-above') ? 'wk-ib-above' : has('infobox-header') || has('infobox-subheader') ? 'wk-ib-head'
+      : has('infobox-image') || has('infobox-full-data') ? 'wk-ib-center' : has('infobox-caption') ? 'wk-ib-cap' : has('infobox-label') ? 'wk-ib-label' : '';
+    else if (has('infobox-caption')) w = 'wk-ib-cap';
+    if (w) el.setAttribute('data-wk', w);
+  });
   // разделы со сносками, литературой и ссылками
   [...root.querySelectorAll('h2, h3')].forEach(h => {
     if (!h.isConnected || !DROP_HEAD.test(h.textContent.trim())) return;
@@ -127,16 +148,15 @@ function convert(html, lang) {
   });
   root.querySelectorAll('figure').forEach(f => { const t = f.getAttribute('typeof') || ''; for (const at of [...f.attributes]) f.removeAttribute(at.name);
     f.setAttribute('class', /Thumb|Frame/.test(t) ? 'wk-fig wk-thumb wk-right' : 'wk-fig wk-plain'); });
-  // таблицы
+  // таблицы: wikitable → wk-table (с прокруткой), служебные → wk-grid (без рамок)
   root.querySelectorAll('table').forEach(t => {
-    const ib = t.classList.contains('infobox');
-    for (const at of [...t.attributes]) t.removeAttribute(at.name);
-    if (ib) t.setAttribute('class', 'wk-ibox');
-    else { t.setAttribute('class', 'wk-table'); if (!t.parentElement.closest('table')) { const d = doc.createElement('div'); d.setAttribute('class', 'wk-scroll'); t.replaceWith(d); d.append(t); } }
+    const w = t.getAttribute('data-wk') || 'wk-grid'; t.setAttribute('data-wk', w);
+    if (w === 'wk-table' && !t.parentElement.closest('table')) { const d = doc.createElement('div'); d.setAttribute('class', 'wk-scroll'); t.replaceWith(d); d.append(t); }
   });
   // лишние атрибуты; цвета оставляем
   root.querySelectorAll('*').forEach(el => {
     const tag = el.tagName;
+    const wk = el.getAttribute('data-wk');
     for (const at of [...el.attributes]) {
       const n = at.name;
       if (tag === 'A' && n === 'href') continue;
@@ -151,8 +171,9 @@ function convert(html, lang) {
       }
       el.removeAttribute(n);
     }
+    if (wk) el.setAttribute('class', wk);
   });
-  root.querySelectorAll('span:not([style])').forEach(unwrap);
+  root.querySelectorAll('span:not([style]):not([class])').forEach(unwrap);
   root.querySelectorAll('div:not([class]):not([style])').forEach(unwrap);
   root.querySelectorAll('p').forEach(p => { if (!p.textContent.trim() && !p.querySelector('img')) p.remove(); });
   return root.innerHTML.replace(/<!--[\s\S]*?-->/g, '').replace(/\n\s*\n+/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
@@ -185,6 +206,20 @@ async function fixLinks(html, lang) {
   });
   return r.innerHTML;
 }
+// Статья не влезает в 300 000 знаков: убираем картинки, потом самые большие таблицы (со ссылкой на оригинал)
+function shrink(html, lang, title) {
+  let r = frag(html);
+  r.querySelectorAll('figure').forEach(f => f.remove());
+  const url = `https://${lang}.wikipedia.org/wiki/` + encodeURIComponent(title.replace(/ /g, '_'));
+  const note = { en: 'Large table omitted — see the original article', ru: 'Большая таблица не перенесена — см. оригинал статьи', uk: 'Велику таблицю не перенесено — див. оригінал статті' }[lang];
+  const tabs = [...r.querySelectorAll('.wk-scroll')].sort((a, b) => b.outerHTML.length - a.outerHTML.length);
+  for (const t of tabs) {
+    if (r.innerHTML.length <= 295000) break;
+    const p = r.ownerDocument.createElement('p'); p.innerHTML = `<i>${note}: <a href="${url}">${escHtml(title)}</a>.</i>`;
+    t.replaceWith(p);
+  }
+  return r.innerHTML;
+}
 const plainLen = html => frag(html).textContent.length;
 const footer = (lang, p) => {
   const url = `https://${lang}.wikipedia.org/wiki/` + encodeURIComponent(p.title.replace(/ /g, '_'));
@@ -212,7 +247,7 @@ async function importGroup(g) {
     try {
       let html = langsLine(l, ids) + await fixLinks(H[l], l) + footer(l, P[l]);
       (FIX[l + ':' + g.en] || []).forEach(([a, b]) => { html = html.split(a).join(b); });
-      if (html.length > 300000) { const r = frag(html); r.querySelectorAll('figure').forEach(f => f.remove()); html = r.innerHTML; }
+      if (html.length > 295000) html = shrink(html, l, P[l].title);
       if (html.length > 300000) { out.errors.push(l + ': слишком длинная (' + html.length + ')'); continue; }
       const exists = (await select('wiki_articles?select=id&id=eq.' + ids[l])).length > 0;
       await rpc('wiki_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html,
@@ -335,6 +370,15 @@ async function main() {
       console.log(`[${i + 1}/${G.length}] ${g.en}: ${r.fatal ? 'ОШИБКА ' + r.fatal : (r.saved.join(', ') || '—') + (r.errors.length ? ' | ' + r.errors.join('; ') : '')}`);
     } };
     await Promise.all(Array.from({ length: 4 }, worker));
+    // что упало из-за сети — пробуем ещё раз по одной
+    const retry = log.filter(r => r.fatal || (r.errors || []).some(e => /недоступна/.test(e)));
+    for (const r0 of retry) {
+      const g = G.find(x => x.en === r0.key); if (!g) continue;
+      await sleep(5000);
+      let r; try { r = await importGroup(g); } catch (e) { r = { key: g.en, fatal: e.message }; }
+      log.splice(log.indexOf(r0), 1, r);
+      console.log(`[повтор] ${g.en}: ${r.fatal ? 'ОШИБКА ' + r.fatal : (r.saved.join(', ') || '—') + (r.errors.length ? ' | ' + r.errors.join('; ') : '')}`);
+    }
     const saved = log.reduce((n, r) => n + (r.saved ? r.saved.length : 0), 0);
     const bad = log.filter(r => r.fatal || (r.errors && r.errors.length));
     const sum = `## Перенос из Википедии (${job})\n\nГрупп: ${G.length}, пропущено (уже есть): ${log.filter(r => r.skip).length}, сохранено страниц: ${saved}, с ошибками: ${bad.length}\n\n` +

@@ -29,6 +29,11 @@
             if (/^(background-color|color|border-color)$/.test(p) && COLOR_RE.test(val)) out.push(p + ':' + val);
             else if (/^(width|height)$/.test(p) && /^\d{1,3}(\.\d+)?(px|em|%)$/.test(val)) out.push(p + ':' + val);
             else if (p === 'display' && /^(inline-block|block)$/.test(val)) out.push(p + ':' + val);
+            else if (p === 'text-align' && /^(left|right|center)$/i.test(val)) out.push(p + ':' + val.toLowerCase());
+            else if (p === 'vertical-align' && /^(top|middle|bottom)$/i.test(val)) out.push(p + ':' + val.toLowerCase());
+            else if (p === 'white-space' && /^nowrap$/i.test(val)) out.push('white-space:nowrap');
+            else if (p === 'font-weight' && /^(bold|normal|[4-7]00)$/i.test(val)) out.push(p + ':' + val.toLowerCase());
+            else if (p === 'font-size' && /^(\d{2,3}%|\d(\.\d+)?em)$/.test(val)) out.push(p + ':' + val);
         });
         return out.join(';');
     }
