@@ -345,9 +345,64 @@ function extraList(s) {
   }).filter(g => /^[a-z0-9_-]{1,80}$/.test(g.sec) && g.en);
 }
 
+
+// ===================== Партии и люди: оценка объёма (ничего не сохраняет) =====================
+async function wikidataInfo(titles) {
+  const info = {};
+  for (let i = 0; i < titles.length; i += 50) {
+    const c = titles.slice(i, i + 50);
+    const j = await api('en', { action: 'query', titles: c.join('|'), prop: 'pageprops|info|langlinks', ppprop: 'wikibase_item', lllang: 'ru', lllimit: 'max', redirects: 1 });
+    const red = {}; (j.query.redirects || []).forEach(r => red[r.to] = r.from);
+    (j.query.pages || []).forEach(pg => { if (pg.missing) return; info[pg.title] = { q: pg.pageprops && pg.pageprops.wikibase_item, len: pg.length || 0, ru: !!(pg.langlinks && pg.langlinks.length) }; });
+  }
+  const qs = Object.values(info).map(x => x.q).filter(Boolean);
+  const kind = {};
+  for (let i = 0; i < qs.length; i += 50) {
+    const u = 'https://www.wikidata.org/w/api.php?format=json&action=wbgetentities&props=claims|descriptions&languages=en&ids=' + qs.slice(i, i + 50).join('|');
+    let j = null; for (let k = 0; k < 5 && !j; k++) { try { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (r.ok) j = await r.json(); } catch (e) {} if (!j) await sleep(3000); }
+    if (!j) continue;
+    Object.values(j.entities || {}).forEach(e => {
+      const p31 = ((e.claims || {}).P31 || []).map(c => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value.id);
+      const d = ((e.descriptions || {}).en || {}).value || '';
+      kind[e.id] = p31.includes('Q5') ? 'person' : (p31.includes('Q7278') || /political part|electoral alliance|political coalition|party in /i.test(d)) ? 'party' : '';
+    });
+  }
+  for (const t in info) info[t].kind = kind[info[t].q] || '';
+  return info;
+}
+async function scanPeople() {
+  const rows = await selectAll('wiki_articles?select=id,title,content&id=like.wp-en-*');
+  const re = /^https:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/;
+  const cnt = {};
+  for (const r of rows) {
+    const root = frag(r.content || '');
+    const seen = new Set();
+    root.querySelectorAll('.wk-ibox a[href], .wk-table a[href]').forEach(a => {
+      const m = (a.getAttribute('href') || '').match(re); if (!m) return;
+      let t; try { t = decodeURIComponent(m[1]).replace(/_/g, ' '); } catch (e) { return; }
+      if (/^[^ :]+:/.test(t) || seen.has(t)) return; seen.add(t);
+      const ib = !!a.closest('.wk-ibox');
+      const c = cnt[t] || (cnt[t] = { n: 0, ib: 0 }); c.n++; if (ib) c.ib++;
+    });
+  }
+  const titles = Object.keys(cnt);
+  console.log(`Статей-выборов: ${rows.length}, разных ссылок в инфобоксах и таблицах: ${titles.length}`);
+  const info = await wikidataInfo(titles);
+  const pick = (kind, ibOnly) => Object.entries(info).filter(([t, x]) => x.kind === kind && (!ibOnly || (cnt[t] && cnt[t].ib))).map(([t, x]) => ({ t, ...x, n: cnt[t] ? cnt[t].n : 0 }));
+  const line = (name, L) => `${name}: ${L.length} шт., с русской версией ${L.filter(x => x.ru).length}, объём английских ~${Math.round(L.reduce((a, x) => a + x.len, 0) / 1e6)} МБ вики-текста`;
+  const out = [line('Люди в инфобоксах', pick('person', true)), line('Партии в инфобоксах', pick('party', true)),
+    line('Люди всего (инфобоксы+таблицы)', pick('person')), line('Партии всего', pick('party')),
+    'Топ людей: ' + pick('person').sort((a, b) => b.n - a.n).slice(0, 15).map(x => x.t + ' ' + x.n).join(', '),
+    'Топ партий: ' + pick('party').sort((a, b) => b.n - a.n).slice(0, 15).map(x => x.t + ' ' + x.n).join(', ')];
+  const sum = '## Партии и люди: оценка\n\n' + out.map(x => '- ' + x).join('\n') + '\n';
+  console.log(sum);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, sum);
+}
+
 // ===================== Запуск =====================
 async function main() {
   const job = process.argv[2] || 'all';
+  if (job === 'scan') return scanPeople();
   const user = process.env.WIKI_BOT_USER, pass = process.env.WIKI_BOT_PASSWORD;
   if (!user || !pass) throw new Error('Нет секретов WIKI_BOT_USER и WIKI_BOT_PASSWORD');
   const login = await rpc('wiki_login', { p_username: user, p_password: pass });
