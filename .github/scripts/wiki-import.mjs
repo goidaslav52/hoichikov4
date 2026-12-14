@@ -72,7 +72,7 @@ async function api(lang, params) {
   throw new Error('Википедия недоступна (' + last + '): ' + lang + ' ' + (params.page || params.action));
 }
 async function parse(lang, title) {
-  const j = await api(lang, { action: 'parse', page: title, prop: 'text|langlinks|displaytitle|revid', redirects: 1, disableeditsection: 1, disabletoc: 1 });
+  const j = await api(lang, { action: 'parse', page: title, prop: 'text|langlinks|displaytitle|revid|categories', redirects: 1, disableeditsection: 1, disabletoc: 1 });
   if (j.error) throw new Error(j.error.info + ' — ' + lang + ':' + title);
   return j.parse;
 }
@@ -229,6 +229,32 @@ const langsLine = (cur, ids) => { const o = Object.entries(ids).filter(([l]) => 
 // Исправления текста после переноса: «язык:английское название» → [[было, стало]]
 const FIX = { 'ru:1792 United States presidential election': [['Зелёным цветом', 'Бежевым цветом'], ['зелёным цветом', 'бежевым цветом']] };
 
+
+// Метки для поиска: тема, страна (раздел), тип, год и видимые категории русской/украинской статьи
+let SECT = null;
+async function sectionTitles() { if (!SECT) { SECT = {}; (await selectAll('wiki_sections?select=id,title,parent_id')).forEach(r => SECT[r.id] = r); } return SECT; }
+async function tagsFor(g, P) {
+  const S = await sectionTitles();
+  const T = [];
+  const add = t => { t = String(t || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); if (t && t.length <= 80 && !T.some(x => x.toLowerCase() === t.toLowerCase())) T.push(t); };
+  // путь разделов: «Выборы», «США»
+  const chain = []; for (let id = g.sec, k = 0; id && S[id] && k < 10; id = S[id].parent_id, k++) chain.unshift(S[id].title);
+  chain.filter(t => t !== 'Из Википедии').forEach(add);
+  const en = g.en || '';
+  if (/referendum/i.test(en)) add('Референдум');
+  else if (/European Parliament/i.test(en)) add('Выборы в Европейский парламент');
+  else if (/presidential/i.test(en)) add('Президентские выборы');
+  else if (/parliamentary|legislative|general election|federal election|Supreme Soviet/i.test(en)) add('Парламентские выборы');
+  else if (/local|municipal|mayoral|gubernatorial|regional/i.test(en)) add('Местные выборы');
+  if (/revolution/i.test(en)) add('Революция');
+  if (/coup/i.test(en)) add('Переворот');
+  if (/protest/i.test(en)) add('Протесты');
+  const y = en.match(/\b(1[6-9]\d\d|20\d\d)\b/g); if (y) y.forEach(add);
+  for (const l of ['ru', 'uk']) if (P[l]) (P[l].categories || []).filter(c => !c.hidden).slice(0, 10).forEach(c => add(c.category));
+  return T.slice(0, 20);
+}
+const tagsLine = T => T.length ? `<p class="wk-tags">Метки: ${T.map(escHtml).join(' · ')}</p>` : '';
+
 // g = { sec, en } (+ ua: украинская версия, если она полнее русской)
 async function importGroup(g) {
   const out = { key: g.en, saved: [], missing: [], errors: [] };
@@ -243,9 +269,10 @@ async function importGroup(g) {
   const H = {}; for (const l in P) H[l] = convert(P[l].text, l);
   if (H.uk && H.ru && plainLen(H.uk) <= plainLen(H.ru) * 1.1) { delete H.uk; delete P.uk; }
   const ids = {}; for (const l in P) ids[l] = `wp-${l}-${P[l].pageid}`;
+  const tags = tagsLine(await tagsFor(g, P).catch(() => []));
   for (const l in P) {
     try {
-      let html = langsLine(l, ids) + await fixLinks(H[l], l) + footer(l, P[l]);
+      let html = langsLine(l, ids) + await fixLinks(H[l], l) + tags + footer(l, P[l]);
       (FIX[l + ':' + g.en] || []).forEach(([a, b]) => { html = html.split(a).join(b); });
       if (html.length > 295000) html = shrink(html, l, P[l].title);
       if (html.length > 300000) { out.errors.push(l + ': слишком длинная (' + html.length + ')'); continue; }

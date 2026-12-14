@@ -131,6 +131,7 @@ html.light body { background: #f6f6f6 !important; }
 .wx-body .wk-scroll > table { margin: 0; }
 .wx-body .wk-langs { font-size: 13px; color: var(--ink2); margin: 0 0 12px; }
 .wx-body .wk-wiki { font-size: 9.5px; color: var(--ink2); margin-left: 1px; font-weight: 400; }
+.wx-body .wk-tags { clear: both; font-size: 13px; color: var(--ink2); margin-top: 18px; }
 .wx-body .wk-src { clear: both; font-size: 13px; color: var(--ink2); border-top: 1px solid var(--line2); padding-top: 8px; margin-top: 18px; }
 .wk-fig.wk-thumb { border: 1px solid var(--line2); background: var(--soft); padding: 4px; display: table; max-width: 100%; }
 .wk-fig.wk-thumb img { display: block; }
