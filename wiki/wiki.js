@@ -72,15 +72,22 @@
 
     // ===================== Данные =====================
     async function load() {
-        const [arts, secs, tpls, perms, media] = await Promise.all([
-            Auth.select('wiki_articles?select=*&order=created_at.asc'),
+        // Статьи, перенесённые из Википедии (адрес «wp-…»), большие: грузим их без текста, текст — при открытии (ensureContent)
+        const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
+        const [own, wpArts, secs, tpls, perms, media] = await Promise.all([
+            Auth.select('wiki_articles?select=*&id=not.like.wp-*&order=created_at.asc'),
+            Auth.select('wiki_articles?select=' + WP_META + '&id=like.wp-*&order=created_at.asc').catch(() => []),
             Auth.select('wiki_sections?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_templates?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_perms?select=scope,target,username,level,granted_by,created_at').catch(() => []),
             Auth.select('wiki_media?select=*&order=sort.asc,created_at.asc').catch(() => [])
         ]);
+        const arts = own.concat(wpArts);
         S.arts = {};
         arts.forEach(a => { a.sections = a.sections || []; S.arts[a.id] = a; });
+        // «язык:название» → статья, перенесённая из Википедии (адрес wp-<язык>-<номер>)
+        S.wpIdx = {};
+        wpArts.forEach(a => { const m = a.id.match(/^wp-([a-z]{2,3})-/); if (m) S.wpIdx[m[1] + ':' + a.title] = a.id; });
         S.secs = {};
         secs.forEach(s => { s.sort = Number(s.sort) || 0; s.kind = s.kind || 'articles'; S.secs[s.id] = s; });
         S.media = {};
@@ -89,6 +96,32 @@
         S.tplOrder = tpls.map(t => t.id);
         tpls.forEach(t => { t.fields = Array.isArray(t.fields) ? t.fields : []; S.tpls[t.id] = t; });
         S.perms = perms;
+    }
+
+    const isWp = id => /^wp-/.test(id || '');
+    // Ссылки на Википедию: если статья уже перенесена — ведём к нам, иначе помечаем «Вики»
+    function wikiLinks(root) {
+        root.querySelectorAll('a[href^="https://"]').forEach(a => {
+            if (a.closest('.wk-src')) return;
+            const m = a.getAttribute('href').match(/^https:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/([^#?]+)(#.*)?$/);
+            if (!m) return;
+            let t;
+            try { t = decodeURIComponent(m[2]).replace(/_/g, ' '); } catch (e) { return; }
+            const id = S.wpIdx[m[1] + ':' + t];
+            if (id) { a.setAttribute('href', artUrl(id) + (m[3] || '')); return; }
+            const s = document.createElement('sup');
+            s.className = 'wk-wiki';
+            s.textContent = 'Вики';
+            s.title = 'Статья в Википедии';
+            a.after(s);
+        });
+    }
+    async function ensureContent(id) {
+        const a = S.arts[id];
+        if (!a || a.content !== undefined) return a;
+        const [r] = await Auth.select('wiki_articles?select=content&id=eq.' + encodeURIComponent(id));
+        a.content = r ? r.content || '' : '';
+        return a;
     }
 
     // ===================== Права (как на сервере; решает сервер) =====================
@@ -929,10 +962,17 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
             if (f) { history.replaceState(null, '', artUrl(f)); id = f; art = S.arts[f]; }
             else return viewMissing(id);
         }
+        if (art.content === undefined) {
+            page.innerHTML = '<p class="wx-muted">Загрузка…</p>';
+            const want = location.href;
+            ensureContent(id).then(() => { if (location.href === want) viewArticle(id); })
+                .catch(e => { page.innerHTML = `<div class="wx-note err">${esc(e.message)}</div>`; });
+            return;
+        }
         setTitle(art.title);
         const lvl = artLevel(id);
         page.innerHTML = artTabs(id, 'read') +
-            `<h1 class="wx-h1">${esc(art.title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}</div>` +
+            `<h1 class="wx-h1">${esc(art.title)}</h1><div class="wx-from">${isWp(id) ? 'Материал из Википедии — свободной энциклопедии' : 'Материал из Вики hoichikov4.org'}${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}</div>` +
             (isOwner() ? `<div class="wx-row" style="margin:6px 0 12px"><button type="button" class="wx-btn wx-sm" id="wxPin"><i class="ph ph-push-pin${art.pinned_at ? '-slash' : ''}"></i> ${art.pinned_at ? 'Открепить' : 'Закрепить'}</button></div>` : '') +
             (art.protected ? '<div class="wx-note warn"><i class="ph ph-lock-simple"></i> Статья защищена: править её могут только администраторы. Остальные могут предложить правку.</div>' : '') +
             '<div class="wx-body" id="wxBody"></div>' + catlinks(art.sections) +
@@ -942,6 +982,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         content.innerHTML = M.sanitize(art.content);
         body.append(...content.childNodes);
         enhance(body, { toc: true, editBase: link({ a: id, action: 'edit' }) });
+        wikiLinks(body);
         const ib = renderInfobox(art.infobox, art.title);
         if (ib) body.prepend(ib);
         const pinBtn = $('wxPin');
@@ -952,7 +993,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         const secNames = art.sections.filter(x => S.secs[x]).map(x => S.secs[x].title);
         const desc = intro || `${art.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.join(', ') + ')' : ''}.`;
         const image = artImage(art);
-        seo({ path: artUrl(id), desc, type: 'article', image });
+        seo({ path: artUrl(id), desc, type: 'article', image, noindex: isWp(id) });
         jsonLd({
             '@context': 'https://schema.org', '@type': 'Article', headline: art.title.slice(0, 110), description: desc.slice(0, 300),
             mainEntityOfPage: SITE + artUrl(id), inLanguage: 'ru',
@@ -1316,6 +1357,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
             return;
         }
         const art = id && !pend ? S.arts[id] : null;
+        if (art) await ensureContent(id);
         const isNew = !art;
         const presetTitle = p.get('title') || '';
         const presetId = (id && !art) ? id : (p.get('id') || '');
@@ -2305,6 +2347,7 @@ ${blocked ? '<p class="wx-small wx-muted" style="margin:0 0 8px">Написан�
         let items;
         try { items = await Auth.rpc('wiki_suggestions_list', { p_token: Auth.token }); }
         catch (e) { $('sgList').textContent = e.message; return; }
+        await Promise.all(items.filter(x => x.kind === 'article' && S.arts[x.article_id]).map(x => ensureContent(x.article_id).catch(() => {})));
         const box = $('sgList');
         if (!box) return;
         box.classList.remove('wx-muted');

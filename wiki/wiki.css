@@ -108,6 +108,14 @@ html.light body { background: #f6f6f6 !important; }
 .wx-body caption { font-weight: 700; padding: 4px; }
 .wx-body img { max-width: 100%; height: auto; }
 .wx-body figure { margin: 0 0 1em; }
+/* Статьи из Википедии */
+.wx-body .wk-ibox { float: right; clear: right; width: 330px; max-width: 45%; margin: 0 0 12px 18px; font-size: 12.5px; line-height: 1.4; }
+.wx-body .wk-ibox th, .wx-body .wk-ibox td { padding: 3px 6px; }
+.wx-body .wk-scroll { overflow-x: auto; max-width: 100%; margin: 0 0 1em; }
+.wx-body .wk-scroll > table { margin: 0; }
+.wx-body .wk-langs { font-size: 13px; color: var(--ink2); margin: 0 0 12px; }
+.wx-body .wk-wiki { font-size: 9.5px; color: var(--ink2); margin-left: 1px; font-weight: 400; }
+.wx-body .wk-src { clear: both; font-size: 13px; color: var(--ink2); border-top: 1px solid var(--line2); padding-top: 8px; margin-top: 18px; }
 .wk-fig.wk-thumb { border: 1px solid var(--line2); background: var(--soft); padding: 4px; display: table; max-width: 100%; }
 .wk-fig.wk-thumb img { display: block; }
 .wk-fig figcaption { font-size: 13px; line-height: 1.4; color: var(--ink2); padding: 4px 2px 1px; display: table-caption; caption-side: bottom; background: var(--soft); border: 1px solid var(--line2); border-top: 0; }
@@ -308,6 +316,7 @@ html.light body { background: #f6f6f6 !important; }
     .wx-page { border: 0; border-top: 1px solid var(--line); padding: 14px 14px 30px; margin-top: 8px; }
     .wx-mp, .wx-ed-side, .wx-grid2, .wx-grid3 { grid-template-columns: minmax(0, 1fr); }
     .wx-ibox, .wx-user-card { float: none; width: 100%; margin: 0 0 14px; }
+    .wx-body .wk-ibox { float: none; width: auto; max-width: 100%; margin: 0 0 14px; }
     .wk-fig.wk-right, .wk-fig.wk-left { float: none; margin: 0 auto 12px; }
     .wx-ib-fields { grid-template-columns: minmax(0, 1fr); }
     .wx-tf-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
