@@ -515,7 +515,7 @@ function setKey(o,t,st){t=r2(t);let k=keyAt(o,t);if(!k){k={t};o.keys.push(k);o.k
  if(o.type=='unit'){k.x=st.x;k.y=st.y}else k.pts=st.pts.map(p=>[...p]);return k}
 function ensureKey(o,t){const st=stateOf(o,t);return setKey(o,t,o.type=='unit'?{x:st.x,y:st.y}:{pts:st.pts})}
 function camKey(t){t=r2(t);let k=P.camera.find(k=>Math.abs(k.t-t)<.02);if(!k){const c=camAt(t);k={t,x:c.x,y:c.y,w:c.w};P.camera.push(k);P.camera.sort((a,b)=>a.t-b.t)}return k}
-function applyWalk(o,a,b,dur){const t0=r2(T),t1=r2(T+(dur||walkDur()));if(t1>P.duration)P.duration=Math.ceil(t1);
+function applyWalk(o,a,b,dur){const t0=r2(T),t1=r2(T+(dur||walkDur()));if(t1>P.duration){P.duration=Math.ceil(t1);syncLife()}
  o.keys=o.keys.filter(k=>!(k.t>t0+.015&&k.t<t1+.015));setKey(o,t0,a);setKey(o,t1,b);if(o.end<t1)o.end=Math.max(o.end,t1);return t1}
 function allKeyTimes(){const s=new Set();P.camera.forEach(k=>s.add(k.t));P.dates.forEach(k=>s.add(k.t));const objs=selIds.size?selArr():P.objects;objs.forEach(o=>(o.keys||[]).forEach(k=>s.add(k.t)));return[...s].sort((a,b)=>a-b)}
 
@@ -595,7 +595,7 @@ let cityType='normal',cityFilter='';
 function add(o,select=true){norm(o);o.id=uid();P.count++;if(!o.name)o.name=(TYPEN[o.type]||'Объект')+' '+P.count;if(o.type=='zone')P.objects.unshift(o);else P.objects.push(o);if(select)selIds.add(o.id);return o}
 function placeUnits(w){snap();selIds.clear();const n=clamp(unitCount,1,60),size=P.unitSize||150,r=n>1?size*.55*Math.sqrt(n):0;
  for(let i=0;i<n;i++){const a=i*2.39996,d=n>1?r*Math.sqrt((i+.5)/n):0;const x=w[0]+Math.cos(a)*d*1.3,y=w[1]+Math.sin(a)*d*.8;
-  add({type:'unit',name:kindName(unitKind)+' '+(P.count+1),kind:unitKind,color:side().c,size,flip:false,count:1,spread:0,face:'front',destroy:false,start:r2(T),end:P.duration,keys:[{t:r2(T),x,y}]})}
+  add({type:'unit',name:kindName(unitKind)+' '+(P.count+1),kind:unitKind,color:side().c,size,flip:false,count:1,spread:0,face:'front',destroy:false,start:0,end:P.duration,keys:[{t:r2(T),x,y}]})}
  save();refreshAll();toast(n>1?`Поставлено ${n} — все выделены, тяни любой, чтобы двигать вместе`:'Юнит поставлен')}
 function rdp(pts,eps){if(pts.length<3)return pts;let dm=0,id=0;const a=pts[0],b=pts[pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
  for(let i=1;i<pts.length-1;i++){const d=Math.abs((b[0]-a[0])*(a[1]-pts[i][1])-(a[0]-pts[i][0])*(b[1]-a[1]))/L;if(d>dm){dm=d;id=i}}
@@ -610,8 +610,10 @@ function finishArrow(shift){const d=draft;draft=null;if(!d||d.pts.length<2)retur
  snap();selIds.clear();const base=ASTY[arrowStyle].make();
  const o=add(Object.assign(base,{width:base.width||P.arrowW||100,grow:P.arrowGrow||2,start:r2(T),end:base.type=='arrow'?r2(Math.min(P.duration,T+(P.arrowLife||8))):P.duration,pts:pts.map(p=>[Math.round(p[0]),Math.round(p[1])])}));
  save();refreshAll();toast('Стрелка готова. Белые точки на ней можно двигать')}
-function finishZone(){if(draft&&draft.type=='zone'&&draft.pts.length>=3){snap();selIds.clear();add({type:'zone',name:side().n,color:side().c,alpha:.45,border:'#e8352b',bw:P.zoneFront===false?0:14,glow:true,edge:true,smooth:!!P.zoneSmooth,start:r2(T),end:P.duration,keys:[{t:r2(T),pts:draft.pts}]});save();toast('Территория готова. Двигай её вершины — так движется фронт')}draft=null;refreshAll()}
+function finishZone(){if(draft&&draft.type=='zone'&&draft.pts.length>=3){snap();selIds.clear();add({type:'zone',name:side().n,color:side().c,alpha:.45,border:'#e8352b',bw:P.zoneFront===false?0:14,glow:true,edge:true,smooth:!!P.zoneSmooth,start:0,end:P.duration,keys:[{t:r2(T),pts:draft.pts}]});save();toast('Территория готова. Двигай её вершины — так движется фронт')}draft=null;refreshAll()}
 
+// ---------- auto lifespan ----------
+function syncLife(){if(!P)return;for(const o of P.objects){if((o.type=='zone'||o.type=='unit'||o.type=='label')&&!o.lockT){o.start=0;o.end=P.duration}}}
 // ---------- groups ----------
 const grpOf=o=>o&&o.group?P.objects.filter(x=>x.group==o.group):[o];
 function expandGroups(){for(const o of selArr())if(o.group)grpOf(o).forEach(x=>selIds.add(x.id))}
@@ -787,7 +789,7 @@ function selOptions(o,k){if(k=='kind')return kinds().concat(kinds().includes(o.k
  if(k=='face')return[['front','На линию фронта'],['move','По движению'],['manual','Вручную']].map(([v,n])=>`<option value="${v}" ${o.face==v?'selected':''}>${n}</option>`).join('')}
 function bindFields(root,objs){let snapped=false;root.querySelectorAll('[id^=f_]').forEach(inp=>{const k=inp.id.slice(2);
  const fire=()=>{if(!snapped){snap();snapped=true}let v=inp.type=='checkbox'?inp.checked:inp.type=='number'?parseFloat(inp.value):inp.value;if(inp.type=='number'&&isNaN(v))return;
-  objs.forEach(o=>{if(k=='cityType'){applyCtype(o,v)}else o[k]=v;if(k=='text'&&o.type=='label')o.name=v});save();draw();drawTl();if(k=='cityType')refreshPanel()};
+  objs.forEach(o=>{if(k=='start'||k=='end')o.lockT=true;if(k=='cityType'){applyCtype(o,v)}else o[k]=v;if(k=='text'&&o.type=='label')o.name=v});save();draw();drawTl();if(k=='cityType')refreshPanel()};
  inp.addEventListener(inp.tagName=='SELECT'||inp.type=='checkbox'||inp.type=='color'?'input':'input',fire);if(inp.tagName=='SELECT')inp.addEventListener('change',fire)})}
 function refreshPanel(){const p=$('#panel');
  if(tab=='list'){p.innerHTML=`<div class="note">Клик — выбрать, Shift — несколько. 👁 — скрыть, 🔒 — не выделять на карте.</div><div class="list">${[...P.objects].reverse().map(o=>`<div class="it ${selIds.has(o.id)?'on':''} ${visible(o,T)||o.hidden?'':'off'}" data-id="${o.id}"><span class="sw" style="background:${esc(o.color||'#e07a2f')}"></span><span class="nm">${o.group?'⛓ ':''}${esc(o.name)}</span><button data-eye="${o.id}" title="Скрыть/показать">${o.hidden?'—':'👁'}</button><button data-lock="${o.id}" title="Закрепить">${o.locked?'🔒':'·'}</button></div>`).join('')}</div>`;
@@ -811,6 +813,7 @@ function refreshPanel(){const p=$('#panel');
  const o=a[0];let h=`<h3>${esc(TYPEN[o.type])}</h3>`+field('f_name','Имя','text',o.name);
  for(const[k,l,t,ex]of SCHEMA[o.type]){if(t=='select')h+=field('f_'+k,l,'select',0,selOptions(o,k));else h+=field('f_'+k,l,t,t=='color'&&!/^#/.test(o[k]||'')?'#ffffff':o[k],ex||'')}
  h+=field('f_start','Появляется, с','number',o.start,'step=0.1 min=0')+field('f_end','Исчезает, с','number',o.end,'step=0.1 min=0');
+ if(o.type=='zone'||o.type=='unit'||o.type=='label')h+=o.lockT?`<div class="btns"><button id="b_life">На всё видео (авто)</button></div><p class="note">Время задано вручную — при смене длины проекта не меняется.</p>`:`<p class="note">Видно всё видео: конец сам подстраивается под длину проекта.</p>`;
  if(o.keys)h+=`<div class="btns"><button id="b_key">◆ Ключ здесь</button><button id="b_kdel" ${keyAt(o,T)&&o.keys.length>1?'':'disabled'}>Удалить ключ</button></div><p class="note">Ключей: ${o.keys.length}. ${o.type=='zone'?'Двойной клик по краю — новая вершина, Alt+клик — удалить.':''}</p>`;
  if(o.type=='zone')h+=`<div class="btns"><button id="b_sub">Уплотнить вершины ×2</button></div>`;
  if(o.type=='arrow'||o.type=='line')h+=`<p class="note">Двойной клик по стрелке — новая точка, Alt+клик по точке — удалить.</p>`;
@@ -818,6 +821,7 @@ function refreshPanel(){const p=$('#panel');
  if(o.type=='unit'&&(o.count||1)>1)h+=`<div class="btns"><button id="b_split">Разбить отряд на ${o.count}</button></div>`;
  p.innerHTML=h;bindFields(p,[o]);
  $('#f_name').oninput=e=>{o.name=e.target.value;save();drawTl()};
+ if($('#b_life'))$('#b_life').onclick=()=>{snap();delete o.lockT;syncLife();save();refreshAll()};
  if($('#b_kdel'))$('#b_kdel').onclick=()=>{const k=keyAt(o,T);if(!k||o.keys.length<2)return;snap();o.keys.splice(o.keys.indexOf(k),1);save();refreshAll()};
  if($('#b_sub'))$('#b_sub').onclick=()=>{if(o.keys[0].pts.length>400)return;snap();for(const k of o.keys){const n=k.pts.length,np=[];for(let i=0;i<n;i++){const a=k.pts[i],b=k.pts[(i+1)%n];np.push(a,[(a[0]+b[0])/2,(a[1]+b[1])/2])}k.pts=np}save();draw()};
  if($('#b_split'))$('#b_split').onclick=()=>{snap();const i0=P.objects.indexOf(o),parts=groupOffs(o).map((f,i)=>{const c=JSON.parse(JSON.stringify(o));c.id=uid();c.name=o.name+'.'+(i+1);c.count=1;c.spread=0;c.size=Math.round(o.size*f[3]);c.keys.forEach(k=>{k.x+=f[0];k.y+=f[1]});return c});P.objects.splice(i0,1,...parts);selIds=new Set(parts.map(x=>x.id));save();refreshAll()};
@@ -865,7 +869,7 @@ function projPanel(p){const nIc=Object.keys(ICONS).length;
  <h3>Даты</h3>${P.dates.map((d,i)=>`<div class="mini"><span>${d.t.toFixed(1)} с — ${esc(d.text)}</span><button data-dd="${i}">×</button></div>`).join('')||'<p class="note">Пока нет. Внизу: впиши дату и «Дата сюда».</p>'}
  <h3>Файл</h3><p class="note">Работа сохраняется в этом браузере сама. «Сохранить» вверху — файл проекта .json.</p>`;
  {const sc=k=>{const u=P.objects.filter(o=>o.type=='unit');snap();u.forEach(o=>o.size=Math.max(10,Math.round(o.size*k)));P.unitSize=Math.max(20,Math.round((P.unitSize||150)*k));save();draw();toast('Юниты: ×'+k.toFixed(2))};$('#p_usm').onclick=()=>sc(1/1.15);$('#p_ubg').onclick=()=>sc(1.15)}
- $('#p_dur').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){P.duration=v;save();drawTl()}};
+ $('#p_dur').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){P.duration=v;syncLife();save();draw();drawTl()}};
  $('#p_wm').oninput=e=>{P.watermark=e.target.value;save();draw()};
  $('#p_bg').onclick=()=>pick('image/*',f=>{const r=new FileReader();r.onload=()=>loadBg(r.result,true);r.readAsDataURL(f)});
  p.querySelectorAll('[data-ms]').forEach(b=>b.onclick=()=>scaleMap(+b.dataset.ms));
@@ -882,7 +886,7 @@ function projPanel(p){const nIc=Object.keys(ICONS).length;
   addIcons(list,true);if(list[0])unitKind='img:'+list[0].id;refreshAll();toast('Иконок загружено: '+list.length)},true);
  $('#i_clr')&&($('#i_clr').onclick=()=>{ICONS={};TINT.clear();saveIcons();unitKind='tank';refreshAll()});
  $('#a_load').onclick=()=>pick('audio/*',loadAudio);
- $('#a_fit')&&($('#a_fit').onclick=()=>{P.duration=Math.ceil(AU.buf.duration*10)/10;save();refreshAll()});
+ $('#a_fit')&&($('#a_fit').onclick=()=>{P.duration=Math.ceil(AU.buf.duration*10)/10;syncLife();save();refreshAll()});
  $('#a_clr')&&($('#a_clr').onclick=()=>{AU.buf=null;AU.peaks=null;refreshAll()});
  p.querySelectorAll('[data-dd]').forEach(b=>b.onclick=()=>{snap();P.dates.splice(+b.dataset.dd,1);save();refreshAll()})}
 function refreshAll(){{const z=sel1();if(!z||z.type!='zone')vMode='move'}refreshPanel();if(tool=='select'||tool=='camera')buildOpts();draw();drawTl()}
@@ -892,7 +896,7 @@ const AU={buf:null,peaks:null,name:'',src:null,ctx:null,a0:0};
 function actx(){if(!AU.ctx)AU.ctx=new (window.AudioContext||window.webkitAudioContext)();return AU.ctx}
 async function loadAudio(f){try{const buf=await actx().decodeAudioData(await f.arrayBuffer());AU.buf=buf;AU.name=f.name;
  const n=Math.ceil(buf.duration*50),d=buf.getChannelData(0),per=Math.floor(d.length/n),pk=new Float32Array(n);for(let i=0;i<n;i++){let m=0;for(let j=i*per,e=j+per;j<e;j+=8){const v=Math.abs(d[j]);if(v>m)m=v}pk[i]=m}AU.peaks=pk;
- if(buf.duration>P.duration){P.duration=Math.ceil(buf.duration*10)/10;save()}refreshAll();toast('Озвучка загружена')}catch(e){toast('Не удалось открыть аудио')}}
+ if(buf.duration>P.duration){P.duration=Math.ceil(buf.duration*10)/10;syncLife();save()}refreshAll();toast('Озвучка загружена')}catch(e){toast('Не удалось открыть аудио')}}
 
 // ---------- playback ----------
 let pT0=0,pN0=0;
@@ -960,7 +964,7 @@ tl.addEventListener('pointerdown',e=>{
  const k=keys.find(k=>near(k.t));
  if(k){snap();td={key:k,keys,t0:k.t,x0:x};if(row.o&&!selIds.has(row.o.id)){selIds=new Set([row.o.id]);refreshAll()}return}
  if(row.o){const o=row.o;if(!selIds.has(o.id)){selIds=new Set([o.id]);refreshPanel();draw()}snap();
-  if(near(o.start))td={o,edge:'start'};else if(near(o.end))td={o,edge:'end'};
+  if(near(o.start)){td={o,edge:'start'};o.lockT=true}else if(near(o.end)){td={o,edge:'end'};o.lockT=true}
   else if(x>tx(o.start)&&x<tx(o.end))td={o,body:true,t0:xt(x),s0:o.start,e0:o.end,k0:(o.keys||[]).map(k=>k.t),moved:false,x0:x};
   else{undoS.pop();td={scrub:true};setT(xt(x))}drawTl();return}
  td={scrub:true};setT(xt(x))});
@@ -970,7 +974,7 @@ tl.addEventListener('pointermove',e=>{if(!td)return;const r=tl.getBoundingClient
  if(td.key){td.key.t=r2(t)}
  else if(td.edge=='start')td.o.start=r2(Math.min(t,td.o.end-.1));
  else if(td.edge=='end')td.o.end=r2(Math.max(t,td.o.start+.1));
- else if(td.body){if(Math.abs(x-td.x0)>3)td.moved=true;const d=clamp(t-td.t0,-td.s0,P.duration-td.e0),o=td.o;o.start=r2(td.s0+d);o.end=r2(td.e0+d);(o.keys||[]).forEach((k,i)=>k.t=r2(td.k0[i]+d))}
+ else if(td.body){if(Math.abs(x-td.x0)>3){td.moved=true;td.o.lockT=true}const d=clamp(t-td.t0,-td.s0,P.duration-td.e0),o=td.o;o.start=r2(td.s0+d);o.end=r2(td.e0+d);(o.keys||[]).forEach((k,i)=>k.t=r2(td.k0[i]+d))}
  drawTl();draw()});
 tl.addEventListener('pointerup',e=>{if(!td)return;if(td.keys)td.keys.sort((a,b)=>a.t-b.t);
  if(td.body&&!td.moved){undoS.pop();const r=tl.getBoundingClientRect();setT(xt(e.clientX-r.left))}
@@ -1004,7 +1008,7 @@ function loadBg(src,setWorld){const im=new Image();im.onload=()=>{bgImg=im;P.bg=
 function scaleMap(f){if(!(f>0)||f==1)return;snap();const S=p=>[p[0]*f,p[1]*f];P.world={w:Math.round(P.world.w*f),h:Math.round(P.world.h*f)};
  for(const o of P.objects){if(o.keys)o.keys.forEach(k=>{if(k.pts)k.pts=k.pts.map(S);else{k.x*=f;k.y*=f}});if(o.pts&&o.type!='zone')o.pts=o.pts.map(S);if(o.x!=null){o.x*=f;o.y*=f}}
  P.camera.forEach(k=>{k.x*=f;k.y*=f;k.w*=f});if(P.water&&P.water.seeds)P.water.seeds.forEach(sd=>{sd.x*=f;sd.y*=f});view.x*=f;view.y*=f;view.w*=f;save();refreshAll();toast(`Карта теперь ${P.world.w}×${P.world.h}. Юниты и подписи остались прежнего размера`)}
-function load(p){WATER.mask=null;WATER.viz=null;if(p.icons)addIcons(p.icons,true);delete p.icons;P=Object.assign(newProject(),p);P.objects.forEach(norm);selIds.clear();bgImg=null;T=0;if(P.bg)loadBg(P.bg,false);fitView();tl0=0;tl1=P.duration;if(!P.bg)computeWater();save();refreshAll()}
+function load(p){WATER.mask=null;WATER.viz=null;if(p.icons)addIcons(p.icons,true);delete p.icons;P=Object.assign(newProject(),p);P.objects.forEach(norm);syncLife();selIds.clear();bgImg=null;T=0;if(P.bg)loadBg(P.bg,false);fitView();tl0=0;tl1=P.duration;if(!P.bg)computeWater();save();refreshAll()}
 let dlNs;try{window.claude&&claude.use&&claude.use('downloads').then(d=>dlNs=d).catch(()=>{})}catch(e){}
 async function download(name,blob){
  if(dlNs){try{await dlNs.save({filename:name,data:blob});toast('Сохранено: '+name);return true}catch(e){if(e&&e.code=='declined')return false;if(e&&e.code=='too_large'){toast('Файл слишком большой — выбери качество пониже');return false}}}
@@ -1097,7 +1101,7 @@ window.addEventListener('keyup',e=>{if(e.code=='Space'&&!e.target.matches('input
 let saved=null;try{saved=JSON.parse(localStorage.getItem('frontAnim'))}catch(e){}
 try{const ic=JSON.parse(localStorage.getItem('frontAnimIcons'));if(Array.isArray(ic))addIcons(ic,false)}catch(e){}
 if(window.__ICONPACK)addIcons(window.__ICONPACK.icons,false);
-P=saved&&saved.objects?Object.assign(newProject(),saved):newProject();P.objects.forEach(norm);
+P=saved&&saved.objects?Object.assign(newProject(),saved):newProject();P.objects.forEach(norm);syncLife();
 if(P.bg)loadBg(P.bg,false);else computeWater();fitView();tl0=0;tl1=P.duration;
 if(Object.keys(ICONS).length&&!unitKind.startsWith('img:'))unitKind='img:'+(ICONS.hoi4_infantry?'hoi4_infantry':Object.keys(ICONS)[0]);
 setTool('select');resize();refreshAll();$('#t_date').value=dateAt(T);
