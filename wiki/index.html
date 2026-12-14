@@ -19,7 +19,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="/js/tw.js?v=1"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <link rel="stylesheet" href="/wiki/wiki.css?v=8">
+    <link rel="stylesheet" href="/wiki/wiki.css?v=9">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
 
@@ -47,7 +47,9 @@
                 <a href="/wiki/?p=users" data-nav>Участники</a>
                 <a href="/wiki/?p=templates" data-nav>Шаблоны карточек</a>
                 <a href="/wiki/?p=help" data-nav>Как править</a>
+                <a href="/wiki/?p=special" data-nav>Служебные страницы</a>
             </nav>
+            <nav id="wxPageTools" class="wx-nav" aria-label="Эта статья" hidden></nav>
             <nav id="wxTools" class="wx-nav" aria-label="Инструменты" hidden>
                 <h3>Инструменты</h3>
                 <a href="/wiki/?action=create" data-nav id="wxNewLink">Создать статью</a>
@@ -61,6 +63,7 @@
                 <h3>Разделы</h3>
                 <div id="wxTree" class="wx-tree"></div>
             </nav>
+            <div id="wxView" class="wx-nav wx-view" aria-label="Внешний вид"></div>
         </aside>
         <main id="wxPage" class="wx-page" tabindex="-1">
             <p class="wx-muted">Загрузка…</p>
@@ -95,6 +98,6 @@
 
     <script src="/js/auth.js?v=8"></script>
     <script src="/wiki/markup.js?v=3"></script>
-    <script src="/wiki/wiki.js?v=12"></script>
+    <script src="/wiki/wiki.js?v=13"></script>
 </body>
 </html>

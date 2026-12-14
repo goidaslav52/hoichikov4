@@ -350,3 +350,54 @@ html.light body { background: #f6f6f6 !important; }
 .wx-unpin { color: var(--mute) !important; margin-left: 4px; font-size: 13px; vertical-align: middle; }
 .wx-unpin:hover { color: var(--red) !important; }
 .wx-pin-mark { color: var(--accent); white-space: nowrap; }
+/* ---------- Как в Википедии: оглавление, якоря, перенаправления, превью, служебные страницы ---------- */
+.wx-toc .wx-toc-h { text-align: center; margin-bottom: 2px; white-space: nowrap; }
+.wx-toc .wx-toc-h b { display: inline; }
+.wx-toc .wx-toc-h button { font-size: 12.5px; margin-left: 4px; }
+.wx-toc.collapsed > ol { display: none; }
+.wx-toc ol ol ol { padding-left: 1.4em; }
+.wx-body h2 .wx-anchor, .wx-body h3 .wx-anchor, .wx-body h4 .wx-anchor { font: 400 14px var(--sans); color: var(--mute); opacity: 0; margin-right: auto; text-decoration: none; transition: opacity .15s; }
+.wx-body h2:hover .wx-anchor, .wx-body h3:hover .wx-anchor, .wx-body h4:hover .wx-anchor, .wx-anchor:focus { opacity: 1; }
+.wx-body h4 { display: flex; align-items: baseline; gap: 8px; }
+.wx-redirfrom { font-size: 13px; color: var(--mute); margin: 2px 0 8px; }
+.wx-hatnote { font-style: italic; font-size: 14px; color: var(--ink2); padding: 0 0 0 1.6em; margin: 0 0 .7em; }
+.wx-hatnote a { font-style: normal; }
+.wx-hatnote.wx-disambig { font-style: normal; border: 1px solid var(--line); background: var(--soft); padding: 8px 12px; }
+.wx-pop { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 16px); background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); font: 14px/1.5 var(--sans); }
+.wx-pop.has-img { width: 450px; display: grid; grid-template-columns: minmax(0, 1fr) 130px; }
+.wx-pop.has-img img { order: 2; width: 130px; height: 100%; max-height: 220px; object-fit: cover; }
+.wx-pop > div { padding: 10px 14px 12px; }
+.wx-pop .wx-pop-t { display: block; font: 400 18px/1.25 var(--serif); color: var(--ink); margin-bottom: 4px; }
+.wx-pop p { margin: 0; color: var(--ink2); max-height: 9.2em; overflow: hidden; }
+.wx-cols { columns: 3 220px; column-gap: 24px; padding-left: 1.2em; }
+.wx-cols li { break-inside: avoid; }
+.wx-letters { display: flex; flex-wrap: wrap; gap: 4px 10px; font-weight: 600; margin: 10px 0; }
+.wx-letters + h2, .wx-cols + h2 { scroll-margin-top: 80px; }
+.wx-cite { display: flex; gap: 10px; align-items: flex-start; }
+.wx-cite code { flex: 1; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wx-diffhead { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13.5px; margin-bottom: 8px; }
+.wx-hist input[type=radio] { margin: 0 2px; vertical-align: middle; }
+.wx-rcf { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border: 1px solid var(--line); background: var(--soft); padding: 8px 12px; margin-top: 10px; font-size: 13.5px; }
+.wx-rcf label { display: flex; align-items: center; gap: 5px; }
+.wx-newmark { font-size: 12px; color: var(--ink); }
+.wx-view .wx-vgrp { margin: 2px 0 8px; font-size: 13px; }
+.wx-view .wx-vgrp > span { display: block; color: var(--ink2); margin-bottom: 3px; }
+.wx-view .wx-vgrp > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.wx-view button { border: 1px solid var(--line); background: var(--paper); color: var(--ink2); padding: 1px 7px; font-size: 12.5px; cursor: pointer; }
+.wx-view button.on { border-color: var(--link); color: var(--link); font-weight: 600; }
+.wx.wx-fs-s .wx-page { font-size: 14px; }
+.wx.wx-fs-l .wx-page { font-size: 17.5px; line-height: 1.65; }
+.wx.wx-wide { max-width: none; }
+@media (max-width: 900px) { .wx-diffhead { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Печать / PDF ---------- */
+@media print {
+    body > header, header.site-header, #siteFooter, .wx-side, .wx-menubtn, .wx-tabs, .wx-editsec, .wx-anchor, .wx-toc-h button, .wx-pop, #wxPin, .wx-row { display: none !important; }
+    body, html.light body { background: #fff !important; color: #000 !important; }
+    .wx, .wx-dlg { --bg: #fff; --paper: #fff; --soft: #f8f9fa; --soft2: #eaecf0; --line: #a2a9b1; --line2: #dadde1; --ink: #000; --ink2: #222; --mute: #555; --link: #0645ad; display: block; max-width: none; }
+    .wx-page { border: 0; padding: 0; }
+    .wx-body a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 10px; color: #555; overflow-wrap: anywhere; }
+    .wx-body h2, .wx-body h3 { break-after: avoid; }
+    .wx-body figure, .wx-body table, .wx-ibox { break-inside: avoid; }
+    .wx-lastmod::after { content: " · Источник: Вики hoichikov4.org"; }
+}
