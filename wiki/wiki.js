@@ -124,12 +124,33 @@
         return a;
     }
     // Поиск по тексту на сервере (для статей из Википедии, чей текст не загружен): ilike по content
-    const pgQuote = v => '"*' + String(v).replace(/["\\*%]/g, ' ').trim() + '*"';
-    async function serverFind(needle, wpOnly, limit = 300) {
+    const pgClean = v => String(v).replace(/["\\*%,()]/g, ' ').trim();
+    const pgQuote = v => '"*' + pgClean(v) + '*"';
+    async function serverFind(needle, wpOnly, limit = 300, tag) {
         if (!needle || needle.length < 2) return [];
+        const pat = tag ? '"*Метки:*' + pgClean(needle) + '*"' : pgQuote(needle);
         const rows = await Auth.select('wiki_articles?select=id' + (wpOnly ? '&id=like.wp-*' : '') +
-            '&content=ilike.' + encodeURIComponent(pgQuote(needle)) + '&limit=' + limit);
+            '&content=ilike.' + encodeURIComponent(pat) + '&limit=' + limit);
         return rows.map(r => r.id);
+    }
+    // ---------- Метки статьи: абзац «Метки: революция, выборы, 1917» в конце текста ----------
+    const TAG_P_RE = /<p\b[^>]*>\s*(?:<[^>]+>\s*)*Метки\s*:([\s\S]*?)<\/p>/gi;
+    const splitTags = t => t.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+    function tagsOf(a) {
+        if (!a || typeof a.content !== 'string') return null;
+        if (a._tags) return a._tags;
+        const all = [...a.content.matchAll(TAG_P_RE)];
+        return (a._tags = all.length ? splitTags(all[all.length - 1][1]) : []);
+    }
+    const tagUrl = t => link({ p: 'search', tag: t });
+    // Убирает абзац с метками из текста статьи и возвращает полосу «Метки: …» под статьёй
+    function takeTags(body) {
+        const ps = [...body.querySelectorAll('p')].filter(p => /^\s*Метки\s*:/i.test(p.textContent));
+        if (!ps.length) return '';
+        const last = ps[ps.length - 1];
+        const tags = splitTags(last.textContent.replace(/^\s*Метки\s*:/i, ''));
+        last.remove();
+        return tags.length ? `<div class="wx-catlinks wx-tagbar"><i class="ph ph-tag"></i> Метки: ${tags.map(t => `<a href="${esc(tagUrl(t))}">${esc(t)}</a>`).join(' · ')}</div>` : '';
     }
 
     // ---------- Перенаправления: «#ПЕРЕНАПРАВЛЕНИЕ [[Статья]]» ----------
@@ -808,7 +829,8 @@
         ['----', 'горизонтальная линия'],
         ['#ПЕРЕНАПРАВЛЕНИЕ [[Название]]', 'перенаправление: вся статья — эта строка, читатель попадёт на «Название»'],
         ['{{другие значения|Город (значения)}}  {{основная статья|Х}}  {{см. также|А|Б}}', 'пометки над разделом, как в Википедии'],
-        ['{{неоднозначность}}', 'страница значений (список статей с похожими названиями)']
+        ['{{неоднозначность}}', 'страница значений (список статей с похожими названиями)'],
+        ['Метки: революция, выборы, 1917', 'последний абзац статьи: метки показываются под статьёй, по ним находит поиск']
     ];
     const cheatHtml = () => `<table class="wx-cheat">${CHEAT.map(([c, d]) => `<tr><td><code>${esc(c).replace(/\n/g, '<br>')}</code></td><td>${esc(d)}</td></tr>`).join('')}</table>`;
 
@@ -1186,6 +1208,8 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         const content = document.createElement('div');
         content.innerHTML = M.sanitize(art.content);
         body.append(...content.childNodes);
+        const tagBar = takeTags(body);
+        if (tagBar) body.parentNode.querySelector('.wx-catlinks').insertAdjacentHTML('afterend', tagBar);
         enhance(body, { toc: true, editBase: link({ a: id, action: 'edit' }) });
         wikiLinks(body);
         const ib = renderInfobox(art.infobox, art.title);
@@ -2080,6 +2104,26 @@ ${between > 0 ? `<p class="wx-small wx-muted">Между ними ${between} ${p
             `<li>${fmtTime(r.created_at)} · ${r.action === 'create' ? '<b class="wx-newmark" title="Новая статья">Н</b> ' : ''}${S.arts[r.article_id] ? `<a href="${esc(artUrl(r.article_id))}">${esc(r.title)}</a>` : `<span class="wx-muted">${esc(r.title)}</span>`} (<a href="${esc(link({ a: r.article_id, action: 'history', rev: r.id }))}">изм.</a> | <a href="${esc(link({ a: r.article_id, action: 'history' }))}">история</a>) · ${userLink(r.edited_by)} · <span class="act">${esc(ACT[r.action] || r.action)}</span>${r.summary ? ` <span class="sum">— ${esc(r.summary)}</span>` : ''}</li>`).join('')}</ul>`).join('');
     }
 
+    // Все статьи с меткой
+    function viewTag(tag) {
+        tag = String(tag || '').trim();
+        setTitle('Метка: ' + tag);
+        const low = tag.toLowerCase();
+        const found = new Set(loadedArts().filter(a => tagsOf(a).some(x => x.toLowerCase() === low)).map(a => a.id));
+        const render = more => {
+            const list = [...found].map(id => S.arts[id]).filter(Boolean).sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+            page.innerHTML = `<div class="wx-from"><a href="${esc(link({ p: 'search', q: tag }))}">Искать «${esc(tag)}» везде в тексте</a></div><h1 class="wx-h1"><i class="ph ph-tag"></i> Метка «${esc(tag)}»</h1>
+<p class="wx-muted wx-small" style="margin-top:8px">${list.length} ${plural(list.length, 'статья', 'статьи', 'статей')} с этой меткой${more ? ' · ищу в статьях из Википедии…' : ''}</p>
+${list.length ? `<ul class="wx-cols">${list.map(a => artLi(a, isWp(a.id) ? ' <span class="wx-tag">из Википедии</span>' : '')).join('')}</ul>` : more ? '' : '<p class="wx-muted">Статей с такой меткой нет.</p>'}`;
+        };
+        const unloaded = Object.values(S.arts).some(a => isWp(a.id) && typeof a.content !== 'string');
+        render(unloaded);
+        if (!unloaded) return;
+        const want = location.href;
+        serverFind(tag, true, 300, true).then(ids => { if (location.href !== want) return; ids.forEach(id => found.add(id)); render(false); })
+            .catch(() => { if (location.href === want) render(false); });
+    }
+
     function viewSearch(q) {
         q = (q || '').trim();
         setTitle(q ? 'Поиск: ' + q : 'Поиск');
@@ -2091,8 +2135,9 @@ ${between > 0 ? `<p class="wx-small wx-muted">Между ними ${between} ${p
             const loaded = typeof a.content === 'string';
             const text = loaded ? textOf(a) : '';
             const pos = loaded ? text.toLowerCase().indexOf(low) : -1;
-            const score = t === low ? 3 : t.includes(low) ? 2 : pos >= 0 ? 1 : 0;
-            if (score) res.push({ a, score, snip: !loaded ? null : pos >= 0 ? text.slice(Math.max(0, pos - 60), pos + 140) : text.slice(0, 160) });
+            const tagHit = loaded && tagsOf(a).some(x => x.toLowerCase().includes(low));
+            const score = t === low ? 3 : t.includes(low) ? 2 : tagHit ? 1.5 : pos >= 0 ? 1 : 0;
+            if (score) res.push({ a, score, tag: tagHit, snip: !loaded ? null : pos >= 0 ? text.slice(Math.max(0, pos - 60), pos + 140) : text.slice(0, 160) });
         });
         // Подсветка: экранируем по кускам, чтобы не ломать &amp; и т. п.
         const hl = s => {
@@ -2103,7 +2148,7 @@ ${between > 0 ? `<p class="wx-small wx-muted">Между ними ${between} ${p
             return out + esc(s.slice(i));
         };
         const sortRes = () => res.sort((x, y) => y.score - x.score || x.a.title.localeCompare(y.a.title, 'ru'));
-        const item = r => `<li style="margin-bottom:12px"><a href="${esc(artUrl(r.a.id))}" style="font-size:17px">${hl(r.a.title)}</a>${isRedir(r.a) ? ' <span class="wx-muted wx-small">(перенаправление)</span>' : ''}${isWp(r.a.id) ? ' <span class="wx-tag">из Википедии</span>' : ''}<div class="wx-small">${r.snip === null ? '<span class="wx-muted">Найдено в тексте статьи</span>' : hl(r.snip.replace(/\s+/g, ' ')) + '…'}</div></li>`;
+        const item = r => `<li style="margin-bottom:12px"><a href="${esc(artUrl(r.a.id))}" style="font-size:17px">${hl(r.a.title)}</a>${isRedir(r.a) ? ' <span class="wx-muted wx-small">(перенаправление)</span>' : ''}${isWp(r.a.id) ? ' <span class="wx-tag">из Википедии</span>' : ''}${r.tag ? ' <span class="wx-tag">по метке</span>' : ''}<div class="wx-small">${r.snip === null ? '<span class="wx-muted">Найдено в тексте статьи</span>' : hl(r.snip.replace(/\s+/g, ' ')) + '…'}</div></li>`;
         const render = more => {
             sortRes();
             $('srList').innerHTML = `${q ? `<p class="wx-muted wx-small">Найдено: ${res.length}${more ? ' · ищу в статьях из Википедии…' : ''}</p>` : ''}<ul style="list-style:none;padding:0">${res.map(item).join('')}</ul>`;
@@ -2116,9 +2161,10 @@ ${q && !res.some(r => r.score === 3) ? `<p>Создать статью «<a clas
         const want = location.href;
         render(low.length >= 3 && unloaded);
         // Текст статей из Википедии не загружен — ищем в нём на сервере
-        if (low.length >= 3 && unloaded) serverFind(q, true, 200).then(ids => {
+        if (low.length >= 3 && unloaded) Promise.all([serverFind(q, true, 200, true).catch(() => []), serverFind(q, true, 200)]).then(([byTag, ids]) => {
             if (location.href !== want) return;
             const have = new Set(res.map(r => r.a.id));
+            byTag.forEach(id => { if (S.arts[id] && !have.has(id)) { have.add(id); res.push({ a: S.arts[id], score: 1.5, tag: true, snip: null }); } });
             ids.forEach(id => { if (S.arts[id] && !have.has(id)) res.push({ a: S.arts[id], score: 1, snip: null }); });
             render(false);
         }).catch(() => { if (location.href === want) render(false); });
@@ -3063,7 +3109,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
                 case 'random': viewRandom(); return;
                 case 'users': await viewUsers(); break;
                 case 'templates': viewTemplates(p); break;
-                case 'search': viewSearch(p.get('q')); break;
+                case 'search': p.get('tag') ? viewTag(p.get('tag')) : viewSearch(p.get('q')); break;
                 case 'suggestions': await viewSuggestions(); break;
                 case 'deleted': await viewDeleted(); break;
                 case 'rights': await viewRights('wiki', ''); break;

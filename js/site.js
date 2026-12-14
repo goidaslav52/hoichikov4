@@ -262,7 +262,7 @@ html.light input,html.light textarea,html.light select{color:#111111}
     }
 
     // ---------- Поиск по сайту ----------
-    let searchData = null, searchModal = null;
+    let searchData = null, searchModal = null, wpTimer = 0;
     function plain(html) { return new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent || ''; }
     async function loadSearchData() {
         if (searchData) return searchData;
@@ -276,7 +276,7 @@ html.light input,html.light textarea,html.light select{color:#111111}
         ]);
         searchData = {
             arts: own.concat(wp).map(a => ({ id: a.id, title: a.title, category: a.category, text: plain(a.content) })),
-            topics, users
+            topics, users, wpHits: {}
         };
         return searchData;
     }
@@ -328,15 +328,27 @@ html.light input,html.light textarea,html.light select{color:#111111}
         const arts = searchData.arts.map(a => {
             const inTitle = a.title.toLowerCase().includes(q);
             const inText = !inTitle && a.text.toLowerCase().includes(q);
-            return (inTitle || inText) ? { a, score: inTitle ? 2 : 1, snip: inText ? snippet(a.text, q) : (a.category || '') } : null;
+            const wpHit = !inTitle && !inText && (searchData.wpHits[q] || []).includes(a.id);
+            return (inTitle || inText || wpHit) ? { a, score: inTitle ? 2 : 1, snip: inText ? snippet(a.text, q) : wpHit ? 'Найдено в тексте статьи' : (a.category || '') } : null;
         }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
+        // Текст статей из Википедии не загружен — ищем в нём (и в метках) на сервере, с задержкой
+        if (q.length >= 3 && !searchData.wpHits[q]) {
+            clearTimeout(wpTimer);
+            wpTimer = setTimeout(() => {
+                const v = '"*' + q.replace(/["\\*%,()]/g, ' ').trim() + '*"';
+                window.Auth.select('wiki_articles?select=id&id=like.wp-*&content=ilike.' + encodeURIComponent(v) + '&limit=20')
+                    .then(rows => { searchData.wpHits[q] = rows.map(r => r.id); if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
+                    .catch(() => { searchData.wpHits[q] = []; });
+            }, 350);
+        }
         const topics = searchData.topics.filter(t => t.title.toLowerCase().includes(q)).slice(0, 8);
         const users = searchData.users.filter(u => u.username.toLowerCase().includes(q)).slice(0, 6);
         const item = (href, icon, title, sub) =>
             `<a href="${href}" class="flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition"><i class="ph ${icon} text-indigo-400 text-lg mt-0.5"></i><span class="min-w-0"><span class="block font-semibold text-slate-100 truncate">${esc(title)}</span>${sub ? `<span class="block text-xs text-slate-500 truncate">${esc(sub)}</span>` : ''}</span></a>`;
         const group = (name, html) => html ? `<div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">${name}</div>${html}` : '';
         const html =
-            group('Статьи вики', arts.map(x => item('/wiki/?a=' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('')) +
+            group('Статьи вики', arts.map(x => item('/wiki/?a=' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('') +
+                item('/wiki/?p=search&q=' + encodeURIComponent($('siteSearchInput').value.trim()), 'ph-magnifying-glass', 'Искать «' + $('siteSearchInput').value.trim() + '» во всех статьях вики', 'по названиям, тексту и меткам')) +
             group('Темы форума', topics.map(t => item('/forum/#topic-' + t.id, 'ph-chat-text', t.title, t.author)).join('')) +
             group('Участники', users.map(u => item('/forum/#user-' + encodeURIComponent(u.username), 'ph-user', u.username, (u.posts || 0) + ' сообщ.')).join(''));
         box.innerHTML = html || '<div class="p-4 text-xs text-slate-500">Ничего не найдено</div>';

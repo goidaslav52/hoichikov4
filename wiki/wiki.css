@@ -401,3 +401,5 @@ html.light body { background: #f6f6f6 !important; }
     .wx-body figure, .wx-body table, .wx-ibox { break-inside: avoid; }
     .wx-lastmod::after { content: " · Источник: Вики hoichikov4.org"; }
 }
+.wx-tagbar { margin-top: 8px; }
+.wx-tagbar i { color: var(--mute); vertical-align: -2px; }
