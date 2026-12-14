@@ -236,7 +236,7 @@ async function sectionTitles() { if (!SECT) { SECT = {}; (await selectAll('wiki_
 async function tagsFor(g, P) {
   const S = await sectionTitles();
   const T = [];
-  const add = t => { t = String(t || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); if (t && t.length <= 80 && !T.some(x => x.toLowerCase() === t.toLowerCase())) T.push(t); };
+  const add = t => { t = String(t || '').replace(/[_,;]/g, ' ').replace(/\s+/g, ' ').trim(); if (t && t.length <= 80 && !T.some(x => x.toLowerCase() === t.toLowerCase())) T.push(t); };
   // путь разделов: «Выборы», «США»
   const chain = []; for (let id = g.sec, k = 0; id && S[id] && k < 10; id = S[id].parent_id, k++) chain.unshift(S[id].title);
   chain.filter(t => t !== 'Из Википедии').forEach(add);
@@ -253,7 +253,7 @@ async function tagsFor(g, P) {
   for (const l of ['ru', 'uk']) if (P[l]) (P[l].categories || []).filter(c => !c.hidden).slice(0, 10).forEach(c => add(c.category));
   return T.slice(0, 20);
 }
-const tagsLine = T => T.length ? `<p class="wk-tags">Метки: ${T.map(escHtml).join(' · ')}</p>` : '';
+const tagsLine = T => T.length ? `<p class="wk-tags">Метки: ${T.map(escHtml).join(', ')}</p>` : '';
 
 // g = { sec, en } (+ ua: украинская версия, если она полнее русской)
 async function importGroup(g) {
