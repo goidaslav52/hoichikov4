@@ -1,0 +1,43 @@
+# Перенос статей из Википедии в раздел «Из Википедии» вики (по кнопке Run workflow).
+# Нужны секреты репозитория WIKI_BOT_USER и WIKI_BOT_PASSWORD — аккаунт-бот вики
+# с правом «управлять» только разделом «Из Википедии».
+name: Wiki import
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'Что переносить: all (всё), redo (перезалить уже перенесённые), step2 (старые выборы Украины, США, Европарламента), countries (выборы стран с 2000), extra (только список ниже)'
+        type: choice
+        options: [all, redo, step2, countries, extra]
+        default: all
+      extra:
+        description: 'Дополнительные статьи: раздел|English title, через ;'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install linkedom
+        run: npm install --no-save --no-package-lock linkedom@0.18.15
+      - name: Import
+        env:
+          WIKI_BOT_USER: ${{ secrets.WIKI_BOT_USER }}
+          WIKI_BOT_PASSWORD: ${{ secrets.WIKI_BOT_PASSWORD }}
+          JOB: ${{ inputs.job }}
+          EXTRA: ${{ inputs.extra }}
+        run: node .github/scripts/wiki-import.mjs "$JOB" "$EXTRA"

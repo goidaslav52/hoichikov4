@@ -1,0 +1,348 @@
+// Перенос статей из Википедии в раздел «Из Википедии» вики сайта.
+// Запускается из GitHub Actions (.github/workflows/wiki-import.yml) кнопкой Run workflow.
+// Входит на сайт аккаунтом-ботом (секреты WIKI_BOT_USER / WIKI_BOT_PASSWORD) и сохраняет статьи
+// обычными функциями вики (wiki_save, wiki_section_save) — права проверяет сервер.
+// Запуск: node .github/scripts/wiki-import.mjs <job> [дополнительные статьи]
+//   job: all | redo | step2 | countries | extra
+//   дополнительные статьи: строки «раздел|English title», через перевод строки или «;»
+import { readFileSync, appendFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { DOMParser, parseHTML } from 'linkedom';
+
+const ROOT = new URL('../../', import.meta.url);
+const AUTH_JS = readFileSync(new URL('js/auth.js', ROOT), 'utf8');
+const SB_URL = AUTH_JS.match(/SUPABASE_URL\s*=\s*'([^']+)'/)[1];
+const SB_KEY = AUTH_JS.match(/SUPABASE_KEY\s*=\s*'([^']+)'/)[1];
+// cleanStyle берём из той же разметки, что и сайт, чтобы стили совпадали с санитайзером
+const ctx = { window: {} };
+vm.runInNewContext(readFileSync(new URL('wiki/markup.js', ROOT), 'utf8'), ctx);
+const { cleanStyle, escHtml } = ctx.window.WikiMarkup;
+const UA = 'hoichikov4-wiki-import/1.0 (https://hoichikov4.org; github.com/goidaslav52/hoichikov4)';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ===================== Сайт =====================
+let TOKEN = null;
+async function rpc(name, params) {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, { method: 'POST',
+      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
+    const data = await res.json().catch(() => null);
+    if (res.ok) return data;
+    if (res.status >= 500 && i < 3) { await sleep(3000 * (i + 1)); continue; }
+    throw new Error((data && data.message) || `Ошибка сервера (${res.status})`);
+  }
+}
+async function select(path) {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: { apikey: SB_KEY } });
+    if (res.ok) return res.json();
+    if (i >= 3) throw new Error(`Ошибка загрузки (${res.status}) ${path}`);
+    await sleep(3000 * (i + 1));
+  }
+}
+async function selectAll(path) {
+  const out = [];
+  for (let off = 0; ; off += 1000) {
+    const rows = await select(`${path}&limit=1000&offset=${off}`);
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+// ===================== Википедия =====================
+const LANGN = { en: 'English', ru: 'Русский', uk: 'Українська' };
+const SRCWORD = { en: 'английская', ru: 'русская', uk: 'украинская' };
+const DROP_HEAD = /^(references|notes|citations|sources|bibliography|further reading|external links|footnotes|explanatory notes|примечания|литература|ссылки|источники|комментарии|примітки|джерела|посилання|література|коментарі|виноски)$/i;
+const RM = ['style','link','script','meta','.mw-editsection','sup.reference','.mw-references-wrap','ol.references','.reflist','.refbegin',
+  '.navbox','.navbox-styles','.vertical-navbox','.ambox','.ombox','.tmbox','.hatnote','.dablink','.shortdescription','.mw-empty-elt','.noprint',
+  '.sistersitebox','.side-box','.portalbox','.portal','#coordinates','.geo-default','.mw-cite-backlink','.printfooter','.catlinks','.authority-control',
+  'table.sidebar','.sidebar','.metadata','.mw-indicators','.navbar','.mbox-small','.box-Update'];
+
+async function api(lang, params) {
+  const u = `https://${lang}.wikipedia.org/w/api.php?format=json&formatversion=2&maxlag=5&` + new URLSearchParams(params);
+  for (let i = 0; i < 5; i++) {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA } });
+      if (r.ok) { const j = await r.json(); if (!(j.error && j.error.code === 'maxlag')) return j; }
+    } catch (e) {}
+    await sleep(2000 * (i + 1));
+  }
+  throw new Error('Википедия недоступна: ' + lang + ' ' + JSON.stringify(params).slice(0, 80));
+}
+async function parse(lang, title) {
+  const j = await api(lang, { action: 'parse', page: title, prop: 'text|langlinks|displaytitle|revid', redirects: 1, disableeditsection: 1, disabletoc: 1 });
+  if (j.error) throw new Error(j.error.info + ' — ' + lang + ':' + title);
+  return j.parse;
+}
+function light(c) {
+  let r, g, b, m;
+  if ((m = c.match(/^#([0-9a-f]{3})$/i))) [r, g, b] = [...m[1]].map(x => parseInt(x + x, 16));
+  else if ((m = c.match(/^#([0-9a-f]{6})/i))) [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+  else if ((m = c.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i))) [r, g, b] = [m[1], m[2], m[3]].map(Number);
+  else return /^(white|ivory|beige|lightyellow|lightgreen|lightblue|lightgray|lightgrey|pink|yellow|silver|gainsboro|whitesmoke|lavender|linen|honeydew|azure|aliceblue|mintcream|seashell|snow|lightcyan|lightpink|khaki|wheat|bisque)$/i.test(c);
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+}
+const unwrap = el => el.replaceWith(...el.childNodes);
+const frag = html => { const { document } = parseHTML('<!doctype html><html><body><div id="r"></div></body></html>'); const r = document.getElementById('r'); r.innerHTML = html; return r; };
+
+function convert(html, lang) {
+  const doc = new DOMParser().parseFromString('<!doctype html><html><body>' + html + '</body></html>', 'text/html');
+  const root = doc.querySelector('.mw-parser-output') || doc.body;
+  root.querySelectorAll(RM.join(',')).forEach(n => n.remove());
+  // разделы со сносками, литературой и ссылками
+  [...root.querySelectorAll('h2, h3')].forEach(h => {
+    if (!h.isConnected || !DROP_HEAD.test(h.textContent.trim())) return;
+    const lvl = +h.tagName[1];
+    const start = h.closest('.mw-heading') || h;
+    let n = start.nextElementSibling;
+    while (n) {
+      const hh = /^H[234]$/.test(n.tagName) ? n : [...n.children].find(c => /^H[234]$/.test(c.tagName));
+      if ((n.classList.contains('mw-heading') || /^H[234]$/.test(n.tagName)) && hh && +hh.tagName[1] <= lvl) break;
+      const nx = n.nextElementSibling; n.remove(); n = nx;
+    }
+    start.remove();
+  });
+  root.querySelectorAll('.mw-heading').forEach(unwrap);
+  root.querySelectorAll('h5,h6').forEach(h => { const n = doc.createElement('h4'); n.append(...h.childNodes); h.replaceWith(n); });
+  // ссылки
+  root.querySelectorAll('a').forEach(a => {
+    let h = a.getAttribute('href') || '';
+    if (/redlink=1|action=edit/.test(h) || a.classList.contains('new')) { unwrap(a); return; }
+    if (h.startsWith('/wiki/')) h = `https://${lang}.wikipedia.org` + h;
+    else if (h.startsWith('./')) h = `https://${lang}.wikipedia.org/wiki/` + h.slice(2);
+    else if (h.startsWith('//')) h = 'https:' + h;
+    if (/^https:\/\/[a-z-]+\.wikipedia\.org\/wiki\/(File|Файл):/i.test(h) && a.querySelector('img')) { unwrap(a); return; }
+    if (!/^(https?:\/\/|#)/.test(h)) { unwrap(a); return; }
+    for (const at of [...a.attributes]) a.removeAttribute(at.name);
+    a.setAttribute('href', h);
+  });
+  // картинки
+  root.querySelectorAll('img').forEach(img => {
+    let s = img.getAttribute('src') || '';
+    if (s.startsWith('//')) s = 'https:' + s;
+    if (!/^https:\/\//.test(s)) { img.remove(); return; }
+    const w = img.getAttribute('width'), alt = img.getAttribute('alt') || '';
+    for (const at of [...img.attributes]) img.removeAttribute(at.name);
+    img.setAttribute('src', s); if (/^\d{2,4}$/.test(w || '')) img.setAttribute('width', w); if (alt) img.setAttribute('alt', alt);
+  });
+  root.querySelectorAll('figure').forEach(f => { const t = f.getAttribute('typeof') || ''; for (const at of [...f.attributes]) f.removeAttribute(at.name);
+    f.setAttribute('class', /Thumb|Frame/.test(t) ? 'wk-fig wk-thumb wk-right' : 'wk-fig wk-plain'); });
+  // таблицы
+  root.querySelectorAll('table').forEach(t => {
+    const ib = t.classList.contains('infobox');
+    for (const at of [...t.attributes]) t.removeAttribute(at.name);
+    if (ib) t.setAttribute('class', 'wk-ibox');
+    else { t.setAttribute('class', 'wk-table'); if (!t.parentElement.closest('table')) { const d = doc.createElement('div'); d.setAttribute('class', 'wk-scroll'); t.replaceWith(d); d.append(t); } }
+  });
+  // лишние атрибуты; цвета оставляем
+  root.querySelectorAll('*').forEach(el => {
+    const tag = el.tagName;
+    for (const at of [...el.attributes]) {
+      const n = at.name;
+      if (tag === 'A' && n === 'href') continue;
+      if (tag === 'IMG' && /^(src|width|alt)$/.test(n)) continue;
+      if ((tag === 'TD' || tag === 'TH') && /^(colspan|rowspan)$/.test(n) && /^\d{1,2}$/.test(at.value)) continue;
+      if (n === 'class' && /^wk-/.test(at.value)) continue;
+      if (n === 'style' && /^(TD|TH|TR|SPAN|DIV)$/.test(tag)) {
+        let st = cleanStyle(at.value);
+        const bg = (st.match(/background-color:([^;]+)/) || [])[1];
+        if (bg && !/(^|;)color:/.test(st) && el.textContent.trim() && light(bg)) st += ';color:#202122';
+        if (st) { el.setAttribute('style', st); continue; }
+      }
+      el.removeAttribute(n);
+    }
+  });
+  root.querySelectorAll('span:not([style])').forEach(unwrap);
+  root.querySelectorAll('div:not([class]):not([style])').forEach(unwrap);
+  root.querySelectorAll('p').forEach(p => { if (!p.textContent.trim() && !p.querySelector('img')) p.remove(); });
+  return root.innerHTML.replace(/<!--[\s\S]*?-->/g, '').replace(/\n\s*\n+/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+const enc = t => t.replace(/ /g, '_').replace(/[%?#"<>\s]/g, c => encodeURIComponent(c));
+async function canon(lang, titles) {
+  const map = {}; const uniq = [...new Set(titles)];
+  for (let i = 0; i < uniq.length; i += 50) {
+    const c = uniq.slice(i, i + 50);
+    const j = await api(lang, { action: 'query', titles: c.join('|'), redirects: 1 }).catch(() => null);
+    if (!j || !j.query) continue;
+    const norm = {}; (j.query.normalized || []).forEach(n => norm[n.from] = n.to);
+    const red = {}; (j.query.redirects || []).forEach(r => red[r.from] = r.to);
+    c.forEach(t => { let x = norm[t] || t; x = red[x] || x; if (x !== t) map[t] = x; });
+  }
+  return map;
+}
+// ссылки ведём на настоящие названия статей (без перенаправлений), адреса в юникоде — так статьи короче
+async function fixLinks(html, lang) {
+  const r = frag(html);
+  const re = new RegExp('^(https://' + lang + '\\.wikipedia\\.org/wiki/)([^#?]+)(#.*)?$');
+  const as = [...r.querySelectorAll('a[href]')].map(a => [a, a.getAttribute('href').match(re)]).filter(x => x[1]);
+  const ts = as.map(([, m]) => { try { return decodeURIComponent(m[2]).replace(/_/g, ' '); } catch (e) { return null; } });
+  const map = await canon(lang, ts.filter(t => t && !/^[^ :]+:/.test(t)));
+  as.forEach(([a, m], i) => {
+    const t = ts[i]; if (!t) return;
+    let h = m[3] || ''; try { h = h ? '#' + enc(decodeURIComponent(h.slice(1))) : ''; } catch (e) {}
+    a.setAttribute('href', m[1] + enc(map[t] || t) + h);
+  });
+  return r.innerHTML;
+}
+const plainLen = html => frag(html).textContent.length;
+const footer = (lang, p) => {
+  const url = `https://${lang}.wikipedia.org/wiki/` + encodeURIComponent(p.title.replace(/ /g, '_'));
+  return `<p class="wk-src">Источник: Википедия (${SRCWORD[lang]} версия), статья «<a href="${url}">${escHtml(p.title)}</a>» (<a href="https://${lang}.wikipedia.org/w/index.php?oldid=${p.revid}">версия, с которой сделан перенос</a>). Текст доступен по <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru">лицензии CC BY-SA 4.0</a>. При переносе убраны сноски, список источников и навигационные шаблоны.</p>`;
+};
+const langsLine = (cur, ids) => { const o = Object.entries(ids).filter(([l]) => l !== cur); return o.length ? `<p class="wk-langs">Другие языки: ${o.map(([l, id]) => `<a href="/wiki/?a=${id}">${LANGN[l]}</a>`).join(' · ')}</p>` : ''; };
+// Исправления текста после переноса: «язык:английское название» → [[было, стало]]
+const FIX = { 'ru:1792 United States presidential election': [['Зелёным цветом', 'Бежевым цветом'], ['зелёным цветом', 'бежевым цветом']] };
+
+// g = { sec, en } (+ ua: украинская версия, если она полнее русской)
+async function importGroup(g) {
+  const out = { key: g.en, saved: [], missing: [], errors: [] };
+  const p0 = await parse('en', g.en);
+  const ll = {}; (p0.langlinks || []).forEach(l => ll[l.lang] = l.title);
+  const P = { en: p0 };
+  for (const l of ['ru', 'uk']) {
+    if (l === 'uk' && !g.ua) continue;
+    if (!ll[l]) { if (l !== 'uk') out.missing.push(l); continue; }
+    try { P[l] = await parse(l, ll[l]); } catch (e) { out.errors.push(l + ': ' + e.message); }
+  }
+  const H = {}; for (const l in P) H[l] = convert(P[l].text, l);
+  if (H.uk && H.ru && plainLen(H.uk) <= plainLen(H.ru) * 1.1) { delete H.uk; delete P.uk; }
+  const ids = {}; for (const l in P) ids[l] = `wp-${l}-${P[l].pageid}`;
+  for (const l in P) {
+    try {
+      let html = langsLine(l, ids) + await fixLinks(H[l], l) + footer(l, P[l]);
+      (FIX[l + ':' + g.en] || []).forEach(([a, b]) => { html = html.split(a).join(b); });
+      if (html.length > 300000) { const r = frag(html); r.querySelectorAll('figure').forEach(f => f.remove()); html = r.innerHTML; }
+      if (html.length > 300000) { out.errors.push(l + ': слишком длинная (' + html.length + ')'); continue; }
+      const exists = (await select('wiki_articles?select=id&id=eq.' + ids[l])).length > 0;
+      await rpc('wiki_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html,
+        p_create: !exists, p_summary: 'Перенос из Википедии (' + l + ', версия ' + P[l].revid + ')' });
+      out.saved.push(ids[l]);
+    } catch (e) { out.errors.push(l + ': ' + e.message); }
+  }
+  return out;
+}
+
+// ===================== Списки =====================
+const C = [
+ ['rossiya','Россия',['{y} Russian presidential election','{y} Russian legislative election']],
+ ['belarus','Беларусь',['{y} Belarusian presidential election','{y} Belarusian parliamentary election']],
+ ['germaniya','Германия',['{y} German federal election']],
+ ['franciya','Франция',['{y} French presidential election','{y} French legislative election']],
+ ['velikobritaniya','Великобритания',['{y} United Kingdom general election']],
+ ['polsha','Польша',['{y} Polish presidential election','{y} Polish parliamentary election']],
+ ['italiya','Италия',['{y} Italian general election']],
+ ['ispaniya','Испания',['{y} Spanish general election']],
+ ['moldova','Молдавия',['{y} Moldovan presidential election','{y} Moldovan parliamentary election']],
+ ['gruziya','Грузия',['{y} Georgian presidential election','{y} Georgian parliamentary election']],
+ ['vengriya','Венгрия',['{y} Hungarian parliamentary election']],
+ ['rumyniya','Румыния',['{y} Romanian presidential election','{y} Romanian legislative election']],
+ ['niderlandy','Нидерланды',['{y} Dutch general election']],
+ ['chehiya','Чехия',['{y} Czech presidential election','{y} Czech parliamentary election']],
+ ['slovakiya','Словакия',['{y} Slovak presidential election','{y} Slovak parliamentary election']],
+ ['avstriya','Австрия',['{y} Austrian presidential election','{y} Austrian legislative election']],
+ ['shveciya','Швеция',['{y} Swedish general election']],
+ ['finlyandiya','Финляндия',['{y} Finnish presidential election','{y} Finnish parliamentary election']],
+ ['norvegiya','Норвегия',['{y} Norwegian parliamentary election']],
+ ['daniya','Дания',['{y} Danish general election']],
+ ['belgiya','Бельгия',['{y} Belgian federal election']],
+ ['portugaliya','Португалия',['{y} Portuguese presidential election','{y} Portuguese legislative election']],
+ ['greciya','Греция',['{y} Greek legislative election']],
+ ['irlandiya','Ирландия',['{y} Irish general election']],
+ ['shveycariya','Швейцария',['{y} Swiss federal election']],
+ ['bolgariya','Болгария',['{y} Bulgarian presidential election','{y} Bulgarian parliamentary election']],
+ ['serbiya','Сербия',['{y} Serbian presidential election','{y} Serbian parliamentary election']],
+ ['horvatiya','Хорватия',['{y} Croatian presidential election','{y} Croatian parliamentary election']],
+ ['litva','Литва',['{y} Lithuanian presidential election','{y} Lithuanian parliamentary election']],
+ ['latviya','Латвия',['{y} Latvian parliamentary election']],
+ ['estoniya','Эстония',['{y} Estonian parliamentary election']],
+ ['turciya','Турция',['{y} Turkish presidential election','{y} Turkish parliamentary election','{y} Turkish general election']],
+ ['armeniya','Армения',['{y} Armenian presidential election','{y} Armenian parliamentary election']],
+ ['azerbaydzhan','Азербайджан',['{y} Azerbaijani presidential election']],
+ ['kazahstan','Казахстан',['{y} Kazakh presidential election']],
+ ['izrail','Израиль',['{y} Israeli legislative election']],
+ ['kanada','Канада',['{y} Canadian federal election']],
+ ['meksika','Мексика',['{y} Mexican general election']],
+ ['braziliya','Бразилия',['{y} Brazilian general election']],
+ ['argentina','Аргентина',['{y} Argentine general election']],
+ ['venesuela','Венесуэла',['{y} Venezuelan presidential election']],
+ ['indiya','Индия',['{y} Indian general election']],
+ ['yaponiya','Япония',['{y} Japanese general election']],
+ ['yuzhnaya-koreya','Южная Корея',['{y} South Korean presidential election']],
+ ['tayvan','Тайвань',['{y} Taiwanese presidential election']],
+ ['indoneziya','Индонезия',['{y} Indonesian presidential election']],
+ ['iran','Иран',['{y} Iranian presidential election']],
+ ['avstraliya','Австралия',['{y} Australian federal election']],
+ ['yuar','ЮАР',['{y} South African general election']]
+];
+async function listFor(from, to) {
+  const cand = [];
+  for (const [id, , pats] of C) for (const p of pats) for (let y = to; y >= from; y--) cand.push({ sec: 'wp-vybory-' + id, en: p.replace('{y}', y) });
+  const ok = new Set();
+  for (let i = 0; i < cand.length; i += 50) {
+    const j = await api('en', { action: 'query', titles: cand.slice(i, i + 50).map(c => c.en).join('|') });
+    (j.query.pages || []).forEach(pg => { if (!pg.missing && !pg.invalid) ok.add(pg.title); });
+  }
+  return cand.filter(c => ok.has(c.en));
+}
+function step2() {
+  const G = [], U = 'wp-vybory-ukraina';
+  ['1991 Ukrainian presidential election', '1994 Ukrainian presidential election', '1999 Ukrainian presidential election', '1990 Ukrainian Supreme Soviet election',
+   '1994 Ukrainian parliamentary election', '1998 Ukrainian parliamentary election', '1991 Ukrainian independence referendum', '2000 Ukrainian constitutional referendum']
+    .forEach(t => G.push({ sec: U, en: t, ua: 1 }));
+  [1999, 1994, 1989, 1984, 1979].forEach(y => G.push({ sec: 'wp-vybory-evroparlament', en: y + ' European Parliament election' }));
+  for (let y = 1996; y >= 1792; y -= 4) G.push({ sec: 'wp-vybory-ssha', en: y + ' United States presidential election' });
+  G.push({ sec: 'wp-vybory-ssha', en: '1788–89 United States presidential election' });
+  return G;
+}
+async function redoList() {
+  const rows = await selectAll('wiki_articles?select=title,sections&id=like.wp-en-*&order=created_at.asc');
+  return rows.map(r => ({ sec: r.sections[0], en: r.title, ua: r.sections[0] === 'wp-vybory-ukraina' ? 1 : 0, force: 1 }));
+}
+async function ensureSections() {
+  const have = new Set((await selectAll('wiki_sections?select=id')).map(s => s.id));
+  for (const [id, title] of C) if (!have.has('wp-vybory-' + id))
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: 'wp-vybory-' + id, p_parent: 'wp-vybory', p_title: title, p_description: '', p_sort: 5, p_create: true, p_kind: 'articles' });
+}
+function extraList(s) {
+  return String(s || '').split(/[\n;]+/).map(x => x.trim()).filter(Boolean).map(x => {
+    const [sec, ...t] = x.split('|'); return { sec: sec.trim(), en: t.join('|').trim(), ua: sec.trim() === 'wp-vybory-ukraina' ? 1 : 0, force: 1 };
+  }).filter(g => /^[a-z0-9_-]{1,80}$/.test(g.sec) && g.en);
+}
+
+// ===================== Запуск =====================
+async function main() {
+  const job = process.argv[2] || 'all';
+  const user = process.env.WIKI_BOT_USER, pass = process.env.WIKI_BOT_PASSWORD;
+  if (!user || !pass) throw new Error('Нет секретов WIKI_BOT_USER и WIKI_BOT_PASSWORD');
+  const login = await rpc('wiki_login', { p_username: user, p_password: pass });
+  if (!login || !login.token) throw new Error('Не удалось войти: ' + JSON.stringify(login));
+  TOKEN = login.token;
+  try {
+    let G = [];
+    if (job === 'all' || job === 'redo') G.push(...await redoList());
+    if (job === 'all' || job === 'step2') G.push(...step2());
+    if (job === 'all' || job === 'countries') { await ensureSections(); G.push(...await listFor(2000, new Date().getUTCFullYear())); }
+    G.push(...extraList(process.argv[3]));
+    const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
+    const have = new Set((await selectAll('wiki_articles?select=title&id=like.wp-en-*')).map(r => r.title));
+    console.log(`Статей в очереди: ${G.length}`);
+    const log = []; let k = 0;
+    const worker = async () => { while (k < G.length) { const i = k++, g = G[i];
+      if (!g.force && have.has(g.en)) { log.push({ key: g.en, skip: 1 }); continue; }
+      let r; try { r = await importGroup(g); } catch (e) { r = { key: g.en, fatal: e.message }; }
+      log.push(r);
+      console.log(`[${i + 1}/${G.length}] ${g.en}: ${r.fatal ? 'ОШИБКА ' + r.fatal : (r.saved.join(', ') || '—') + (r.errors.length ? ' | ' + r.errors.join('; ') : '')}`);
+    } };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    const saved = log.reduce((n, r) => n + (r.saved ? r.saved.length : 0), 0);
+    const bad = log.filter(r => r.fatal || (r.errors && r.errors.length));
+    const sum = `## Перенос из Википедии (${job})\n\nГрупп: ${G.length}, пропущено (уже есть): ${log.filter(r => r.skip).length}, сохранено страниц: ${saved}, с ошибками: ${bad.length}\n\n` +
+      bad.map(r => `- ${r.key}: ${r.fatal || r.errors.join('; ')}`).join('\n') + '\n';
+    console.log(sum);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, sum);
+  } finally {
+    await rpc('wiki_logout', { p_token: TOKEN }).catch(() => {});
+  }
+}
+main().catch(e => { console.error(e.message); process.exit(1); });
