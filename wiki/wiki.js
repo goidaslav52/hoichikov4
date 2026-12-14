@@ -960,7 +960,15 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         if (!art) {
             const f = findArt(id);
             if (f) { history.replaceState(null, '', artUrl(f)); id = f; art = S.arts[f]; }
-            else return viewMissing(id);
+            else {
+                // Статью могли создать после открытия вики — перечитываем список один раз
+                S.reloaded = S.reloaded || {};
+                if (S.reloaded[id]) return viewMissing(id);
+                S.reloaded[id] = true;
+                page.innerHTML = '<p class="wx-muted">Загрузка…</p>';
+                const want = location.href;
+                return load().then(() => { if (location.href === want) viewArticle(id); }).catch(() => viewMissing(id));
+            }
         }
         if (art.content === undefined) {
             page.innerHTML = '<p class="wx-muted">Загрузка…</p>';
