@@ -102,7 +102,7 @@
     // Ссылки на Википедию: если статья уже перенесена — ведём к нам, иначе помечаем «Вики»
     function wikiLinks(root) {
         root.querySelectorAll('a[href^="https://"]').forEach(a => {
-            if (a.closest('.wk-src')) return;
+            if (a.closest('.wk-src') || !a.textContent.trim()) return;
             const m = a.getAttribute('href').match(/^https:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/([^#?]+)(#.*)?$/);
             if (!m) return;
             let t;

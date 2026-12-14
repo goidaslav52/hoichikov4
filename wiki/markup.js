@@ -15,6 +15,24 @@
         'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'LINK', 'META', 'BASE', 'FRAME', 'FRAMESET', 'AUDIO', 'VIDEO', 'HEAD', 'TITLE']);
     const CLASS_OK = /^(wk-[a-z0-9-]+)( wk-[a-z0-9-]+)*$/;
 
+    // Разрешённые стили: только цвета и размеры (цвета партий, легенды карт из Википедии)
+    const STYLE_TAGS = new Set(['TD', 'TH', 'TR', 'SPAN', 'DIV']);
+    const COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/i;
+    function cleanStyle(v) {
+        const out = [];
+        String(v || '').split(';').forEach(d => {
+            const i = d.indexOf(':');
+            if (i < 0) return;
+            let p = d.slice(0, i).trim().toLowerCase();
+            const val = d.slice(i + 1).replace(/!important/i, '').trim();
+            if (p === 'background') p = 'background-color';
+            if (/^(background-color|color|border-color)$/.test(p) && COLOR_RE.test(val)) out.push(p + ':' + val);
+            else if (/^(width|height)$/.test(p) && /^\d{1,3}(\.\d+)?(px|em|%)$/.test(val)) out.push(p + ':' + val);
+            else if (p === 'display' && /^(inline-block|block)$/.test(val)) out.push(p + ':' + val);
+        });
+        return out.join(';');
+    }
+
     function cleanNode(parent) {
         [...parent.childNodes].forEach(child => {
             if (child.nodeType === 3) return;
@@ -32,6 +50,11 @@
                     || ((tag === 'TD' || tag === 'TH') && (name === 'colspan' || name === 'rowspan') && /^\d{1,2}$/.test(val))
                     || (name === 'class' && CLASS_OK.test(val))
                     || name === 'alt' || name === 'title';
+                if (name === 'style' && STYLE_TAGS.has(tag)) {
+                    const st = cleanStyle(val);
+                    if (st) child.setAttribute('style', st); else child.removeAttribute('style');
+                    return;
+                }
                 if (!ok) child.removeAttribute(attr.name);
             });
         });
@@ -303,5 +326,5 @@
             .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80);
     }
 
-    window.WikiMarkup = { sanitize, wikiToHtml, htmlToWiki, slug, escHtml };
+    window.WikiMarkup = { sanitize, wikiToHtml, htmlToWiki, slug, escHtml, cleanStyle };
 })();
