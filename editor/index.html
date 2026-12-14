@@ -165,6 +165,7 @@ input[type=number]{width:72px}
     <tr><td>Двойной клик по краю зоны</td><td>Новая вершина; Alt+клик — удалить вершину</td></tr>
     <tr><td>F</td><td>Режим фронта: двигай вершины и юнитов черновиком, смотри результат, Enter или «Подтвердить» — всё пойдёт вместе</td></tr>
     <tr><td>W</td><td>Вода: кликни по морю — территории перестанут на нём рисоваться</td></tr>
+    <tr><td>[ ]</td><td>Меньше / больше выделенные юниты. Или тяни жёлтый уголок у юнита</td></tr>
     <tr><td>K</td><td>Ключ выбранным объектам на текущей секунде</td></tr>
     <tr><td>P</td><td>Вид через камеру</td></tr>
     <tr><td>Ctrl+G / Ctrl+Shift+G</td><td>Сгруппировать / разгруппировать. Клик по члену группы — вся группа, Alt+клик — один</td></tr>
@@ -542,7 +543,7 @@ function draw(){if(!P)return;
     if(selIds.size==1)st.pts.forEach(p=>{c.fillStyle=on?'#f2c230':'#fff';c.fillRect(p[0]-6*px,p[1]-6*px,12*px,12*px);c.strokeStyle='#000';c.lineWidth=1.5*px;c.strokeRect(p[0]-6*px,p[1]-6*px,12*px,12*px)})}
    if(o.type=='unit'){if(o.keys.length>1){c.strokeStyle='rgba(242,194,48,.75)';c.setLineDash([5*px,5*px]);c.beginPath();o.keys.forEach((k,i)=>i?c.lineTo(k.x,k.y):c.moveTo(k.x,k.y));c.stroke();c.setLineDash([]);
      c.fillStyle='#f2c230';o.keys.forEach(k=>{c.beginPath();c.arc(k.x,k.y,4*px,0,7);c.fill()})}
-    const st=stateOf(o,T),m=(o.spread||0)*1.25;c.strokeStyle=keyAt(o,T)?'#f2c230':'#fff';c.lineWidth=2*px;c.strokeRect(st.x-o.size*.6-m,st.y-o.size*.45-m*.6,o.size*1.2+2*m,o.size*.9+1.2*m)}
+    const st=stateOf(o,T),m=(o.spread||0)*1.25;c.strokeStyle=keyAt(o,T)?'#f2c230':'#fff';c.lineWidth=2*px;c.strokeRect(st.x-o.size*.6-m,st.y-o.size*.45-m*.6,o.size*1.2+2*m,o.size*.9+1.2*m);const hx=st.x+o.size*.6+m,hy=st.y+o.size*.45+m*.6;c.fillStyle='#f2c230';c.fillRect(hx-7*px,hy-7*px,14*px,14*px);c.strokeStyle='#000';c.lineWidth=1.5*px;c.strokeRect(hx-7*px,hy-7*px,14*px,14*px)}
    if(o.type=='arrow'||o.type=='line'){c.strokeStyle='rgba(255,255,255,.7)';c.setLineDash([5*px,5*px]);c.beginPath();crPts(o.pts).forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.stroke();c.setLineDash([]);
     if(selIds.size==1)o.pts.forEach((p,i)=>{c.fillStyle=i==o.pts.length-1?'#e0402f':'#fff';c.beginPath();c.arc(p[0],p[1],7*px,0,7);c.fill();c.strokeStyle='#000';c.lineWidth=1.5*px;c.stroke()})}
    if(o.type=='label'||o.type=='boom'){c.beginPath();c.arc(o.x,o.y,o.type=='boom'?o.size*.6:o.size*.35,0,7);c.stroke()}
@@ -570,6 +571,7 @@ function draw(){if(!P)return;
 }
 
 // ---------- hit testing ----------
+function hitSize(w){const tol=11/xf().s;for(const o of selArr()){if(o.type!='unit'||!visible(o,T))continue;const st=stateOf(o,T),m=(o.spread||0)*1.25,hx=st.x+o.size*.6+m,hy=st.y+o.size*.45+m*.6;if(Math.abs(w[0]-hx)<tol&&Math.abs(w[1]-hy)<tol)return o}return null}
 function hitHandle(w){const o=sel1();if(!o)return null;const tol=11/xf().s;
  if(o.type=='zone'&&visible(o,T)){const pts=stateOf(o,T).pts;for(let i=0;i<pts.length;i++)if(Math.hypot(pts[i][0]-w[0],pts[i][1]-w[1])<tol)return{o,v:i}}
  if(o.type=='arrow'||o.type=='line')for(let i=o.pts.length-1;i>=0;i--)if(Math.hypot(o.pts[i][0]-w[0],o.pts[i][1]-w[1])<tol*1.2)return{o,p:i};
@@ -633,6 +635,7 @@ cv.addEventListener('pointerdown',e=>{
  if(playing)pause();
  if(tool=='select'){
   const zs=sel1();if(zs&&zs.type=='zone'&&vMode!='move'&&visible(zs,T)){if(vMode=='add'){if(!insertVertex(zs,w))toast('Кликни ближе к линии границы')}else{const h=hitHandle(w);if(h&&h.v!=null)deleteVertex(zs,h.v);else toast('Кликни прямо по точке')}buildOpts();return}
+  const hs=hitSize(w);if(hs){snap();const st=stateOf(hs,T);drag={mode:'usize',start:w,o:hs,c:[st.x,st.y],d0:Math.max(10,Math.hypot(w[0]-st.x,w[1]-st.y)),items:selArr().filter(x=>x.type=='unit').map(x=>({o:x,s:x.size})),moved:false};return}
   const h=hitHandle(w);
   if(h){if(e.altKey&&h.v!=null){deleteVertex(h.o,h.v);buildOpts();return}
    if(e.altKey&&h.p!=null){if(h.o.pts.length>2){snap();h.o.pts.splice(h.p,1);save();draw()}return}
@@ -670,6 +673,7 @@ cv.addEventListener('pointermove',e=>{
  if(!drag)return;
  if(drag.mode=='pan'){const X=xf();view.x=drag.vx-(e.clientX-drag.sx)/X.s;view.y=drag.vy-(e.clientY-drag.sy)/X.s;draw();return}
  const dx=w[0]-drag.start[0],dy=w[1]-drag.start[1];drag.moved=true;
+ if(drag.mode=='usize'){const k=clamp(Math.hypot(w[0]-drag.c[0],w[1]-drag.c[1])/drag.d0,.1,10);drag.items.forEach(it=>it.o.size=Math.max(10,Math.round(it.s*k)));$('#hint').textContent='Размер: '+drag.o.size;draw();return}
  if(drag.mode=='camdot'){if(Math.hypot(dx,dy)*xf().s>5){const ki=drag.ki;snap();const k=camKey(T);drag={mode:'cammove',start:drag.start,o:{...k},k,moved:true}}return}
  if(drag.mode=='cammove'){drag.k.x=drag.o.x+dx;drag.k.y=drag.o.y+dy;draw();return}
  if(drag.mode=='camsize'){const k=drag.k;k.w=clamp(2*Math.max(Math.abs(w[0]-k.x),Math.abs(w[1]-k.y)*16/9),300,P.world.w*3);draw();return}
@@ -695,6 +699,7 @@ cv.addEventListener('pointerup',e=>{
  if(!drag)return;const d=drag;drag=null;
  if(d.mode=='pan')return;
  if(d.mode=='camdot'){setT(P.camera[d.ki].t);return}
+ if(d.mode=='usize'){$('#hint').textContent=HINTS[tool]||'';if(!d.moved)undoS.pop();save();refreshAll();return}
  if(!d.moved){undoS.pop();if(d.fe)FE.hist.pop();draw();return}
  if(d.fe){if(!d.items||d.items.every(it=>it.o.type=='unit'||it.o.type=='zone'))undoS.pop();buildOpts();save();draw();drawTl();return}
  if(d.mode=='move'&&(d.walk||d.walkZ)){let t1=T;for(const it of d.items){const o=it.o,pv=PREVIEW[o.id];if(!pv)continue;
@@ -850,6 +855,7 @@ function projPanel(p){const nIc=Object.keys(ICONS).length;
  <div class="btns"><button data-ms="0.5">Меньше ×0.5</button><button data-ms="1.5">×1.5</button><button data-ms="2">Больше ×2</button><button data-ms="3">×3</button></div>
  <div class="row"><label for="p_mw">Ширина, px</label><span style="display:flex;gap:6px"><input id="p_mw" type="number" min="500" step="100" value="${P.world.w}" style="width:100px"><button id="p_mwgo">Применить</button></span></div>
  <h3>Стороны</h3>${P.factions.map((f,i)=>`<div class="mini"><input type="color" data-fc="${i}" value="${esc(f.c)}"><input data-fn="${i}" value="${esc(f.n)}" style="flex:1"><button data-fd="${i}">×</button></div>`).join('')}<div class="btns"><button id="p_fadd">+ Сторона</button></div>
+ <h3>Юниты</h3><div class="row"><label>Размер всех</label><span style="display:flex;gap:6px"><button id="p_usm">− меньше</button><button id="p_ubg">+ больше</button></span></div><p class="note">Меняет размер всех юнитов на карте и новых тоже.</p>
  <h3>Иконки</h3><p class="note">Загружено: ${nIc}. Набор HOI4 (.json) или свои PNG — перекрашиваются в цвет стороны.</p>
  <div class="row"><label for="i_style">Стиль</label><select id="i_style"><option value="game" ${!['3d','flat'].includes(P.iconStyle)?'selected':''}>Как в игре</option><option value="flat" ${P.iconStyle=='flat'?'selected':''}>Плоские</option><option value="3d" ${P.iconStyle=='3d'?'selected':''}>С обводкой</option></select></div>
  ${Object.keys(ICONS).some(k=>k.startsWith('hoi4_'))?'<p class="note">Иконки Hearts of Iron IV © Paradox Interactive. Фанатский инструмент, не связан с Paradox.</p>':''}
@@ -858,6 +864,7 @@ function projPanel(p){const nIc=Object.keys(ICONS).length;
  <div class="btns"><button id="a_load">Загрузить аудио</button>${AU.buf?'<button id="a_fit">Длина = аудио</button><button id="a_clr">Убрать</button>':''}</div>
  <h3>Даты</h3>${P.dates.map((d,i)=>`<div class="mini"><span>${d.t.toFixed(1)} с — ${esc(d.text)}</span><button data-dd="${i}">×</button></div>`).join('')||'<p class="note">Пока нет. Внизу: впиши дату и «Дата сюда».</p>'}
  <h3>Файл</h3><p class="note">Работа сохраняется в этом браузере сама. «Сохранить» вверху — файл проекта .json.</p>`;
+ {const sc=k=>{const u=P.objects.filter(o=>o.type=='unit');snap();u.forEach(o=>o.size=Math.max(10,Math.round(o.size*k)));P.unitSize=Math.max(20,Math.round((P.unitSize||150)*k));save();draw();toast('Юниты: ×'+k.toFixed(2))};$('#p_usm').onclick=()=>sc(1/1.15);$('#p_ubg').onclick=()=>sc(1.15)}
  $('#p_dur').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){P.duration=v;save();drawTl()}};
  $('#p_wm').oninput=e=>{P.watermark=e.target.value;save();draw()};
  $('#p_bg').onclick=()=>pick('image/*',f=>{const r=new FileReader();r.onload=()=>loadBg(r.result,true);r.readAsDataURL(f)});
@@ -1081,6 +1088,7 @@ window.addEventListener('keydown',e=>{
  if(e.key=='Home')setT(0);if(e.key=='End')setT(P.duration);if(e.key==',')$('#t_pk').click();if(e.key=='.')$('#t_nk').click();
  const map={v:'select',h:'hand',c:'camera',u:'unit',a:'arrow',z:'zone',e:'fx',t:'label',w:'water'};if(map[e.code.replace('Key','').toLowerCase()])setTool(map[e.code.replace('Key','').toLowerCase()]);
  if(e.code=='KeyP')$('#t_cam').click();
+ if(e.code=='BracketLeft'||e.code=='BracketRight'){const u=selArr().filter(o=>o.type=='unit');if(u.length){snap();const k=e.code=='BracketRight'?1.1:1/1.1;u.forEach(o=>o.size=Math.max(10,Math.round(o.size*k)));save();refreshAll();toast('Размер: '+u[0].size)}}
  if(e.code=='KeyK'){const a=selArr().filter(o=>o.keys&&visible(o,T));if(a.length){snap();a.forEach(o=>ensureKey(o,T));save();refreshAll();toast('Ключ на '+T.toFixed(2)+' с')}}
 });
 window.addEventListener('keyup',e=>{if(e.code=='Space'&&!e.target.matches('input,select,textarea')){const held=performance.now()-(window._spT||0);spaceDown=false;if(held<250&&!drag)togglePlay()}});
