@@ -397,6 +397,54 @@ async function wikidataInfo(titles) {
   for (const t in info) info[t].kind = kind[info[t].q] || '';
   return info;
 }
+// Собирает людей и партии из инфобоксов и таблиц всех перенесённых статей о выборах
+async function collectPeople() {
+  const rows = await selectAll('wiki_articles?select=id,title,content,sections&id=like.wp-en-*');
+  const re = /^https:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/;
+  const cnt = {};
+  for (const r of rows) {
+    const sec = (r.sections || [])[0] || '';
+    if (!/^wp-vybory-/.test(sec)) continue;
+    const root = frag(r.content || '');
+    const seen = new Set();
+    root.querySelectorAll('.wk-ibox a[href], .wk-table a[href]').forEach(a => {
+      const m = (a.getAttribute('href') || '').match(re); if (!m) return;
+      let t; try { t = decodeURIComponent(m[1]).replace(/_/g, ' '); } catch (e) { return; }
+      if (/^[^ :]+:/.test(t) || seen.has(t)) return; seen.add(t);
+      const c = cnt[t] || (cnt[t] = { n: 0, ib: 0, secs: {} }); c.n++; if (a.closest('.wk-ibox')) c.ib++;
+      c.secs[sec] = (c.secs[sec] || 0) + 1;
+    });
+  }
+  return { rows, cnt };
+}
+async function peopleList() {
+  const { cnt } = await collectPeople();
+  const info = await wikidataInfo(Object.keys(cnt));
+  const S = await sectionTitles();
+  const G = [];
+  for (const [t, x] of Object.entries(info)) {
+    if (x.kind !== 'person' && x.kind !== 'party') continue;
+    if (/^Independent (politician|candidate)/i.test(t)) continue;
+    const c = cnt[t] || Object.values(cnt)[0]; if (!cnt[t]) continue;
+    const src = Object.entries(c.secs).sort((a, b) => b[1] - a[1])[0][0];
+    const slug = src.replace(/^wp-vybory-/, '');
+    const root = x.kind === 'person' ? 'wp-persony' : 'wp-partii';
+    G.push({ en: t, sec: root + '-' + slug, root, ctitle: (S[src] || {}).title || slug, ua: slug === 'ukraina' ? 1 : 0, ib: c.ib, n: c.n });
+  }
+  G.sort((a, b) => (b.ib > 0) - (a.ib > 0) || b.n - a.n);
+  return G;
+}
+async function ensurePeopleSections(G) {
+  const S = await sectionTitles();
+  const mk = async (id, parent, title, sort) => {
+    if (S[id]) return;
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' });
+    S[id] = { title, parent_id: parent };
+  };
+  await mk('wp-partii', 'iz-vikipedii', 'Партии', 2);
+  await mk('wp-persony', 'iz-vikipedii', 'Персоны', 3);
+  for (const g of G) await mk(g.sec, g.root, g.ctitle, ['ukraina', 'ssha', 'evroparlament'].indexOf(g.sec.replace(/^wp-(persony|partii)-/, '')) >= 0 ? 0 : 5);
+}
 async function scanPeople() {
   const rows = await selectAll('wiki_articles?select=id,title,content&id=like.wp-en-*');
   const re = /^https:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/;
@@ -430,6 +478,7 @@ async function scanPeople() {
 async function main() {
   const job = process.argv[2] || 'all';
   if (job === 'scan') return scanPeople();
+  const limit = +((process.argv[3] || '').match(/^\s*(\d+)\s*$/) || [])[1] || 0;
   const user = process.env.WIKI_BOT_USER, pass = process.env.WIKI_BOT_PASSWORD;
   if (!user || !pass) throw new Error('Нет секретов WIKI_BOT_USER и WIKI_BOT_PASSWORD');
   const login = await rpc('wiki_login', { p_username: user, p_password: pass });
@@ -440,9 +489,11 @@ async function main() {
     if (job === 'all' || job === 'redo') G.push(...await redoList());
     if (job === 'all' || job === 'step2') G.push(...step2());
     if (job === 'all' || job === 'countries') { await ensureSections(); G.push(...await listFor(2000, new Date().getUTCFullYear())); }
-    G.push(...extraList(process.argv[3]));
+    if (job === 'people') { const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`); await ensurePeopleSections(P); G.push(...P); }
+    else G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAll('wiki_articles?select=title&id=like.wp-en-*')).map(r => r.title));
+    if (limit) G = G.filter(g => g.force || !have.has(g.en)).slice(0, limit);
     console.log(`Статей в очереди: ${G.length}`);
     const log = []; let k = 0;
     const worker = async () => { while (k < G.length) { const i = k++, g = G[i];

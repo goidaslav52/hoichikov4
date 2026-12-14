@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'Что переносить: all (всё), redo (перезалить уже перенесённые), step2 (старые выборы Украины, США, Европарламента), countries (выборы стран с 2000), extra (только список ниже), scan (оценить, сколько партий и людей упоминается; ничего не сохраняет)'
+        description: 'Что переносить: all (всё), redo (перезалить уже перенесённые), step2 (старые выборы Украины, США, Европарламента), countries (выборы стран с 2000), extra (только список ниже), scan (оценить, сколько партий и людей упоминается; ничего не сохраняет), people (перенести людей и партии из статей о выборах; в поле ниже можно указать предел, например 1500)'
         type: choice
-        options: [all, redo, step2, countries, extra, scan]
+        options: [all, redo, step2, countries, extra, scan, people]
         default: all
       extra:
-        description: 'Дополнительные статьи: раздел|English title, через ;'
+        description: 'Для extra: раздел|English title, через ; Для people: сколько статей перенести за запуск (число)'
         required: false
         default: ''
 
