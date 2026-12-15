@@ -462,14 +462,26 @@ const TOPICS = [
       'Eurasianism', 'Pan-Europeanism', 'Euroscepticism', 'Atlanticism', 'Pan-Arabism', 'Zionism', 'Separatism', 'Federalism', 'Imperialism', 'Colonialism', 'Anti-imperialism']],
     ['wp-ideologii-avtoritarnye', 'Авторитаризм и диктатура', ['Authoritarianism', 'Totalitarianism', 'Fascism', 'Nazism', 'Autocracy', 'Military dictatorship', 'Theocracy', 'Absolute monarchy', 'Personality cult']],
     ['wp-ideologii-drugie', 'Другие течения', ['Populism', 'Right-wing populism', 'Left-wing populism', 'Green politics', 'Environmentalism', 'Feminism', 'Pacifism', 'Technocracy', 'Globalism',
-      'Political spectrum', 'Left–right political spectrum', 'Political compass', 'Ideology']]]],
+      'Political spectrum', 'Left–right political spectrum', 'Political compass', 'Ideology']],
+    ['wp-ideologii-ponyatiya', 'Политические понятия', ['Democracy', 'Liberal democracy', 'Direct democracy', 'Representative democracy', 'Republic', 'Monarchy', 'Constitutional monarchy',
+      'Parliamentary system', 'Presidential system', 'Semi-presidential republic', 'Dictatorship', 'Oligarchy', 'Plutocracy', 'Separation of powers', 'Rule of law', 'Human rights', 'Civil liberties',
+      'Sovereignty', 'Nation state', 'Federation', 'Confederation', 'Unitary state', 'Political party', 'One-party state', 'Two-party system', 'Multi-party system', 'Coalition government',
+      'Opposition (politics)', 'Lobbying', 'Propaganda', 'Civil society', 'Geopolitics', 'Realism (international relations)', 'Balance of power (international relations)', 'Superpower', 'Great power',
+      'Communist state', 'Socialist state', 'Social class', 'Class conflict', 'Bourgeoisie', 'Proletariat', 'Dictatorship of the proletariat', 'Vanguardism', 'Revisionism (Marxism)']]]],
   ['wp-ekonomika', 'Экономические системы', 4.5, [
+    ['wp-ekonomika-kapitalizm', 'Капитализм', ['Capitalism', 'History of capitalism', 'Criticism of capitalism', 'Free market', 'Laissez-faire', 'Crony capitalism', 'Welfare capitalism',
+      'Finance capitalism', 'Industrial capitalism', 'Merchant capitalism', 'Late capitalism', 'Varieties of capitalism', 'Anglo-Saxon model', 'Nordic model', 'Rhine capitalism', 'Anarcho-capitalism',
+      'Neoliberalism', 'Capital (economics)', 'Capital accumulation', 'Wage labour', 'Profit (economics)', 'Free trade', 'Private sector', 'Entrepreneurship', 'Joint-stock company', 'Stock exchange',
+      'Corporation', 'Industrial Revolution', 'Capitalist mode of production (Marxist theory)', 'Das Kapital', 'The Wealth of Nations', 'The Protestant Ethic and the Spirit of Capitalism',
+      'Capitalism, Socialism and Democracy', 'Adam Smith', 'Friedrich Hayek', 'Milton Friedman', 'Ludwig von Mises', 'Joseph Schumpeter', 'Ayn Rand', 'Creative destruction']],
     ['wp-ekonomika-sistemy', 'Системы хозяйства', ['Economic system', 'Capitalism', 'Market economy', 'Planned economy', 'Command economy', 'Mixed economy', 'Socialist economics', 'Market socialism',
       'State capitalism', 'Social market economy', 'Welfare state', 'Laissez-faire', 'Corporatism', 'Mercantilism', 'Feudalism', 'Traditional economy', 'Economy of the Soviet Union', 'New Economic Policy']],
     ['wp-ekonomika-shkoly', 'Экономические школы', ['Keynesian economics', 'Monetarism', 'Austrian school of economics', 'Chicago school of economics', 'Marxian economics', 'Classical economics',
       'Neoclassical economics', 'Supply-side economics', 'Physiocracy', 'Institutional economics', 'Behavioral economics', 'Modern monetary theory']],
     ['wp-ekonomika-ponyatiya', 'Понятия и политика', ['Inflation', 'Hyperinflation', 'Privatization', 'Nationalization', 'Free trade', 'Protectionism', 'Globalization', 'Central bank', 'Progressive tax',
-      'Universal basic income', 'Shock therapy (economics)', 'Austerity', 'Great Depression', 'Stagflation']]]]
+      'Universal basic income', 'Shock therapy (economics)', 'Austerity', 'Great Depression', 'Stagflation', 'Gross domestic product', 'Supply and demand', 'Money', 'Market (economics)',
+      'Monopoly', 'Oligopoly', 'Competition (economics)', 'Trade union', 'Labour movement', 'Means of production', 'Private property', 'Collectivization', 'Cooperative', 'Tax', 'Government debt',
+      'Unemployment', 'Recession', 'Economic growth', 'Gold standard', 'Bretton Woods system', 'Surplus value', 'Labor theory of value', 'Invisible hand', 'Economic inequality', 'Five-year plans of the Soviet Union']]]]
 ];
 async function topicsList(root) {
   const T = TOPICS.filter(([id]) => !root || id === root);
@@ -757,7 +769,9 @@ const WIDE = [
   ['wp-organizacii', 'Международные организации', 'Q484652', 60, 'Международная организация'],
   ['wp-istoriya-dogovory', 'Договоры', 'Q131569', 30, 'Договор'],
   ['wp-istoriya-srazheniya', 'Сражения', 'Q178561', 60, 'Сражение'],
-  ['wp-gosudarstva-konstitucii', 'Конституции', 'Q7755', 30, 'Конституция']
+  ['wp-gosudarstva-konstitucii', 'Конституции', 'Q7755', 30, 'Конституция'],
+  ['wp-ideologii-esche', 'Ещё идеологии и течения', 'Q12909644', 25, 'Идеология'],
+  ['wp-ideologii-formy', 'Формы правления', 'Q1307214', 25, 'Форма правления']
 ];
 async function wideList() {
   const G = [];
@@ -774,7 +788,7 @@ async function wideList() {
     let n = 0;
     for (const b of rows) {
       let t; try { t = decodeURIComponent(b.article.value.split('/wiki/')[1]).replace(/_/g, ' '); } catch (e) { continue; }
-      G.push({ en: t, sec, ctitle: title, root: sec.startsWith('wp-gosudarstva') ? 'wp-gosudarstva' : sec === 'wp-organizacii' ? 'iz-vikipedii' : 'wp-istoriya', tag, ua: 0 }); n++;
+      G.push({ en: t, sec, ctitle: title, root: sec === 'wp-organizacii' ? 'iz-vikipedii' : sec.split('-').slice(0, 2).join('-'), tag, ua: 0 }); n++;
     }
     console.log(`${title} (${tag}): ${n}`);
   }
@@ -824,7 +838,9 @@ async function main() {
     if (job === 'regions' || job === 'cities+regions' || job === 'hourly') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
     // раз в час: после городов и регионов — оставшиеся люди и партии из статей о выборах
     if (job === 'hourly') { const P = await peopleList(); await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...P); }
-    if (job === 'wide' || job === 'hourly') { const L = await wideList(); await ensureWideSections(L); G.push(...L); }
+    // more: сначала всё про капитализм (просьба Степана), потом остальные темы
+    if (job === 'more') { await ensureTopicSections(); const T = await topicsList(); const k = g => g.sec === 'wp-ekonomika-kapitalizm' ? 0 : 1; G.push(...T.sort((a, b) => k(a) - k(b))); }
+    if (job === 'wide' || job === 'hourly' || job === 'more') { const L = await wideList(); await ensureWideSections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
