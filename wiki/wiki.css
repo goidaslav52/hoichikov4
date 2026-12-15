@@ -412,3 +412,6 @@ html.light body { background: #f6f6f6 !important; }
 .wx-fold > summary::-webkit-details-marker { display: none; }
 .wx-fold > summary::before { content: '▸'; display: inline-block; width: 16px; color: var(--mute); font-size: 11px; }
 .wx-fold[open] > summary::before { content: '▾'; }
+/* Полосы мест в инфобоксах («15 / 17»): серая дорожка, цветная часть — доля мест, как в Википедии */
+.wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { background: #3d3d3d; border: 1px solid #5a5a5a; margin-top: 2px; overflow: hidden; }
+html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { background: #ddd; border-color: #c8ccd1; }
