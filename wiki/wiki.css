@@ -415,3 +415,8 @@ html.light body { background: #f6f6f6 !important; }
 /* Полосы мест в инфобоксах («15 / 17»): серая дорожка, цветная часть — доля мест, как в Википедии */
 .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { background: #3d3d3d; border: 1px solid #5a5a5a; margin-top: 2px; overflow: hidden; }
 html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { background: #ddd; border-color: #c8ccd1; }
+/* Картинки из Википедии: рамки обрезки (width/height в px) не переносятся как надо — вписываем фото в блок, подпись идёт под ним */
+.wx-body .wk-ibox div:has(img) { width: auto !important; height: auto !important; max-width: 100%; }
+.wx-body div[style*="height:"]:has(img) { height: auto !important; }
+.wx-body div[style*="width:"]:has(> img) { max-width: 100%; }
+.wx-body .wk-ibox img { max-width: 100%; height: auto; }

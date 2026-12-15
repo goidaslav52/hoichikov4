@@ -623,23 +623,23 @@ async function citiesList() {
     const j = await api('en', { action: 'query', titles: titles.slice(i, i + 50).join('|'), prop: 'pageprops', ppprop: 'wikibase_item' });
     (j.query.pages || []).forEach(pg => { if (pg.pageprops && pg.pageprops.wikibase_item) qOf[pg.pageprops.wikibase_item] = byTitle[pg.title]; });
   }
-  const q = `SELECT DISTINCT ?country ?city ?article ?pop ?cap WHERE {
-  VALUES ?country { ${Object.keys(qOf).map(x => 'wd:' + x).join(' ')} }
-  { ?country wdt:P36 ?city . BIND(1 AS ?cap) }
-  UNION
-  { VALUES ?type { wd:Q515 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q174844 wd:Q5119 wd:Q1093829 wd:Q748149 wd:Q22865 }
-    ?city wdt:P31 ?type ; wdt:P17 ?country ; wdt:P1082 ?pop . FILTER(?pop >= 1000000) }
+  const vals = Object.keys(qOf).map(x => 'wd:' + x).join(' ');
+  const capRows = await sparql(`SELECT DISTINCT ?country ?article ?cap WHERE {
+  hint:Query hint:optimizer "None" .
+  VALUES ?country { ${vals} }
+  ?country wdt:P36 ?city . BIND(1 AS ?cap)
   ?article schema:about ?city ; schema:isPartOf <https://en.wikipedia.org/> .
-}`;
-  let j = null;
-  for (let k = 0; k < 4 && !j; k++) {
-    try {
-      const r = await fetch('https://query.wikidata.org/sparql', { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'query=' + encodeURIComponent(q) });
-      if (r.ok) j = await r.json(); else console.log('Викиданные: ' + r.status);
-    } catch (e) { console.log('Викиданные: ' + e.message); }
-    if (!j) await sleep(10000);
-  }
-  if (!j) throw new Error('Викиданные не ответили');
+}`);
+  const bigRows = await sparql(`SELECT DISTINCT ?country ?article ?pop WHERE {
+  hint:Query hint:optimizer "None" .
+  VALUES ?country { ${vals} }
+  ?city wdt:P17 ?country .
+  ?city wdt:P1082 ?pop . FILTER(?pop >= 1000000)
+  VALUES ?type { wd:Q515 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q174844 wd:Q5119 wd:Q1093829 wd:Q748149 wd:Q22865 }
+  ?city wdt:P31 ?type .
+  ?article schema:about ?city ; schema:isPartOf <https://en.wikipedia.org/> .
+}`).catch(e => { console.log('Города-миллионники: ' + e.message); return []; });
+  const j = { results: { bindings: capRows.concat(bigRows) } };
   const C = {};
   for (const b of j.results.bindings) {
     const ru = qOf[b.country.value.split('/').pop()]; if (!ru) continue;
@@ -718,6 +718,7 @@ async function countryQs(names) {
 async function regionsList() {
   const qOf = await countryQs(REGION_COUNTRIES);
   const rows = await sparql(`SELECT DISTINCT ?country ?article WHERE {
+  hint:Query hint:optimizer "None" .
   VALUES ?country { ${Object.keys(qOf).map(x => 'wd:' + x).join(' ')} }
   ?country wdt:P150 ?reg . FILTER NOT EXISTS { ?reg wdt:P576 [] }
   ?article schema:about ?reg ; schema:isPartOf <https://en.wikipedia.org/> .
@@ -771,8 +772,8 @@ async function main() {
       const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
       await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
     if (job === 'figures') { const L = await figuresList(); await ensurePeopleSections(L).catch(e => console.log('Разделы: ' + e.message)); G.push(...L); }
-    if (job === 'regions' || job === 'cities+regions') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
     if (job === 'cities' || job === 'cities+regions') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
+    if (job === 'regions' || job === 'cities+regions') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
