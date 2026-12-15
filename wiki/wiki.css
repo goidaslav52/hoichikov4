@@ -406,3 +406,9 @@ html.light body { background: #f6f6f6 !important; }
 }
 .wx-tagbar { margin-top: 8px; }
 .wx-tagbar i { color: var(--mute); vertical-align: -2px; }
+
+/* «Все разделы»: раздел с подразделами сворачивается стрелкой */
+.wx-fold > summary { list-style: none; cursor: pointer; }
+.wx-fold > summary::-webkit-details-marker { display: none; }
+.wx-fold > summary::before { content: '▸'; display: inline-block; width: 16px; color: var(--mute); font-size: 11px; }
+.wx-fold[open] > summary::before { content: '▾'; }

@@ -325,6 +325,8 @@
         return out.join('');
     }
     const treeOpen = new Set(JSON.parse(ls.get('wiki_tree_open') || '[]'));
+    // свёрнутые вручную разделы (даже если открыт раздел внутри них)
+    const treeClosed = new Set(JSON.parse(ls.get('wiki_tree_closed') || '[]'));
     function renderTree() {
         const cur = new URLSearchParams(location.search).get('s');
         const curArt = S.arts[new URLSearchParams(location.search).get('a')];
@@ -336,7 +338,7 @@
             if (!list.length) return '';
             return '<ul>' + list.map(s => {
                 const kids = children(s.id).length;
-                const open = treeOpen.has(s.id) || active.has(s.id);
+                const open = treeOpen.has(s.id) || (active.has(s.id) && !treeClosed.has(s.id));
                 return `<li><div class="tw">${kids ? `<button type="button" data-tree="${esc(s.id)}" aria-label="${open ? 'Свернуть' : 'Развернуть'}">${open ? '▾' : '▸'}</button>` : '<button type="button" tabindex="-1" aria-hidden="true"></button>'}` +
                     `<a href="${esc(secUrl(s.id))}"${s.id === cur ? ' class="on"' : ''}>${esc(s.title)}</a></div>${kids && open ? walk(s.id) : ''}</li>`;
             }).join('') + '</ul>';
@@ -347,8 +349,9 @@
         const b = e.target.closest('button[data-tree]');
         if (!b) return;
         const id = b.dataset.tree;
-        if (treeOpen.has(id)) treeOpen.delete(id); else treeOpen.add(id);
+        if (b.getAttribute('aria-label') === 'Свернуть') { treeOpen.delete(id); treeClosed.add(id); } else { treeOpen.add(id); treeClosed.delete(id); }
         ls.set('wiki_tree_open', JSON.stringify([...treeOpen]));
+        ls.set('wiki_tree_closed', JSON.stringify([...treeClosed]));
         renderTree();
     });
 
@@ -1514,18 +1517,28 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
 
     function viewSections() {
         setTitle('Все разделы');
+        // Разделы с подразделами сворачиваются стрелкой; что свёрнуто, помнит браузер
+        const shut = new Set(JSON.parse(ls.get('wiki_secs_shut') || '[]'));
         const walk = (pid, depth) => {
             const list = children(pid);
             if (!list.length) return '';
-            return '<ul style="list-style:none;padding-left:' + (depth ? 20 : 0) + 'px;margin:0">' + list.map(s =>
-                `<li style="padding:3px 0"><a href="${esc(secUrl(s.id))}"${depth ? '' : ' style="font-weight:700"'}>${esc(s.title)}</a> <span class="wx-muted wx-small">(${isMedia(s.id) ? secCountText(s.id) : secCount(s.id)})</span>${walk(s.id, depth + 1)}</li>`
-            ).join('') + '</ul>';
+            return '<ul style="list-style:none;padding-left:' + (depth ? 20 : 0) + 'px;margin:0">' + list.map(s => {
+                const head = `<a href="${esc(secUrl(s.id))}"${depth ? '' : ' style="font-weight:700"'}>${esc(s.title)}</a> <span class="wx-muted wx-small">(${isMedia(s.id) ? secCountText(s.id) : secCount(s.id)})</span>`;
+                const kids = walk(s.id, depth + 1);
+                return kids
+                    ? `<li style="padding:3px 0"><details class="wx-fold" data-sec="${esc(s.id)}"${shut.has(s.id) ? '' : ' open'}><summary>${head}</summary>${kids}</details></li>`
+                    : `<li style="padding:3px 0 3px 16px">${head}</li>`;
+            }).join('') + '</ul>';
         };
         const free = shownArts().filter(a => !a.sections.length);
         page.innerHTML = `<h1 class="wx-h1">Все разделы</h1><p class="wx-muted wx-small" style="margin-top:8px">Разделы и подразделы вики. Число в скобках — статьи вместе с подразделами (в медиа-разделах — видео).</p>
 <div class="wx-row">${canManage(secLevel([])) ? `<a class="wx-btn wx-pri" href="${link({ p: 'newsection' })}"><i class="ph ph-plus"></i> Новый раздел верхнего уровня</a>` : `<a class="wx-btn" href="${link({ p: 'newsection' })}">Предложить раздел</a>`}</div>
 <div class="wx-box" style="background:none">${walk(null, 0) || '<span class="wx-muted">Разделов пока нет</span>'}</div>
 ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free.length})</h2><ul>${free.map(a => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}`;
+        page.querySelectorAll('details.wx-fold').forEach(d => d.addEventListener('toggle', () => {
+            if (d.open) shut.delete(d.dataset.sec); else shut.add(d.dataset.sec);
+            ls.set('wiki_secs_shut', JSON.stringify([...shut]));
+        }));
     }
 
     // Свои предложения (для страницы «Мои предложения» и для работы внутри предложенного раздела)
