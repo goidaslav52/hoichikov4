@@ -248,6 +248,7 @@ async function tagsFor(g, P) {
   // путь разделов: «Выборы», «США»
   const chain = []; for (let id = g.sec, k = 0; id && S[id] && k < 10; id = S[id].parent_id, k++) chain.unshift(S[id].title);
   chain.filter(t => t !== 'Из Википедии').forEach(add);
+  if (g.tag) add(g.tag);
   const en = g.en || '';
   if (/referendum/i.test(en)) add('Референдум');
   else if (/European Parliament/i.test(en)) add('Выборы в Европейский парламент');
@@ -612,6 +613,56 @@ async function scanPeople() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, sum);
 }
 
+// ===================== Крупные города: столицы всех стран и города от 1 млн жителей (Викиданные) =====================
+async function citiesList() {
+  // страны из WORLD → их элементы Викиданных
+  const R = await resolve(WORLD.map(([en]) => en));
+  const byTitle = {}; WORLD.forEach(([en, ru]) => { if (R[en]) byTitle[R[en]] = ru; });
+  const titles = Object.keys(byTitle), qOf = {};
+  for (let i = 0; i < titles.length; i += 50) {
+    const j = await api('en', { action: 'query', titles: titles.slice(i, i + 50).join('|'), prop: 'pageprops', ppprop: 'wikibase_item' });
+    (j.query.pages || []).forEach(pg => { if (pg.pageprops && pg.pageprops.wikibase_item) qOf[pg.pageprops.wikibase_item] = byTitle[pg.title]; });
+  }
+  const q = `SELECT DISTINCT ?country ?city ?article ?pop ?cap WHERE {
+  VALUES ?country { ${Object.keys(qOf).map(x => 'wd:' + x).join(' ')} }
+  { ?country wdt:P36 ?city . BIND(1 AS ?cap) }
+  UNION
+  { ?city wdt:P17 ?country ; wdt:P1082 ?pop . FILTER(?pop >= 1000000) ?city wdt:P31/wdt:P279* wd:Q515 . }
+  ?article schema:about ?city ; schema:isPartOf <https://en.wikipedia.org/> .
+}`;
+  let j = null;
+  for (let k = 0; k < 4 && !j; k++) {
+    try {
+      const r = await fetch('https://query.wikidata.org/sparql', { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'query=' + encodeURIComponent(q) });
+      if (r.ok) j = await r.json(); else console.log('Викиданные: ' + r.status);
+    } catch (e) { console.log('Викиданные: ' + e.message); }
+    if (!j) await sleep(10000);
+  }
+  if (!j) throw new Error('Викиданные не ответили');
+  const C = {};
+  for (const b of j.results.bindings) {
+    const ru = qOf[b.country.value.split('/').pop()]; if (!ru) continue;
+    let t; try { t = decodeURIComponent(b.article.value.split('/wiki/')[1]).replace(/_/g, ' '); } catch (e) { continue; }
+    const c = C[t] || (C[t] = { en: t, ru, cap: 0, pop: 0 });
+    if (b.cap) { c.cap = 1; c.ru = ru; }
+    if (b.pop) c.pop = Math.max(c.pop, +b.pop.value || 0);
+  }
+  const L = Object.values(C).sort((a, b) => b.cap - a.cap || b.pop - a.pop);
+  console.log(`Городов: ${L.length}, из них столиц: ${L.filter(c => c.cap).length}`);
+  return L.map(c => ({ en: c.en, sec: 'wp-goroda-' + slugOf(c.ru), root: 'wp-goroda', ctitle: c.ru, ua: c.ru === 'Украина' ? 1 : 0, tag: c.cap ? 'Столица' : 'Город-миллионник' }));
+}
+async function ensureCitySections(G) {
+  const S = await sectionTitles();
+  const mk = async (id, parent, title, sort) => {
+    if (S[id]) return;
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+    S[id] = { title, parent_id: parent };
+  };
+  await mk('wp-goroda', 'iz-vikipedii', 'Города', 3.5);
+  for (const g of G) await mk(g.sec, 'wp-goroda', g.ctitle, ['ukraina', 'rossiya', 'ssha'].indexOf(g.sec.replace(/^wp-goroda-/, '')) >= 0 ? 0 : 5);
+}
+
 // ===================== Запуск =====================
 // Несколько параллельных частей (matrix в GitHub Actions): часть SHARD из SHARDS берёт каждую SHARDS-ю статью очереди
 const SHARDS = Math.max(1, +process.env.SHARDS || 1), SHARD = Math.min(SHARDS - 1, +process.env.SHARD || 0);
@@ -637,6 +688,7 @@ async function main() {
     if (job === 'all' || job === 'people') {
       const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
       await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
+    if (job === 'cities') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
