@@ -690,6 +690,61 @@ async function figuresList() {
   return G;
 }
 
+// ===================== Регионы первого уровня (штаты, области, земли, провинции) у крупных стран =====================
+const REGION_COUNTRIES = ['США','Россия','Украина','Китай','Индия','Бразилия','Германия','Франция','Великобритания','Италия','Испания','Польша','Нидерланды','Бельгия','Швеция','Румыния','Чехия','Австрия','Португалия','Греция','Япония','Канада','Австралия','Мексика','Аргентина','Индонезия','Турция','Саудовская Аравия','ЮАР','Южная Корея','Беларусь','Казахстан'];
+async function sparql(q) {
+  let j = null;
+  for (let k = 0; k < 4 && !j; k++) {
+    try {
+      const r = await fetch('https://query.wikidata.org/sparql', { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'query=' + encodeURIComponent(q) });
+      if (r.ok) j = await r.json(); else console.log('Викиданные: ' + r.status);
+    } catch (e) { console.log('Викиданные: ' + e.message); }
+    if (!j) await sleep(10000);
+  }
+  if (!j) throw new Error('Викиданные не ответили');
+  return j.results.bindings;
+}
+async function countryQs(names) {
+  const want = WORLD.filter(([, ru]) => names.includes(ru));
+  const R = await resolve(want.map(([en]) => en));
+  const byTitle = {}; want.forEach(([en, ru]) => { if (R[en]) byTitle[R[en]] = ru; });
+  const titles = Object.keys(byTitle), qOf = {};
+  for (let i = 0; i < titles.length; i += 50) {
+    const j = await api('en', { action: 'query', titles: titles.slice(i, i + 50).join('|'), prop: 'pageprops', ppprop: 'wikibase_item' });
+    (j.query.pages || []).forEach(pg => { if (pg.pageprops && pg.pageprops.wikibase_item) qOf[pg.pageprops.wikibase_item] = byTitle[pg.title]; });
+  }
+  return qOf;
+}
+async function regionsList() {
+  const qOf = await countryQs(REGION_COUNTRIES);
+  const rows = await sparql(`SELECT DISTINCT ?country ?article WHERE {
+  VALUES ?country { ${Object.keys(qOf).map(x => 'wd:' + x).join(' ')} }
+  ?country wdt:P150 ?reg . FILTER NOT EXISTS { ?reg wdt:P576 [] }
+  ?article schema:about ?reg ; schema:isPartOf <https://en.wikipedia.org/> .
+}`);
+  const G = [], seen = new Set(), per = {};
+  for (const b of rows) {
+    const ru = qOf[b.country.value.split('/').pop()]; if (!ru) continue;
+    let t; try { t = decodeURIComponent(b.article.value.split('/wiki/')[1]).replace(/_/g, ' '); } catch (e) { continue; }
+    if (seen.has(t)) continue; seen.add(t); per[ru] = (per[ru] || 0) + 1;
+    G.push({ en: t, sec: 'wp-regiony-' + slugOf(ru), root: 'wp-regiony', ctitle: ru, ua: ru === 'Украина' ? 1 : 0, tag: 'Регион', order: REGION_COUNTRIES.indexOf(ru) });
+  }
+  G.sort((a, b) => a.order - b.order);
+  console.log('Регионов: ' + G.length + ' (' + Object.entries(per).map(([k, v]) => k + ' ' + v).join(', ') + ')');
+  return G;
+}
+async function ensureRegionSections(G) {
+  const S = await sectionTitles();
+  const mk = async (id, parent, title, sort) => {
+    if (S[id]) return;
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+    S[id] = { title, parent_id: parent };
+  };
+  await mk('wp-regiony', 'iz-vikipedii', 'Регионы', 3.6);
+  for (const g of G) await mk(g.sec, 'wp-regiony', g.ctitle, ['ukraina', 'rossiya', 'ssha'].indexOf(g.sec.replace(/^wp-regiony-/, '')) >= 0 ? 0 : 5);
+}
+
 // ===================== Запуск =====================
 // Несколько параллельных частей (matrix в GitHub Actions): часть SHARD из SHARDS берёт каждую SHARDS-ю статью очереди
 const SHARDS = Math.max(1, +process.env.SHARDS || 1), SHARD = Math.min(SHARDS - 1, +process.env.SHARD || 0);
@@ -716,7 +771,8 @@ async function main() {
       const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
       await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
     if (job === 'figures') { const L = await figuresList(); await ensurePeopleSections(L).catch(e => console.log('Разделы: ' + e.message)); G.push(...L); }
-    if (job === 'cities') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
+    if (job === 'regions' || job === 'cities+regions') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
+    if (job === 'cities' || job === 'cities+regions') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
