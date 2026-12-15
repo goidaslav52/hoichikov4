@@ -41,12 +41,25 @@
     }
     // Статьи из Википедии: читаем вторую базу и основную (там ещё лежат перенесённые раньше),
     // одинаковый адрес берём из второй
+    // Сервер отдаёт не больше 1000 строк за раз: без своего limit читаем страницами
+    async function paged(fn, path) {
+        if (/[?&]limit=/.test(path)) return fn(path);
+        const out = [];
+        for (let off = 0; off < 100000; off += 1000) {
+            const rows = await fn(path + (path.includes('?') ? '&' : '?') + 'limit=1000&offset=' + off);
+            out.push(...rows);
+            if (rows.length < 1000) break;
+        }
+        return out;
+    }
     async function selectWp(path) {
-        const [b, a] = await Promise.all([select2(path).catch(() => []), select(path).catch(() => [])]);
+        const [b, a] = await Promise.all([paged(select2, path).catch(() => []), paged(select, path).catch(() => [])]);
         if (!b.length) return a;
-        if (!a.length || !('id' in b[0])) return b;
-        const seen = new Set(b.map(r => r.id));
-        return b.concat(a.filter(r => !seen.has(r.id)));
+        if (!('id' in b[0])) return b;
+        // страницы могут пересечься, если порядок не строгий: одинаковый адрес берём один раз
+        const seen = new Set(), out = [];
+        b.concat(a).forEach(r => { if (!seen.has(r.id)) { seen.add(r.id); out.push(r); } });
+        return out;
     }
     // Поиск по статьям из Википедии: во второй базе по названию и меткам, в основной — по тексту
     async function findWp(needle, limit) {
