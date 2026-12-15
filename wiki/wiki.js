@@ -119,11 +119,13 @@
     }
     // Список статей из Википедии в разделах (без текста); true — если что-то пришлось загрузить
     async function ensureWpSecs(ids) {
-        const need = ids.filter(id => (S.wpCounts[id] || 0) > 0 && !S.wpSecLoaded.has(id));
+        // wp_counts хранит «раздел|язык», поэтому тут проверяем только, грузили ли раздел
+        const need = ids.filter(id => !S.wpSecLoaded.has(id));
         for (let i = 0; i < need.length; i += 30) {
             const part = need.slice(i, i + 30);
-            addWp(await Auth.selectWp('wiki_articles?select=' + WP_META + '&sections=ov.' + encodeURIComponent('{' + part.join(',') + '}') + '&order=title.asc'));
-            part.forEach(x => S.wpSecLoaded.add(x));
+            try {
+                addWp(await Auth.selectWp('wiki_articles?select=' + WP_META + '&sections=ov.' + encodeURIComponent('{' + part.map(x => '"' + x + '"').join(',') + '}') + '&order=title.asc'));
+            } finally { part.forEach(x => S.wpSecLoaded.add(x)); }
         }
         return need.length > 0;
     }
@@ -1511,6 +1513,8 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
             setTitle('Раздел: ' + s.title);
             page.innerHTML = `<h1 class="wx-h1">Раздел: ${esc(s.title)}</h1><p class="wx-muted">Загрузка статей…</p>`;
             const want = location.href;
+            S.wpSecTry = S.wpSecTry || {};
+            if ((S.wpSecTry[id] = (S.wpSecTry[id] || 0) + 1) > 2) S.wpSecLoaded.add(id);
             ensureWpSecs([id]).then(() => { if (location.href === want) viewSection(id); })
                 .catch(e => { S.wpSecLoaded.add(id); if (location.href === want) { toast(e.message, true); viewSection(id); } });
             return;
