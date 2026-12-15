@@ -772,8 +772,10 @@ async function main() {
       const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
       await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
     if (job === 'figures') { const L = await figuresList(); await ensurePeopleSections(L).catch(e => console.log('Разделы: ' + e.message)); G.push(...L); }
-    if (job === 'cities' || job === 'cities+regions') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
-    if (job === 'regions' || job === 'cities+regions') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
+    if (job === 'cities' || job === 'cities+regions' || job === 'hourly') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
+    if (job === 'regions' || job === 'cities+regions' || job === 'hourly') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
+    // раз в час: после городов и регионов — оставшиеся люди и партии из статей о выборах
+    if (job === 'hourly') { const P = await peopleList(); await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...P); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
