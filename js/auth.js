@@ -6,6 +6,10 @@
     // Вторая база: статьи, перенесённые из Википедии (адрес wp-…), только чтение
     const WP2_URL = 'https://gbcisbwtygpferoxrxvl.supabase.co';
     const WP2_KEY = 'sb_publishable_0otwgIs9eBCeI-wJF9MXpQ_bycLofuR';
+    // Третья база: туда пишутся новые статьи из Википедии, когда вторая заполнилась
+    const WP3_URL = 'https://krlvvyhjsdixprkkoyzb.supabase.co';
+    const WP3_KEY = 'sb_publishable_jhEcl4qo2O1R0eoPfEwq5w_hYyajBDl';
+    const WPS = [[WP2_URL, WP2_KEY], [WP3_URL, WP3_KEY]];
     const STORAGE_KEY = 'hoichikov4_session';
     const ROLE_LABEL = { admin: 'Администратор', editor: 'Редактор', user: 'Участник', banned: 'Заблокирован' };
     const ROLE_ICON = { admin: 'ph-shield-check text-amber-400', editor: 'ph-pencil-simple-line text-emerald-400' };
@@ -34,18 +38,35 @@
         return res.json();
     }
 
+    // select2/rpc2 читают сразу вторую и третью базы (у каждой статьи один адрес, она лежит только в одной из них)
     async function select2(path) {
-        const res = await fetch(`${WP2_URL}/rest/v1/${path}`, { headers: { apikey: WP2_KEY } });
-        if (!res.ok) throw new Error(`Ошибка загрузки (${res.status})`);
-        return res.json();
+        const parts = await Promise.all(WPS.map(([url, key], i) => fetch(`${url}/rest/v1/${path}`, { headers: { apikey: key } })
+            .then(res => { if (!res.ok) throw new Error(`Ошибка загрузки (${res.status})`); return res.json(); })
+            .catch(e => { if (i === 0) throw e; return []; })));
+        return [].concat(...parts);
     }
     async function rpc2(name, params) {
-        const res = await fetch(`${WP2_URL}/rest/v1/rpc/${name}`, {
-            method: 'POST', headers: { apikey: WP2_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {})
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok) throw new Error((data && data.message) || `Ошибка сервера (${res.status})`);
-        return data;
+        const parts = await Promise.all(WPS.map(async ([url, key], i) => {
+            try {
+                const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
+                    method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {})
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok) throw new Error((data && data.message) || `Ошибка сервера (${res.status})`);
+                return data;
+            } catch (e) { if (i === 0) throw e; return null; }
+        }));
+        // числа (wp_total) складываем, объекты (wp_counts) складываем по ключам
+        return parts.slice(1).reduce((acc, d) => {
+            if (d == null) return acc;
+            if (typeof acc === 'number' || typeof d === 'number') return (+acc || 0) + (+d || 0);
+            if (acc && typeof acc === 'object' && typeof d === 'object' && !Array.isArray(d)) {
+                const out = Object.assign({}, acc);
+                for (const k in d) out[k] = (+out[k] || 0) + (+d[k] || 0);
+                return out;
+            }
+            return acc;
+        }, parts[0]);
     }
     // Статьи из Википедии: читаем вторую базу и основную (там ещё лежат перенесённые раньше),
     // одинаковый адрес берём из второй
@@ -88,7 +109,7 @@
     }
 
     const Auth = {
-        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, ROLE_LABEL, rpc, rpc2, select, select2, selectWp, findWp,
+        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, WP3_URL, WP3_KEY, ROLE_LABEL, rpc, rpc2, select, select2, selectWp, findWp,
         token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },

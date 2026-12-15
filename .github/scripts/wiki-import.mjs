@@ -16,6 +16,13 @@ const SB_KEY = AUTH_JS.match(/SUPABASE_KEY\s*=\s*'([^']+)'/)[1];
 // Вторая база: сюда пишутся статьи из Википедии (wp_save проверяет вход бота через основную базу)
 const WP2_URL = AUTH_JS.match(/WP2_URL\s*=\s*'([^']+)'/)[1];
 const WP2_KEY = AUTH_JS.match(/WP2_KEY\s*=\s*'([^']+)'/)[1];
+// Третья база: новые статьи пишутся туда, когда вторая дошла до MAX_MB
+const WP3_URL = AUTH_JS.match(/WP3_URL\s*=\s*'([^']+)'/)[1];
+const WP3_KEY = AUTH_JS.match(/WP3_KEY\s*=\s*'([^']+)'/)[1];
+// db: false — основная, true или 2 — вторая, 3 — третья
+const dbUrl = db => db === 3 ? WP3_URL : db ? WP2_URL : SB_URL;
+const dbKey = db => db === 3 ? WP3_KEY : db ? WP2_KEY : SB_KEY;
+let WPT = 2; // куда сейчас пишем статьи
 // cleanStyle берём из той же разметки, что и сайт, чтобы стили совпадали с санитайзером
 const ctx = { window: {} };
 vm.runInNewContext(readFileSync(new URL('wiki/markup.js', ROOT), 'utf8'), ctx);
@@ -27,8 +34,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let TOKEN = null;
 async function rpc(name, params, db2) {
   for (let i = 0; ; i++) {
-    const res = await fetch(`${db2 ? WP2_URL : SB_URL}/rest/v1/rpc/${name}`, { method: 'POST',
-      headers: { apikey: db2 ? WP2_KEY : SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
+    const res = await fetch(`${dbUrl(db2)}/rest/v1/rpc/${name}`, { method: 'POST',
+      headers: { apikey: dbKey(db2), 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
     const data = await res.json().catch(() => null);
     if (res.ok) return data;
     if (res.status >= 500 && i < 3) { await sleep(3000 * (i + 1)); continue; }
@@ -37,7 +44,7 @@ async function rpc(name, params, db2) {
 }
 async function select(path, db2) {
   for (let i = 0; ; i++) {
-    const res = await fetch(`${db2 ? WP2_URL : SB_URL}/rest/v1/${path}`, { headers: { apikey: db2 ? WP2_KEY : SB_KEY } });
+    const res = await fetch(`${dbUrl(db2)}/rest/v1/${path}`, { headers: { apikey: dbKey(db2) } });
     if (res.ok) return res.json();
     if (i >= 3) throw new Error(`Ошибка загрузки (${res.status}) ${path}`);
     await sleep(3000 * (i + 1));
@@ -53,7 +60,7 @@ async function selectAll(path, db2, page = 1000) {
 }
 // Статьи из Википедии лежат во второй базе и (перенесённые раньше) в основной; одинаковый адрес — из второй
 async function selectAllWp(path, page) {
-  const b = await selectAll(path, true, page), seen = new Set(b.map(r => r.id));
+  const b = (await selectAll(path, 2, page)).concat(await selectAll(path, 3, page)), seen = new Set(b.map(r => r.id));
   return b.concat((await selectAll(path, false, page)).filter(r => !seen.has(r.id)));
 }
 
@@ -285,7 +292,7 @@ async function importGroup(g) {
       (FIX[l + ':' + g.en] || []).forEach(([a, b]) => { html = html.split(a).join(b); });
       if (html.length > 295000) html = shrink(html, l, P[l].title);
       if (html.length > 300000) { out.errors.push(l + ': слишком длинная (' + html.length + ')'); continue; }
-      await rpc('wp_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html }, true);
+      await rpc('wp_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html }, WPT);
       out.saved.push(ids[l]);
     } catch (e) { out.errors.push(l + ': ' + e.message); }
   }
@@ -832,6 +839,16 @@ async function main() {
   const login = await rpc('wiki_login', { p_username: user, p_password: pass });
   if (!login || !login.token) throw new Error('Не удалось войти: ' + JSON.stringify(login));
   TOKEN = login.token;
+  // check3: проверить, что третья база отвечает и принимает запись бота
+  if (job === 'check3') {
+    if (SHARD !== 0) return;
+    console.log('Третья база: статей ' + await rpc('wp_total', {}, 3) + ', размер ' + Math.round(+await rpc('wp_size', {}, 3) / 1048576) + ' МБ');
+    await rpc('wp_save', { p_token: TOKEN, p_id: 'wp-xx-0', p_title: 'Проверка', p_sections: ['test'], p_infobox: null, p_content: '<p>test</p>' }, 3);
+    console.log('Запись: ' + JSON.stringify(await select('wiki_articles?select=id,title&id=eq.wp-xx-0', 3)));
+    await rpc('wp_delete', { p_token: TOKEN, p_id: 'wp-xx-0' }, 3);
+    console.log('Удаление: ' + JSON.stringify(await select('wiki_articles?select=id&id=eq.wp-xx-0', 3)) + ' — третья база работает');
+    return;
+  }
   try {
     // all: сначала копируем уже перенесённое из основной базы во вторую, потом новое
     if (job === 'migrate' || job === 'all') await migrate();
@@ -864,7 +881,11 @@ async function main() {
     const MAX_MB = +process.env.MAX_MB || 450; let full = false, lastCheck = 0;
     const tooBig = async () => {
       if (Date.now() - lastCheck < 60000) return full; lastCheck = Date.now();
-      try { const b = await rpc('wp_size', {}, true); full = +b > MAX_MB * 1048576; if (full) console.log(`База дошла до ${Math.round(+b / 1048576)} МБ — останавливаюсь`); } catch (e) {}
+      try {
+        const b = await rpc('wp_size', {}, WPT); full = +b > MAX_MB * 1048576;
+        if (full && WPT === 2) { console.log(`Вторая база дошла до ${Math.round(+b / 1048576)} МБ — пишу в третью`); WPT = 3; full = false; lastCheck = 0; }
+        else if (full) console.log(`Третья база дошла до ${Math.round(+b / 1048576)} МБ — останавливаюсь`);
+      } catch (e) {}
       return full;
     };
     const worker = async () => { while (k < G.length) { if (await tooBig()) break; const i = k++, g = G[i];

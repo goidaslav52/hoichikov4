@@ -13,7 +13,7 @@ on:
       job:
         description: 'Что переносить: all (всё по порядку), migrate (скопировать уже перенесённые из основной базы во вторую), redo (перезалить уже перенесённые), step2 (старые выборы Украины, США, Европарламента), countries (выборы стран с 2000), world (обзор и последние выборы каждой страны мира), topics (механизмы выборов, идеологии, экономические системы), people (люди и партии из статей о выборах), extra (только список ниже), scan (оценка, ничего не сохраняет)'
         type: choice
-        options: [all, migrate, redo, step2, countries, world, topics, people, extra, scan, cities, figures, regions, cities+regions, hourly, wide, more]
+        options: [all, migrate, redo, step2, countries, world, topics, people, extra, scan, cities, figures, regions, cities+regions, hourly, wide, more, check3]
         default: all
       extra:
         description: 'Для extra: раздел|English title, через ; Для people: сколько статей перенести за запуск (число)'
