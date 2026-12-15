@@ -436,7 +436,7 @@ async function ensureWorldSections(G) {
   const S = await sectionTitles();
   for (const g of G) if (!S[g.sec]) {
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: g.sec, p_parent: 'wp-vybory', p_title: g.ctitle, p_description: '', p_sort: 5, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[g.sec] = { title: g.ctitle, parent_id: 'wp-vybory' };
   }
 }
@@ -481,7 +481,7 @@ async function ensureTopicSections(root) {
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   for (const [id, title, sort, subs] of TOPICS) {
@@ -577,7 +577,7 @@ async function ensurePeopleSections(G) {
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   await mk('wp-partii', 'iz-vikipedii', 'Партии', 2);
@@ -657,7 +657,7 @@ async function ensureCitySections(G) {
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   await mk('wp-goroda', 'iz-vikipedii', 'Города', 3.5);
@@ -739,7 +739,7 @@ async function ensureRegionSections(G) {
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   await mk('wp-regiony', 'iz-vikipedii', 'Регионы', 3.6);
@@ -785,7 +785,7 @@ async function ensureWideSections(G) {
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
     await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
-      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+      .catch(e => { if (!/существ|exist|уже есть|duplicate/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   await mk('wp-gosudarstva', 'iz-vikipedii', 'Государства', 3.4);
