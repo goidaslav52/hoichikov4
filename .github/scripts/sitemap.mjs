@@ -68,7 +68,8 @@ for (const a of arts) {
     add('/wiki/a/' + encodeURIComponent(a.id) + '/', { lastmod: lm, changefreq: 'weekly', priority: '0.8' });
 }
 if (latest) urls[1].lastmod = latest;
-for (const s of secs) add('/wiki/?s=' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
+// Разделы «Из Википедии» — списки закрытых от индексации копий, в карту сайта не идут
+for (const s of secs) if (!/^(wp-|iz-vikipedii$)/.test(s.id)) add('/wiki/?s=' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
 for (const u of users) if (u.edits > 0) add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
 
 // ===================== Готовые страницы статей =====================
