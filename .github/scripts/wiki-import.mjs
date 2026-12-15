@@ -627,7 +627,8 @@ async function citiesList() {
   VALUES ?country { ${Object.keys(qOf).map(x => 'wd:' + x).join(' ')} }
   { ?country wdt:P36 ?city . BIND(1 AS ?cap) }
   UNION
-  { ?city wdt:P17 ?country ; wdt:P1082 ?pop . FILTER(?pop >= 1000000) ?city wdt:P31/wdt:P279* wd:Q515 . }
+  { VALUES ?type { wd:Q515 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q174844 wd:Q5119 wd:Q1093829 wd:Q748149 wd:Q22865 }
+    ?city wdt:P31 ?type ; wdt:P17 ?country ; wdt:P1082 ?pop . FILTER(?pop >= 1000000) }
   ?article schema:about ?city ; schema:isPartOf <https://en.wikipedia.org/> .
 }`;
   let j = null;
