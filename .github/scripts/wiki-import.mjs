@@ -746,6 +746,54 @@ async function ensureRegionSections(G) {
   for (const g of G) await mk(g.sec, 'wp-regiony', g.ctitle, ['ukraina', 'rossiya', 'ssha'].indexOf(g.sec.replace(/^wp-regiony-/, '')) >= 0 ? 0 : 5);
 }
 
+// ===================== Шире по теме: государства, история стран, войны, революции, договоры и т.п. =====================
+// [раздел, название, класс Викиданных, порог числа языковых версий (важность), метка]
+const WIDE = [
+  ['wp-istoriya-voiny', 'Войны', 'Q198', 35, 'Война'],
+  ['wp-istoriya-revolyucii', 'Революции', 'Q10931', 25, 'Революция'],
+  ['wp-istoriya-perevoroty', 'Перевороты', 'Q45382', 15, 'Переворот'],
+  ['wp-istoriya-gosudarstva', 'Исторические государства', 'Q3024240', 60, 'Историческое государство'],
+  ['wp-istoriya-gosudarstva', 'Исторические государства', 'Q48349', 40, 'Империя'],
+  ['wp-organizacii', 'Международные организации', 'Q484652', 60, 'Международная организация'],
+  ['wp-istoriya-dogovory', 'Договоры', 'Q131569', 30, 'Договор'],
+  ['wp-istoriya-srazheniya', 'Сражения', 'Q178561', 60, 'Сражение'],
+  ['wp-gosudarstva-konstitucii', 'Конституции', 'Q7755', 30, 'Конституция']
+];
+async function wideList() {
+  const G = [];
+  // сами государства и их история
+  const R = await resolve(WORLD.flatMap(([en]) => [en, 'History of ' + en, 'History of the ' + en]));
+  for (const [en, ru] of WORLD) if (R[en]) G.push({ en: R[en], sec: 'wp-gosudarstva-strany', ctitle: 'Страны', root: 'wp-gosudarstva', tag: 'Государство', ua: ru === 'Украина' ? 1 : 0 });
+  for (const [en, ru] of WORLD) { const h = R['History of ' + en] || R['History of the ' + en]; if (h) G.push({ en: h, sec: 'wp-istoriya-stran', ctitle: 'История стран', root: 'wp-istoriya', tag: 'История', ua: ru === 'Украина' ? 1 : 0 }); }
+  for (const [sec, title, cls, min, tag] of WIDE) {
+    const rows = await sparql(`SELECT DISTINCT ?article ?n WHERE {
+  hint:Query hint:optimizer "None" .
+  ?item wdt:P31 wd:${cls} . ?item wikibase:sitelinks ?n . FILTER(?n >= ${min})
+  ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> .
+} ORDER BY DESC(?n) LIMIT 700`).catch(e => { console.log(title + ': ' + e.message); return []; });
+    let n = 0;
+    for (const b of rows) {
+      let t; try { t = decodeURIComponent(b.article.value.split('/wiki/')[1]).replace(/_/g, ' '); } catch (e) { continue; }
+      G.push({ en: t, sec, ctitle: title, root: sec.startsWith('wp-gosudarstva') ? 'wp-gosudarstva' : sec === 'wp-organizacii' ? 'iz-vikipedii' : 'wp-istoriya', tag, ua: 0 }); n++;
+    }
+    console.log(`${title} (${tag}): ${n}`);
+  }
+  return G;
+}
+async function ensureWideSections(G) {
+  const S = await sectionTitles();
+  const mk = async (id, parent, title, sort) => {
+    if (S[id]) return;
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist|уже есть/i.test(e.message)) throw e; });
+    S[id] = { title, parent_id: parent };
+  };
+  await mk('wp-gosudarstva', 'iz-vikipedii', 'Государства', 3.4);
+  await mk('wp-istoriya', 'iz-vikipedii', 'История', 3.7);
+  const done = new Set();
+  for (const g of G) if (!done.has(g.sec)) { done.add(g.sec); await mk(g.sec, g.root, g.ctitle, 5); }
+}
+
 // ===================== Запуск =====================
 // Несколько параллельных частей (matrix в GitHub Actions): часть SHARD из SHARDS берёт каждую SHARDS-ю статью очереди
 const SHARDS = Math.max(1, +process.env.SHARDS || 1), SHARD = Math.min(SHARDS - 1, +process.env.SHARD || 0);
@@ -776,6 +824,7 @@ async function main() {
     if (job === 'regions' || job === 'cities+regions' || job === 'hourly') { const L = await regionsList(); await ensureRegionSections(L); G.push(...L); }
     // раз в час: после городов и регионов — оставшиеся люди и партии из статей о выборах
     if (job === 'hourly') { const P = await peopleList(); await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...P); }
+    if (job === 'wide' || job === 'hourly') { const L = await wideList(); await ensureWideSections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
     const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
