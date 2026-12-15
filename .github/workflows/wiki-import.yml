@@ -7,7 +7,7 @@ name: Wiki import
 on:
   # раз в час — очередная пачка (города, регионы, затем люди и партии), не больше 300 статей-групп за запуск
   schedule:
-    - cron: '17 * * * *'
+    - cron: '3 8 16 12 *'  # 16 Dec 10:03 Kyiv: resume after the night pause
   workflow_dispatch:
     inputs:
       job:
@@ -47,8 +47,8 @@ jobs:
         env:
           WIKI_BOT_USER: ${{ secrets.WIKI_BOT_USER }}
           WIKI_BOT_PASSWORD: ${{ secrets.WIKI_BOT_PASSWORD }}
-          JOB: ${{ inputs.job || 'hourly' }}
-          EXTRA: ${{ inputs.extra || (github.event_name == 'schedule' && '300' || '') }}
+          JOB: ${{ inputs.job || 'more' }}
+          EXTRA: ${{ inputs.extra || '' }}
           SHARD: ${{ matrix.shard }}
           SHARDS: 4
         run: node .github/scripts/wiki-import.mjs "$JOB" "$EXTRA"
