@@ -663,6 +663,32 @@ async function ensureCitySections(G) {
   for (const g of G) await mk(g.sec, 'wp-goroda', g.ctitle, ['ukraina', 'rossiya', 'ssha'].indexOf(g.sec.replace(/^wp-goroda-/, '')) >= 0 ? 0 : 5);
 }
 
+// ===================== Ключевые деятели и мыслители (не из выборов) =====================
+const LEADERS = 'Karl Marx|Германия;Friedrich Engels|Германия;Vladimir Lenin|Россия;Joseph Stalin|Россия;Leon Trotsky|Россия;Alexander Kerensky|Россия;Nicholas II|Россия;Peter the Great|Россия;Catherine the Great|Россия;Nikita Khrushchev|Россия;Leonid Brezhnev|Россия;Mikhail Gorbachev|Россия;Boris Yeltsin|Россия;Vladimir Putin|Россия;Mao Zedong|Китай;Deng Xiaoping|Китай;Sun Yat-sen|Китай;Xi Jinping|Китай;Chiang Kai-shek|Тайвань;Adolf Hitler|Германия;Otto von Bismarck|Германия;Konrad Adenauer|Германия;Willy Brandt|Германия;Helmut Kohl|Германия;Angela Merkel|Германия;Erich Honecker|Германия;Benito Mussolini|Италия;Winston Churchill|Великобритания;Clement Attlee|Великобритания;Margaret Thatcher|Великобритания;Napoleon|Франция;Charles de Gaulle|Франция;George Washington|США;Thomas Jefferson|США;Abraham Lincoln|США;Woodrow Wilson|США;Franklin D. Roosevelt|США;John F. Kennedy|США;Ronald Reagan|США;Barack Obama|США;Donald Trump|США;Joe Biden|США;Fidel Castro|Куба;Che Guevara|Куба;Ho Chi Minh|Вьетнам;Josip Broz Tito|Сербия;Kim Il Sung|КНДР;Mahatma Gandhi|Индия;Jawaharlal Nehru|Индия;Indira Gandhi|Индия;Gamal Abdel Nasser|Египет;Mustafa Kemal Atatürk|Турция;Recep Tayyip Erdoğan|Турция;Ruhollah Khomeini|Иран;Nelson Mandela|ЮАР;Francisco Franco|Испания;Augusto Pinochet|Чили;Salvador Allende|Чили;Juan Perón|Аргентина;Józef Piłsudski|Польша;Lech Wałęsa|Польша;Symon Petliura|Украина;Nestor Makhno|Украина;Stepan Bandera|Украина;Mykhailo Hrushevsky|Украина;Volodymyr Zelenskyy|Украина;Pol Pot|Камбоджа;Enver Hoxha|Албания;Nicolae Ceaușescu|Румыния;Václav Havel|Чехия;Lee Kuan Yew|Сингапур;Golda Meir|Израиль;David Ben-Gurion|Израиль;Simón Bolívar|Венесуэла;Hugo Chávez|Венесуэла;Saddam Hussein|Ирак;Muammar Gaddafi|Ливия;Kwame Nkrumah|Гана;Patrice Lumumba|ДР Конго;Haile Selassie|Эфиопия;Jomo Kenyatta|Кения;Ferdinand Marcos|Филиппины;Sukarno|Индонезия;Hirohito|Япония;Alexander Lukashenko|Беларусь;Nursultan Nazarbayev|Казахстан'.split(';').map(x => x.split('|'));
+const THINKERS = 'Plato|Aristotle|Niccolò Machiavelli|Thomas Hobbes|John Locke|Montesquieu|Jean-Jacques Rousseau|Edmund Burke|Adam Smith|David Ricardo|Thomas Malthus|Georg Wilhelm Friedrich Hegel|Alexis de Tocqueville|John Stuart Mill|Pierre-Joseph Proudhon|Mikhail Bakunin|Peter Kropotkin|Georgi Plekhanov|Karl Kautsky|Eduard Bernstein|Rosa Luxemburg|Antonio Gramsci|Max Weber|John Maynard Keynes|Ludwig von Mises|Friedrich Hayek|Milton Friedman|Karl Popper|Hannah Arendt|Ayn Rand'.split('|');
+async function figuresList() {
+  const S = await sectionTitles();
+  // ссылки из уже перенесённых статей об идеологиях и экономике: кого чаще упоминают
+  const topicSecs = Object.keys(S).filter(id => /^wp-(ideologii|ekonomika)(-|$)/.test(id));
+  const rows = topicSecs.length ? await selectAllWp('wiki_articles?select=id,content&id=like.wp-en-*&sections=ov.' + encodeURIComponent('{' + topicSecs.join(',') + '}'), 100) : [];
+  const re = /href="https:\/\/en\.wikipedia\.org\/wiki\/([^"#?]+)/g, cnt = {};
+  for (const r of rows) {
+    const seen = new Set();
+    for (const m of (r.content || '').matchAll(re)) {
+      let t; try { t = decodeURIComponent(m[1]).replace(/_/g, ' '); } catch (e) { continue; }
+      if (/^[^ :]+:/.test(t) || seen.has(t)) continue; seen.add(t); cnt[t] = (cnt[t] || 0) + 1;
+    }
+  }
+  const cand = Object.keys(cnt).filter(t => cnt[t] >= 2);
+  const info = await wikidataInfo(cand);
+  const linked = Object.keys(info).filter(t => info[t].kind === 'person').sort((a, b) => (cnt[b] || 1) - (cnt[a] || 1)).slice(0, 200);
+  console.log(`Статей об идеологиях и экономике: ${rows.length}, людей в их ссылках (2+ упоминания): ${linked.length}`);
+  const G = [];
+  for (const [en, ru] of LEADERS) G.push({ en, sec: 'wp-persony-' + slugOf(ru), root: 'wp-persony', ctitle: ru, ua: ru === 'Украина' ? 1 : 0, tag: 'Политический деятель' });
+  for (const en of THINKERS.concat(linked)) G.push({ en, sec: 'wp-persony-mysliteli', root: 'wp-persony', ctitle: 'Мыслители', ua: 0, tag: 'Мыслитель' });
+  return G;
+}
+
 // ===================== Запуск =====================
 // Несколько параллельных частей (matrix в GitHub Actions): часть SHARD из SHARDS берёт каждую SHARDS-ю статью очереди
 const SHARDS = Math.max(1, +process.env.SHARDS || 1), SHARD = Math.min(SHARDS - 1, +process.env.SHARD || 0);
@@ -688,6 +714,7 @@ async function main() {
     if (job === 'all' || job === 'people') {
       const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
       await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
+    if (job === 'figures') { const L = await figuresList(); await ensurePeopleSections(L).catch(e => console.log('Разделы: ' + e.message)); G.push(...L); }
     if (job === 'cities') { const L = await citiesList(); await ensureCitySections(L); G.push(...L); }
     if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
