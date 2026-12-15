@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Страница не найдена — hoichikov4.org</title>
     <meta name="robots" content="noindex">
+    <script>
+        // Статья вики, для которой готовая страница ещё не собрана: открыть её в обычной вики
+        (function () {
+            var m = location.pathname.match(/^\/wiki\/a\/([a-z0-9_-]{1,80})\/?$/);
+            if (m) location.replace('/wiki/?a=' + m[1] + location.hash);
+        })();
+    </script>
     <meta name="theme-color" content="#0c0c0c">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>

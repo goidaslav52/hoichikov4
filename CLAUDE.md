@@ -13,6 +13,7 @@
 - `js/tw.js` — общий конфиг Tailwind (строгая палитра: slate → нейтральный серый, indigo/violet/purple → синий, малые скругления, без цветных свечений); подключается сразу после CDN Tailwind на каждой странице.
 - Вики: `wiki/wiki.js` (роутер `?a=статья`, `?s=раздел`, `?u=участник`, `?p=служебная`, `&action=edit|history|rights`, `&talk=1`; права дублируют серверную `wiki_can` — решает сервер),
   `wiki/markup.js` (вики-разметка ⇄ HTML, санитайзер), `wiki/wiki.css` (оформление как в Википедии, светлая/тёмная тема). Схема — `supabase/v20.sql`.
+- `wiki/a/<id>/index.html` и `sitemap.xml` собирает `.github/scripts/sitemap.mjs` (workflow Sitemap, каждые 6 часов): готовые страницы своих статей с текстом в HTML для поисковиков; руками не править. Канонический адрес своей статьи — `/wiki/a/<id>/`, статьи `wp-…` закрыты noindex.
 - `sw.js` — service worker для push. `supabase/` — SQL-схема, см. `supabase/README.md`.
 
 ## Правила

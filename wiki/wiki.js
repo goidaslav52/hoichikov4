@@ -101,6 +101,9 @@
     }
 
     const isWp = id => /^wp-/.test(id || '');
+    // Адрес статьи для поисковиков: свои статьи — готовая страница /wiki/a/<id>/ (её собирает .github/scripts/sitemap.mjs),
+    // перенесённые из Википедии — обычный адрес (они всё равно закрыты от индексации)
+    const pageUrl = id => isWp(id) ? artUrl(id) : '/wiki/a/' + encodeURIComponent(id) + '/';
     const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
     function addWp(rows) {
         rows.forEach(a => {
@@ -1333,10 +1336,10 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         const secNames = art.sections.filter(x => S.secs[x]).map(x => S.secs[x].title);
         const desc = intro || `${art.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.join(', ') + ')' : ''}.`;
         const image = artImage(art);
-        seo({ path: artUrl(id), desc, type: 'article', image, noindex: isWp(id) });
+        seo({ path: pageUrl(id), desc, type: 'article', image, noindex: isWp(id) });
         jsonLd({
             '@context': 'https://schema.org', '@type': 'Article', headline: art.title.slice(0, 110), description: desc.slice(0, 300),
-            mainEntityOfPage: SITE + artUrl(id), inLanguage: 'ru',
+            mainEntityOfPage: SITE + pageUrl(id), inLanguage: 'ru',
             datePublished: art.created_at || undefined, dateModified: art.updated_at || art.created_at || undefined,
             image: image || undefined, articleSection: secNames.length ? secNames : undefined,
             publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' }
@@ -3524,6 +3527,12 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         history.replaceState(null, '', artUrl(raw));
         return true;
     }
+    // Готовая страница статьи /wiki/a/<id>/: текст уже в HTML для поисковиков, дальше работает обычная вики по ?a=<id>
+    function staticPath() {
+        const m = location.pathname.match(/^\/wiki\/a\/([a-z0-9_-]{1,80})\/?$/);
+        if (m) history.replaceState(null, '', artUrl(m[1]) + location.hash);
+    }
+    staticPath();
     legacyHash();
     window.addEventListener('hashchange', () => { if (legacyHash()) route(); });
 

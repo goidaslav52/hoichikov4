@@ -1,11 +1,18 @@
-// Собирает sitemap.xml: основные страницы сайта + статьи, разделы и участники вики из базы.
-// Запускается из .github/workflows/sitemap.yml (Node 18+, встроенный fetch). Ключ — публичный (только чтение).
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+// Собирает sitemap.xml (основные страницы сайта + статьи, разделы и участники вики из базы)
+// и готовые страницы своих статей вики wiki/a/<id>/index.html: текст статьи сразу в HTML,
+// чтобы поисковики видели его без JavaScript. Статьи «wp-…» (копии Википедии) не собираются: они закрыты от индексации.
+// Запускается из .github/workflows/sitemap.yml (Node 20, linkedom). Ключ — публичный (только чтение).
+import { writeFileSync, readFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import vm from 'node:vm';
+import { parseHTML } from 'linkedom';
 
 const SITE = 'https://hoichikov4.org';
 const API = 'https://fqormwsoyczshuoeafxo.supabase.co';
 const KEY = process.env.SUPABASE_KEY || 'sb_publishable_144xqWA1DDlACjTIPJYB_A_AMMz7ZQ4';
 const OUT = process.argv[2] || 'sitemap.xml';
+const ROOT = dirname(OUT) === '.' ? '.' : dirname(OUT);
+const PAGES = join(ROOT, 'wiki', 'a');
 const H = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
 
 async function get(path) {
@@ -17,6 +24,15 @@ async function rpc(name, args = {}) {
     const r = await fetch(`${API}/rest/v1/rpc/${name}`, { method: 'POST', headers: H, body: JSON.stringify(args) });
     if (!r.ok) throw new Error(`${name}: HTTP ${r.status} ${await r.text()}`);
     return r.json();
+}
+// Постранично: сервер отдаёт не больше 1000 строк за раз
+async function getAll(path) {
+    const out = [];
+    for (let off = 0; ; off += 1000) {
+        const rows = await get(path + (path.includes('?') ? '&' : '?') + 'limit=1000&offset=' + off);
+        out.push(...rows);
+        if (rows.length < 1000) return out;
+    }
 }
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const day = d => (d ? new Date(d).toISOString().slice(0, 10) : null);
@@ -36,21 +52,143 @@ add('/wiki/?p=sections', { changefreq: 'weekly', priority: '0.6' });
 add('/wiki/?p=templates', { changefreq: 'monthly', priority: '0.3' });
 add('/wiki/?p=help', { changefreq: 'monthly', priority: '0.3' });
 
-const [arts, secs, users] = await Promise.all([
-    get('wiki_articles?select=id,updated_at,created_at&order=id.asc'),
-    get('wiki_sections?select=id,created_at&order=id.asc'),
+const [allArts, secs, users] = await Promise.all([
+    getAll('wiki_articles?select=id,title,content,infobox,sections,created_at,updated_at&order=id.asc'),
+    getAll('wiki_sections?select=id,title,created_at&order=id.asc'),
     rpc('wiki_users').catch(() => [])
 ]);
+const REDIR_RE = /^\s*(?:<p>)?\s*#?\s*(?:ПЕРЕНАПРАВЛЕНИЕ|ПЕРЕНАПР|REDIRECT)\s*:?\s*\[\[/i;
+// Свои статьи без перенаправлений
+const arts = allArts.filter(a => !/^wp-/.test(a.id) && !REDIR_RE.test(a.content || ''));
 
 let latest = null;
 for (const a of arts) {
     const lm = day(a.updated_at || a.created_at);
     if (lm && (!latest || lm > latest)) latest = lm;
-    add('/wiki/?a=' + encodeURIComponent(a.id), { lastmod: lm, changefreq: 'weekly', priority: '0.8' });
+    add('/wiki/a/' + encodeURIComponent(a.id) + '/', { lastmod: lm, changefreq: 'weekly', priority: '0.8' });
 }
 if (latest) urls[1].lastmod = latest;
 for (const s of secs) add('/wiki/?s=' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
 for (const u of users) if (u.edits > 0) add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
+
+// ===================== Готовые страницы статей =====================
+// Очистка HTML — тем же wiki/markup.js, что и на сайте
+const { window } = parseHTML('<!doctype html><html><head></head><body></body></html>');
+const ctx = {
+    window, document: window.document, Node: window.Node, NodeFilter: window.NodeFilter, URL, console,
+    DOMParser: class { parseFromString(h, t) { return new window.DOMParser().parseFromString('<!doctype html><html><head></head>' + (/^<body/i.test(h) ? h : '<body>' + h + '</body>') + '</html>', t); } }
+};
+vm.createContext(ctx);
+vm.runInContext(readFileSync(join(ROOT, 'wiki', 'markup.js'), 'utf8'), ctx);
+const M = ctx.window.WikiMarkup;
+
+const byId = new Map(allArts.map(a => [a.id, a]));
+const byTitle = new Map();
+for (const a of allArts) if (a.title && !byTitle.has(a.title.toLowerCase())) byTitle.set(a.title.toLowerCase(), a.id);
+const secTitle = new Map(secs.map(s => [s.id, s.title]));
+const findArt = t => {
+    t = String(t || '').trim();
+    if (!t) return null;
+    if (byId.has(t)) return t;
+    return byTitle.get(t.toLowerCase()) || (byId.has(M.slug(t)) ? M.slug(t) : null);
+};
+const artHref = id => /^wp-/.test(id) ? '/wiki/?a=' + encodeURIComponent(id) : '/wiki/a/' + encodeURIComponent(id) + '/';
+const ent = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// [[Статья|текст]] → ссылка (как renderLinks в wiki.js, без вставок видео и схем)
+function renderBody(html) {
+    const doc = new window.DOMParser().parseFromString('<!doctype html><html><head></head><body>' + M.sanitize(html || '') + '</body></html>', 'text/html');
+    const walk = node => {
+        [...node.childNodes].forEach(n => {
+            if (n.nodeType === 1) { if (!/^(PRE|CODE)$/.test(n.tagName)) walk(n); return; }
+            if (n.nodeType !== 3 || !n.nodeValue.includes('[[')) return;
+            const text = n.nodeValue;
+            let out = '', last = 0;
+            text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, rawT, label, off) => {
+                out += ent(text.slice(last, off));
+                last = off + m.length;
+                const t = rawT.trim();
+                if (/^(parl|youtube):/i.test(t)) { if (label) out += ent(label.trim()); return m; }
+                const shown = ent((label || t).trim());
+                const id = findArt(t.replace(/#.*$/, ''));
+                out += id ? `<a href="${ent(artHref(id))}">${shown}</a>` : shown;
+                return m;
+            });
+            out += ent(text.slice(last));
+            const span = doc.createElement('span');
+            span.innerHTML = out;
+            n.replaceWith(...span.childNodes);
+        });
+    };
+    walk(doc.body);
+    return doc.body;
+}
+function introOf(body) {
+    const b = body.cloneNode(true);
+    b.querySelectorAll('sup, table, figure, .wk-gallery, pre, .wk-tags').forEach(x => x.remove());
+    const p = [...b.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || b;
+    let d = p.textContent.replace(/\s+/g, ' ').trim();
+    if (d.length > 200) d = d.slice(0, 200).replace(/\s+\S*$/, '') + '…';
+    return d;
+}
+function imageOf(a, body) {
+    const m = JSON.stringify(a.infobox || {}).match(/https:\/\/[^"\s]+?\.(?:png|jpe?g|webp|gif|svg)/i);
+    if (m) return m[0];
+    const img = body.querySelector('img[src^="https://"]');
+    return img ? img.getAttribute('src') : null;
+}
+
+const TPL = readFileSync(join(ROOT, 'wiki', 'index.html'), 'utf8');
+const MAIN_RE = /<main id="wxPage"[^>]*>[\s\S]*?<\/main>/;
+if (!MAIN_RE.test(TPL) || !/<title>[^<]*<\/title>/.test(TPL)) throw new Error('wiki/index.html: не найден <title> или <main id="wxPage">');
+const setMeta = (html, attr, key, val) => {
+    const re = new RegExp(`<meta ${attr}="${key}" content="[^"]*">`);
+    const tag = `<meta ${attr}="${key}" content="${ent(val)}">`;
+    return re.test(html) ? html.replace(re, tag) : html.replace('</head>', `    ${tag}\n</head>`);
+};
+
+rmSync(PAGES, { recursive: true, force: true });
+let built = 0;
+for (const a of arts) {
+    if (!/^[a-z0-9_-]{1,80}$/.test(a.id)) continue;
+    const body = renderBody(a.content);
+    const secNames = (a.sections || []).filter(x => secTitle.has(x));
+    const desc = introOf(body) || `${a.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.map(x => secTitle.get(x)).join(', ') + ')' : ''}.`;
+    const url = SITE + '/wiki/a/' + a.id + '/';
+    const title = `${a.title} — Вики hoichikov4.org`;
+    const image = imageOf(a, body);
+    const ld = {
+        '@context': 'https://schema.org', '@type': 'Article', headline: a.title.slice(0, 110), description: desc.slice(0, 300),
+        mainEntityOfPage: url, url, inLanguage: 'ru',
+        datePublished: a.created_at || undefined, dateModified: a.updated_at || a.created_at || undefined,
+        image: image || undefined, articleSection: secNames.length ? secNames.map(x => secTitle.get(x)) : undefined,
+        publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' }
+    };
+    let h = TPL.replace(/<title>[^<]*<\/title>/, `<title>${ent(title)}</title>`);
+    h = setMeta(h, 'name', 'description', desc);
+    h = setMeta(h, 'name', 'robots', 'index, follow');
+    h = setMeta(h, 'property', 'og:type', 'article');
+    h = setMeta(h, 'property', 'og:title', title);
+    h = setMeta(h, 'property', 'og:description', desc);
+    h = setMeta(h, 'property', 'og:url', url);
+    if (image) h = setMeta(h, 'property', 'og:image', image);
+    h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`);
+    const cats = secNames.length
+        ? '<div class="wx-catlinks">Разделы: ' + secNames.map(x => `<a href="/wiki/?s=${encodeURIComponent(x)}">${ent(secTitle.get(x))}</a>`).join(' · ') + '</div>' : '';
+    const main = `<main id="wxPage" class="wx-page" tabindex="-1">
+            <article>
+            <h1 class="wx-h1 wx-nt">${ent(a.title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>
+            <div class="wx-body">${body.innerHTML}</div>${cats}
+            ${a.updated_at ? `<div class="wx-lastmod">Последняя правка: ${day(a.updated_at)}</div>` : ''}
+            </article>
+        </main>`;
+    h = h.replace(MAIN_RE, () => main);
+    const dir = join(PAGES, a.id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'index.html'), h);
+    built++;
+}
+console.log(`Готовых страниц статей: ${built}`);
 
 const body = urls.map(u => '  <url><loc>' + xml(u.loc) + '</loc>' +
     (u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : '') +
