@@ -72,22 +72,24 @@
 
     // ===================== Данные =====================
     async function load() {
-        // Статьи, перенесённые из Википедии (адрес «wp-…»), большие: грузим их без текста, текст — при открытии (ensureContent)
-        const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
-        const [own, wpArts, secs, tpls, perms, media] = await Promise.all([
+        // Статьи, перенесённые из Википедии (адрес «wp-…»), лежат во второй базе, их тысячи: при входе берём только
+        // число статей в каждом разделе, список раздела — при открытии раздела (ensureWpSecs), текст — при открытии статьи
+        const keepWp = Object.values(S.arts || {}).filter(a => isWp(a.id));
+        const [own, wpCounts, secs, tpls, perms, media] = await Promise.all([
             Auth.select('wiki_articles?select=*&id=not.like.wp-*&order=created_at.asc'),
-            Auth.selectWp('wiki_articles?select=' + WP_META + '&id=like.wp-*&order=created_at.asc').catch(() => []),
+            Auth.rpc2('wp_counts').catch(() => ({})),
             Auth.select('wiki_sections?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_templates?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_perms?select=scope,target,username,level,granted_by,created_at').catch(() => []),
             Auth.select('wiki_media?select=*&order=sort.asc,created_at.asc').catch(() => [])
         ]);
-        const arts = own.concat(wpArts);
         S.arts = {};
-        arts.forEach(a => { a.sections = a.sections || []; S.arts[a.id] = a; });
-        // «язык:название» → статья, перенесённая из Википедии (адрес wp-<язык>-<номер>)
-        S.wpIdx = {};
-        wpArts.forEach(a => { const m = a.id.match(/^wp-([a-z]{2,3})-/); if (m) S.wpIdx[m[1] + ':' + a.title] = a.id; });
+        own.forEach(a => { a.sections = a.sections || []; S.arts[a.id] = a; });
+        keepWp.forEach(a => { S.arts[a.id] = a; });
+        S.wpCounts = wpCounts || {};
+        // «язык:название» → статья, перенесённая из Википедии (адрес wp-<язык>-<номер>); пополняется по мере загрузки
+        S.wpIdx = S.wpIdx || {};
+        S.wpSecLoaded = S.wpSecLoaded || new Set();
         S.secs = {};
         secs.forEach(s => { s.sort = Number(s.sort) || 0; s.kind = s.kind || 'articles'; S.secs[s.id] = s; });
         S.media = {};
@@ -99,8 +101,36 @@
     }
 
     const isWp = id => /^wp-/.test(id || '');
+    const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
+    function addWp(rows) {
+        rows.forEach(a => {
+            a.sections = a.sections || [];
+            const old = S.arts[a.id];
+            if (old && old.content !== undefined && a.content === undefined) a.content = old.content;
+            S.arts[a.id] = a;
+            const m = a.id.match(/^wp-([a-z]{2,3})-/); if (m) S.wpIdx[m[1] + ':' + a.title] = a.id;
+        });
+    }
+    // Статьи из Википедии по адресам (без текста)
+    async function ensureWp(ids) {
+        const need = [...new Set(ids)].filter(id => isWp(id) && /^wp-[a-z]{2,3}-\d+$/.test(id) && !S.arts[id]);
+        for (let i = 0; i < need.length; i += 100)
+            addWp(await Auth.select2('wiki_articles?select=' + WP_META + '&id=in.(' + need.slice(i, i + 100).join(',') + ')'));
+    }
+    // Список статей из Википедии в разделах (без текста); true — если что-то пришлось загрузить
+    async function ensureWpSecs(ids) {
+        const need = ids.filter(id => (S.wpCounts[id] || 0) > 0 && !S.wpSecLoaded.has(id));
+        for (let i = 0; i < need.length; i += 30) {
+            const part = need.slice(i, i + 30);
+            addWp(await Auth.selectWp('wiki_articles?select=' + WP_META + '&sections=ov.' + encodeURIComponent('{' + part.join(',') + '}') + '&order=title.asc'));
+            part.forEach(x => S.wpSecLoaded.add(x));
+        }
+        return need.length > 0;
+    }
     // Ссылки на Википедию: если статья уже перенесена — ведём к нам, иначе помечаем «Вики»
     function wikiLinks(root) {
+        const miss = {};
+        S.wpMiss = S.wpMiss || new Set();
         root.querySelectorAll('a[href^="https://"]').forEach(a => {
             if (a.closest('.wk-src') || !a.textContent.trim()) return;
             const m = a.getAttribute('href').match(/^https:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/([^#?]+)(#.*)?$/);
@@ -114,6 +144,23 @@
             s.textContent = 'Вики';
             s.title = 'Статья в Википедии';
             a.after(s);
+            (miss[m[1]] = miss[m[1]] || []).push([a, t, m[3] || '', s]);
+        });
+        // Список статей из Википедии целиком не грузим: проверяем на сервере, какие из этих уже перенесены
+        Object.entries(miss).forEach(([l, list]) => {
+            const titles = [...new Set(list.map(x => x[1]))].filter(t => !S.wpMiss.has(l + ':' + t));
+            for (let i = 0; i < titles.length; i += 40) {
+                const part = titles.slice(i, i + 40);
+                const q = part.map(t => '"' + t.replace(/["\\]/g, '\\$&') + '"').join(',');
+                Auth.select2('wiki_articles?select=' + WP_META + '&id=like.wp-' + l + '-*&title=in.(' + encodeURIComponent(q) + ')').then(rows => {
+                    addWp(rows);
+                    part.forEach(t => { if (!S.wpIdx[l + ':' + t]) S.wpMiss.add(l + ':' + t); });
+                    list.forEach(([a, t, h, s]) => {
+                        const id = S.wpIdx[l + ':' + t];
+                        if (id && document.contains(a)) { a.setAttribute('href', artUrl(id) + h); s.remove(); }
+                    });
+                }).catch(() => {});
+            }
         });
     }
     async function ensureContent(id) {
@@ -135,7 +182,9 @@
                 '&content=ilike.' + encodeURIComponent(pat) + '&limit=' + limit),
             Auth.select2('wiki_articles?select=id&search=ilike.' + encodeURIComponent(pgQuote(needle)) + '&limit=' + limit).catch(() => [])
         ]);
-        return [...new Set(rows.concat(wp2).map(r => r.id))];
+        const ids = [...new Set(rows.concat(wp2).map(r => r.id))];
+        await ensureWp(ids).catch(() => {});
+        return ids;
     }
     // ---------- Метки статьи: абзац «Метки: революция, выборы, 1917» в конце текста ----------
     const TAG_P_RE = /<p\b[^>]*>\s*(?:<[^>]+>\s*)*Метки\s*:([\s\S]*?)<\/p>/gi;
@@ -206,6 +255,7 @@
         });
     }
     async function showPop(a, id) {
+        if (isWp(id) && !S.arts[id]) await ensureWp([id]).catch(() => {});
         let art = S.arts[findArt(id) || id];
         if (!art) return;
         try {
@@ -311,7 +361,20 @@
     const isMedia = id => !!S.secs[id] && S.secs[id].kind === 'media';
     const mediaIn = id => S.media[id] || [];
     const mediaInTree = id => [...subtree(id)].reduce((n, x) => n + mediaIn(x).length, 0);
-    const secCount = id => isMedia(id) ? mediaInTree(id) : artsInTree(id).length;
+    // Статьи из Википедии считаем на сервере (wp_counts: «раздел|язык» → число), свои — здесь
+    const wpCountIn = id => {
+        if (S.wpBySecFrom !== S.wpCounts) {
+            S.wpBySecFrom = S.wpCounts; S.wpBySec = {};
+            Object.entries(S.wpCounts || {}).forEach(([k, v]) => {
+                const i = k.lastIndexOf('|'), sec = k.slice(0, i);
+                (S.wpBySec[sec] = S.wpBySec[sec] || {})[k.slice(i + 1)] = +v;
+            });
+        }
+        const m = S.wpBySec[id];
+        return m ? Object.entries(m).reduce((n, [l, v]) => langShown('wp-' + l + '-0') ? n + v : n, 0) : 0;
+    };
+    const wpInTree = id => [...subtree(id)].reduce((n, x) => n + wpCountIn(x), 0);
+    const secCount = id => isMedia(id) ? mediaInTree(id) : artsInTree(id).filter(a => !isWp(a.id)).length + wpInTree(id);
     const secCountText = id => { const n = secCount(id); return isMedia(id) ? `${n} видео` : `${n} ${plural(n, 'статья', 'статьи', 'статей')}`; };
     function sectionOptions(selected, exclude) {
         const ex = exclude ? subtree(exclude) : new Set();
@@ -1143,7 +1206,7 @@
         setTitle('Заглавная страница');
         seo({ path: '/wiki/', desc: `Вики-энциклопедия hoichikov4.org: статьи о государствах, городах, истории, партиях и законах. Разделы: ${children(null).map(s => s.title).slice(0, 8).join(', ') || 'пока нет'}.` });
         const arts = shownArts();
-        const n = arts.length;
+        const n = arts.filter(a => !isWp(a.id)).length + wpCountIn('*');
         const tops = children(null);
         const d = new Date();
         const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
@@ -1214,6 +1277,8 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
                 S.reloaded[id] = true;
                 page.innerHTML = '<p class="wx-muted">Загрузка…</p>';
                 const want = location.href;
+                // Статья из Википедии: берём только её
+                if (isWp(id)) return ensureWp([id]).then(() => { if (location.href === want) S.arts[id] ? viewArticle(id) : viewMissing(id); }).catch(() => viewMissing(id));
                 return load().then(() => { if (location.href === want) viewArticle(id); }).catch(() => viewMissing(id));
             }
         }
@@ -1439,6 +1504,15 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
             setTitle('Нет раздела');
             seo({ noindex: true });
             page.innerHTML = `<h1 class="wx-h1">Раздел не найден</h1><p>Раздела «${esc(id)}» нет. <a href="${link({ p: 'sections' })}">Все разделы</a></p>`;
+            return;
+        }
+        // Список статей из Википедии в этом разделе грузим только сейчас, при открытии раздела
+        if (wpCountIn(id) > 0 && !S.wpSecLoaded.has(id)) {
+            setTitle('Раздел: ' + s.title);
+            page.innerHTML = `<h1 class="wx-h1">Раздел: ${esc(s.title)}</h1><p class="wx-muted">Загрузка статей…</p>`;
+            const want = location.href;
+            ensureWpSecs([id]).then(() => { if (location.href === want) viewSection(id); })
+                .catch(e => { S.wpSecLoaded.add(id); if (location.href === want) { toast(e.message, true); viewSection(id); } });
             return;
         }
         setTitle('Раздел: ' + s.title);
@@ -2240,7 +2314,7 @@ ${u.edits > u.recent.length ? `<p><a href="${esc(link({ p: 'contribs', user: u.u
 <p class="wx-muted wx-small" style="margin-top:8px">${list.length} ${plural(list.length, 'статья', 'статьи', 'статей')} с этой меткой${more ? ' · ищу в статьях из Википедии…' : ''}</p>
 ${list.length ? `<ul class="wx-cols">${list.map(a => artLi(a, isWp(a.id) ? ' <span class="wx-tag">из Википедии</span>' : '')).join('')}</ul>` : more ? '' : '<p class="wx-muted">Статей с такой меткой нет.</p>'}`;
         };
-        const unloaded = Object.values(S.arts).some(a => isWp(a.id) && typeof a.content !== 'string');
+        const unloaded = Object.keys(S.wpCounts || {}).length > 0 || Object.values(S.arts).some(a => isWp(a.id) && typeof a.content !== 'string');
         render(unloaded);
         if (!unloaded) return;
         const want = location.href;
@@ -2281,7 +2355,7 @@ ${list.length ? `<ul class="wx-cols">${list.map(a => artLi(a, isWp(a.id) ? ' <sp
 <form class="wx-row" id="srForm"><input type="search" id="srQ" value="${esc(q)}" style="max-width:420px" aria-label="Запрос"><button class="wx-btn wx-pri" type="submit">Найти</button></form>
 ${q && !res.some(r => r.score === 3) ? `<p>Создать статью «<a class="wx-red" href="${esc(link({ action: 'create', title: q }))}">${esc(q)}</a>»?</p>` : ''}<div id="srList"></div>`;
         $('srForm').onsubmit = e => { e.preventDefault(); go(link({ p: 'search', q: $('srQ').value.trim() })); };
-        const unloaded = Object.values(S.arts).some(a => isWp(a.id) && typeof a.content !== 'string');
+        const unloaded = Object.keys(S.wpCounts || {}).length > 0 || Object.values(S.arts).some(a => isWp(a.id) && typeof a.content !== 'string');
         const want = location.href;
         render(low.length >= 3 && unloaded);
         // Текст статей из Википедии не загружен — ищем в нём на сервере
@@ -2913,7 +2987,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
     const loadedArts = () => Object.values(S.arts).filter(a => typeof a.content === 'string');
     const textLen = a => (a._len = a._len !== undefined ? a._len : String(a.content || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().length);
     const artLi = (a, extra = '') => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a>${extra}</li>`;
-    const wpNote = () => Object.keys(S.wpIdx || {}).length
+    const wpNote = () => Object.keys(S.wpCounts || {}).length
         ? `<p class="wx-small wx-muted">Статьи, перенесённые из Википедии, тут не учитываются: их текст загружается только при открытии.</p>` : '';
     function specialHead(title, sub) {
         setTitle(title);
@@ -3108,10 +3182,11 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
     }
 
     async function viewStats() {
-        const arts = Object.values(S.arts);
-        const wp = arts.filter(a => isWp(a.id)).length;
+        S.wpCounts = await Auth.rpc2('wp_counts').catch(() => S.wpCounts);
+        const arts = Object.values(S.arts).filter(a => !isWp(a.id));
+        const wp = Object.entries(S.wpCounts || {}).reduce((n, [k, v]) => k.startsWith('*|') ? n + v : n, 0);
         const red = arts.filter(isRedir).length;
-        const own = arts.length - wp - red;
+        const own = arts.length - red;
         const media = Object.values(S.media).reduce((n, l) => n + l.length, 0);
         const row = (t, v) => `<tr><td>${t}</td><td style="text-align:right">${typeof v === 'number' ? v.toLocaleString('ru-RU') : v}</td></tr>`;
         page.innerHTML = specialHead('Статистика') + `<div class="wx-scroll"><table class="wx-table" style="min-width:320px"><tbody>

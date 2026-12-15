@@ -39,6 +39,14 @@
         if (!res.ok) throw new Error(`Ошибка загрузки (${res.status})`);
         return res.json();
     }
+    async function rpc2(name, params) {
+        const res = await fetch(`${WP2_URL}/rest/v1/rpc/${name}`, {
+            method: 'POST', headers: { apikey: WP2_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {})
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data && data.message) || `Ошибка сервера (${res.status})`);
+        return data;
+    }
     // Статьи из Википедии: читаем вторую базу и основную (там ещё лежат перенесённые раньше),
     // одинаковый адрес берём из второй
     // Сервер отдаёт не больше 1000 строк за раз: без своего limit читаем страницами
@@ -61,16 +69,18 @@
         b.concat(a).forEach(r => { if (!seen.has(r.id)) { seen.add(r.id); out.push(r); } });
         return out;
     }
-    // Поиск по статьям из Википедии: во второй базе по названию и меткам, в основной — по тексту
+    // Поиск по статьям из Википедии: во второй базе по названию и меткам, в основной — по тексту.
+    // Возвращает [{ id, title }]
     async function findWp(needle, limit) {
         const v = String(needle || '').replace(/["\\*%,()]/g, ' ').trim();
         if (v.length < 2) return [];
         const pat = encodeURIComponent('"*' + v + '*"');
         const [b, a] = await Promise.all([
-            select2('wiki_articles?select=id&search=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => []),
-            select('wiki_articles?select=id&id=like.wp-*&content=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => [])
+            select2('wiki_articles?select=id,title&search=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => []),
+            select('wiki_articles?select=id,title&id=like.wp-*&content=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => [])
         ]);
-        return [...new Set(b.concat(a).map(r => r.id))];
+        const seen = new Set();
+        return b.concat(a).filter(r => !seen.has(r.id) && seen.add(r.id));
     }
 
     function toast(msg, isError) {
@@ -78,7 +88,7 @@
     }
 
     const Auth = {
-        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, ROLE_LABEL, rpc, select, select2, selectWp, findWp,
+        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, ROLE_LABEL, rpc, rpc2, select, select2, selectWp, findWp,
         token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },

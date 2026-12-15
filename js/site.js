@@ -270,7 +270,8 @@ html.light input,html.light textarea,html.light select{color:#111111}
         // Статьи из Википедии («wp-…») большие — ищем по ним только по названию
         const [own, wp, topics, users] = await Promise.all([
             A.select('wiki_articles?select=id,title,category,content&id=not.like.wp-*').catch(() => []),
-            A.selectWp('wiki_articles?select=id,title,category&id=like.wp-*').catch(() => []),
+            // статьи из Википедии (их тысячи) не скачиваем, а ищем на сервере по названию и меткам
+            Promise.resolve([]),
             A.select('forum_topics?select=id,title,author,category&order=last_post_at.desc&limit=500').catch(() => []),
             A.rpc('users_list').catch(() => [])
         ]);
@@ -332,11 +333,14 @@ html.light input,html.light textarea,html.light select{color:#111111}
             return (inTitle || inText || wpHit) ? { a, score: inTitle ? 2 : 1, snip: inText ? snippet(a.text, q) : wpHit ? 'Найдено в тексте статьи' : (a.category || '') } : null;
         }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
         // Текст статей из Википедии не загружен — ищем в нём (и в метках) на сервере, с задержкой
-        if (q.length >= 3 && !searchData.wpHits[q]) {
+        if (q.length >= 2 && !searchData.wpHits[q]) {
             clearTimeout(wpTimer);
             wpTimer = setTimeout(() => {
                 window.Auth.findWp(q, 20)
-                    .then(ids => { searchData.wpHits[q] = ids; if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
+                    .then(rows => {
+                        const have = new Set(searchData.arts.map(a => a.id));
+                        rows.forEach(r => { if (!have.has(r.id)) searchData.arts.push({ id: r.id, title: r.title, category: 'Из Википедии', text: '' }); });
+                        searchData.wpHits[q] = rows.map(r => r.id); if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
                     .catch(() => { searchData.wpHits[q] = []; });
             }, 350);
         }
