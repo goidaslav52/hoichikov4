@@ -76,7 +76,7 @@
         const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
         const [own, wpArts, secs, tpls, perms, media] = await Promise.all([
             Auth.select('wiki_articles?select=*&id=not.like.wp-*&order=created_at.asc'),
-            Auth.select('wiki_articles?select=' + WP_META + '&id=like.wp-*&order=created_at.asc').catch(() => []),
+            Auth.selectWp('wiki_articles?select=' + WP_META + '&id=like.wp-*&order=created_at.asc').catch(() => []),
             Auth.select('wiki_sections?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_templates?select=*&order=sort.asc,title.asc').catch(() => []),
             Auth.select('wiki_perms?select=scope,target,username,level,granted_by,created_at').catch(() => []),
@@ -119,7 +119,7 @@
     async function ensureContent(id) {
         const a = S.arts[id];
         if (!a || a.content !== undefined) return a;
-        const [r] = await Auth.select('wiki_articles?select=content&id=eq.' + encodeURIComponent(id));
+        const [r] = await Auth.selectWp('wiki_articles?select=content&id=eq.' + encodeURIComponent(id));
         a.content = r ? r.content || '' : '';
         return a;
     }
@@ -129,9 +129,13 @@
     async function serverFind(needle, wpOnly, limit = 300, tag) {
         if (!needle || needle.length < 2) return [];
         const pat = tag ? '"*Метки:*' + pgClean(needle) + '*"' : pgQuote(needle);
-        const rows = await Auth.select('wiki_articles?select=id' + (wpOnly ? '&id=like.wp-*' : '') +
-            '&content=ilike.' + encodeURIComponent(pat) + '&limit=' + limit);
-        return rows.map(r => r.id);
+        // вторая база (статьи из Википедии): ищем по названию и меткам
+        const [rows, wp2] = await Promise.all([
+            Auth.select('wiki_articles?select=id' + (wpOnly ? '&id=like.wp-*' : '') +
+                '&content=ilike.' + encodeURIComponent(pat) + '&limit=' + limit),
+            Auth.select2('wiki_articles?select=id&search=ilike.' + encodeURIComponent(pgQuote(needle)) + '&limit=' + limit).catch(() => [])
+        ]);
+        return [...new Set(rows.concat(wp2).map(r => r.id))];
     }
     // ---------- Метки статьи: абзац «Метки: революция, выборы, 1917» в конце текста ----------
     const TAG_P_RE = /<p\b[^>]*>\s*(?:<[^>]+>\s*)*Метки\s*:([\s\S]*?)<\/p>/gi;

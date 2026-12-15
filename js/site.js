@@ -270,7 +270,7 @@ html.light input,html.light textarea,html.light select{color:#111111}
         // Статьи из Википедии («wp-…») большие — ищем по ним только по названию
         const [own, wp, topics, users] = await Promise.all([
             A.select('wiki_articles?select=id,title,category,content&id=not.like.wp-*').catch(() => []),
-            A.select('wiki_articles?select=id,title,category&id=like.wp-*').catch(() => []),
+            A.selectWp('wiki_articles?select=id,title,category&id=like.wp-*').catch(() => []),
             A.select('forum_topics?select=id,title,author,category&order=last_post_at.desc&limit=500').catch(() => []),
             A.rpc('users_list').catch(() => [])
         ]);
@@ -335,9 +335,8 @@ html.light input,html.light textarea,html.light select{color:#111111}
         if (q.length >= 3 && !searchData.wpHits[q]) {
             clearTimeout(wpTimer);
             wpTimer = setTimeout(() => {
-                const v = '"*' + q.replace(/["\\*%,()]/g, ' ').trim() + '*"';
-                window.Auth.select('wiki_articles?select=id&id=like.wp-*&content=ilike.' + encodeURIComponent(v) + '&limit=20')
-                    .then(rows => { searchData.wpHits[q] = rows.map(r => r.id); if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
+                window.Auth.findWp(q, 20)
+                    .then(ids => { searchData.wpHits[q] = ids; if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
                     .catch(() => { searchData.wpHits[q] = []; });
             }, 350);
         }

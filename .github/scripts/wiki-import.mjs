@@ -13,6 +13,9 @@ const ROOT = new URL('../../', import.meta.url);
 const AUTH_JS = readFileSync(new URL('js/auth.js', ROOT), 'utf8');
 const SB_URL = AUTH_JS.match(/SUPABASE_URL\s*=\s*'([^']+)'/)[1];
 const SB_KEY = AUTH_JS.match(/SUPABASE_KEY\s*=\s*'([^']+)'/)[1];
+// Вторая база: сюда пишутся статьи из Википедии (wp_save проверяет вход бота через основную базу)
+const WP2_URL = AUTH_JS.match(/WP2_URL\s*=\s*'([^']+)'/)[1];
+const WP2_KEY = AUTH_JS.match(/WP2_KEY\s*=\s*'([^']+)'/)[1];
 // cleanStyle берём из той же разметки, что и сайт, чтобы стили совпадали с санитайзером
 const ctx = { window: {} };
 vm.runInNewContext(readFileSync(new URL('wiki/markup.js', ROOT), 'utf8'), ctx);
@@ -22,31 +25,36 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ===================== Сайт =====================
 let TOKEN = null;
-async function rpc(name, params) {
+async function rpc(name, params, db2) {
   for (let i = 0; ; i++) {
-    const res = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, { method: 'POST',
-      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
+    const res = await fetch(`${db2 ? WP2_URL : SB_URL}/rest/v1/rpc/${name}`, { method: 'POST',
+      headers: { apikey: db2 ? WP2_KEY : SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
     const data = await res.json().catch(() => null);
     if (res.ok) return data;
     if (res.status >= 500 && i < 3) { await sleep(3000 * (i + 1)); continue; }
     throw new Error((data && data.message) || `Ошибка сервера (${res.status})`);
   }
 }
-async function select(path) {
+async function select(path, db2) {
   for (let i = 0; ; i++) {
-    const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: { apikey: SB_KEY } });
+    const res = await fetch(`${db2 ? WP2_URL : SB_URL}/rest/v1/${path}`, { headers: { apikey: db2 ? WP2_KEY : SB_KEY } });
     if (res.ok) return res.json();
     if (i >= 3) throw new Error(`Ошибка загрузки (${res.status}) ${path}`);
     await sleep(3000 * (i + 1));
   }
 }
-async function selectAll(path) {
+async function selectAll(path, db2, page = 1000) {
   const out = [];
-  for (let off = 0; ; off += 1000) {
-    const rows = await select(`${path}&limit=1000&offset=${off}`);
+  for (let off = 0; ; off += page) {
+    const rows = await select(`${path}&limit=${page}&offset=${off}`, db2);
     out.push(...rows);
-    if (rows.length < 1000) return out;
+    if (rows.length < page) return out;
   }
+}
+// Статьи из Википедии лежат во второй базе и (перенесённые раньше) в основной; одинаковый адрес — из второй
+async function selectAllWp(path, page) {
+  const b = await selectAll(path, true, page), seen = new Set(b.map(r => r.id));
+  return b.concat((await selectAll(path, false, page)).filter(r => !seen.has(r.id)));
 }
 
 // ===================== Википедия =====================
@@ -276,9 +284,7 @@ async function importGroup(g) {
       (FIX[l + ':' + g.en] || []).forEach(([a, b]) => { html = html.split(a).join(b); });
       if (html.length > 295000) html = shrink(html, l, P[l].title);
       if (html.length > 300000) { out.errors.push(l + ': слишком длинная (' + html.length + ')'); continue; }
-      const exists = (await select('wiki_articles?select=id&id=eq.' + ids[l])).length > 0;
-      await rpc('wiki_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html,
-        p_create: !exists, p_summary: 'Перенос из Википедии (' + l + ', версия ' + P[l].revid + ')' });
+      await rpc('wp_save', { p_token: TOKEN, p_id: ids[l], p_title: P[l].title, p_sections: [g.sec], p_infobox: null, p_content: html }, true);
       out.saved.push(ids[l]);
     } catch (e) { out.errors.push(l + ': ' + e.message); }
   }
@@ -358,7 +364,8 @@ function step2() {
   return G;
 }
 async function redoList() {
-  const rows = await selectAll('wiki_articles?select=title,sections&id=like.wp-en-*&order=created_at.asc');
+  const rows = (await selectAllWp('wiki_articles?select=id,title,sections,created_at&id=like.wp-en-*&order=created_at.asc'))
+    .filter(r => /^wp-vybory-/.test((r.sections || [])[0] || '')).sort((a, b) => a.created_at < b.created_at ? -1 : 1);
   return rows.map(r => ({ sec: r.sections[0], en: r.title, ua: r.sections[0] === 'wp-vybory-ukraina' ? 1 : 0, force: 1 }));
 }
 async function ensureSections() {
@@ -372,6 +379,136 @@ function extraList(s) {
   }).filter(g => /^[a-z0-9_-]{1,80}$/.test(g.sec) && g.en);
 }
 
+
+// ===================== Все страны мира: обзор «Elections in …» и последние общенациональные выборы =====================
+const WORLD = 'United States|США;Russia|Россия;China|Китай;India|Индия;United Kingdom|Великобритания;France|Франция;Germany|Германия;Japan|Япония;Brazil|Бразилия;Ukraine|Украина;Canada|Канада;Australia|Австралия;Italy|Италия;Spain|Испания;Turkey|Турция;Iran|Иран;Israel|Израиль;Mexico|Мексика;Indonesia|Индонезия;South Korea|Южная Корея;Poland|Польша;Belarus|Беларусь;Kazakhstan|Казахстан;South Africa|ЮАР;Egypt|Египет;Saudi Arabia|Саудовская Аравия;Pakistan|Пакистан;Argentina|Аргентина;Nigeria|Нигерия;Netherlands|Нидерланды;Sweden|Швеция;Norway|Норвегия;Finland|Финляндия;Denmark|Дания;Switzerland|Швейцария;Austria|Австрия;Belgium|Бельгия;Portugal|Португалия;Greece|Греция;Ireland|Ирландия;Czech Republic|Чехия;Slovakia|Словакия;Hungary|Венгрия;Romania|Румыния;Bulgaria|Болгария;Serbia|Сербия;Croatia|Хорватия;Slovenia|Словения;Bosnia and Herzegovina|Босния и Герцеговина;Montenegro|Черногория;North Macedonia|Северная Македония;Albania|Албания;Kosovo|Косово;Moldova|Молдавия;Georgia (country)|Грузия;Armenia|Армения;Azerbaijan|Азербайджан;Lithuania|Литва;Latvia|Латвия;Estonia|Эстония;Iceland|Исландия;Luxembourg|Люксембург;Malta|Мальта;Cyprus|Кипр;Monaco|Монако;Liechtenstein|Лихтенштейн;Andorra|Андорра;San Marino|Сан-Марино;Uzbekistan|Узбекистан;Kyrgyzstan|Киргизия;Tajikistan|Таджикистан;Turkmenistan|Туркмения;Mongolia|Монголия;Taiwan|Тайвань;North Korea|КНДР;Vietnam|Вьетнам;Thailand|Таиланд;Philippines|Филиппины;Malaysia|Малайзия;Singapore|Сингапур;Myanmar|Мьянма;Cambodia|Камбоджа;Laos|Лаос;Bangladesh|Бангладеш;Sri Lanka|Шри-Ланка;Nepal|Непал;Bhutan|Бутан;Maldives|Мальдивы;Afghanistan|Афганистан;Iraq|Ирак;Syria|Сирия;Lebanon|Ливан;Jordan|Иордания;Palestine|Палестина;Kuwait|Кувейт;Bahrain|Бахрейн;Qatar|Катар;United Arab Emirates|ОАЭ;Oman|Оман;Yemen|Йемен;Timor-Leste|Восточный Тимор;Brunei|Бруней;New Zealand|Новая Зеландия;Papua New Guinea|Папуа — Новая Гвинея;Fiji|Фиджи;Samoa|Самоа;Tonga|Тонга;Vanuatu|Вануату;Solomon Islands|Соломоновы Острова;Kiribati|Кирибати;Tuvalu|Тувалу;Nauru|Науру;Palau|Палау;Marshall Islands|Маршалловы Острова;Federated States of Micronesia|Микронезия;Chile|Чили;Colombia|Колумбия;Peru|Перу;Venezuela|Венесуэла;Ecuador|Эквадор;Bolivia|Боливия;Paraguay|Парагвай;Uruguay|Уругвай;Guyana|Гайана;Suriname|Суринам;Cuba|Куба;Haiti|Гаити;Dominican Republic|Доминиканская Республика;Jamaica|Ямайка;Trinidad and Tobago|Тринидад и Тобаго;Bahamas|Багамы;Barbados|Барбадос;Grenada|Гренада;Saint Lucia|Сент-Люсия;Saint Vincent and the Grenadines|Сент-Винсент и Гренадины;Antigua and Barbuda|Антигуа и Барбуда;Dominica|Доминика;Saint Kitts and Nevis|Сент-Китс и Невис;Belize|Белиз;Guatemala|Гватемала;Honduras|Гондурас;El Salvador|Сальвадор;Nicaragua|Никарагуа;Costa Rica|Коста-Рика;Panama|Панама;Ethiopia|Эфиопия;Kenya|Кения;Tanzania|Танзания;Uganda|Уганда;Rwanda|Руанда;Burundi|Бурунди;Democratic Republic of the Congo|ДР Конго;Republic of the Congo|Республика Конго;Angola|Ангола;Zambia|Замбия;Zimbabwe|Зимбабве;Mozambique|Мозамбик;Malawi|Малави;Botswana|Ботсвана;Namibia|Намибия;Lesotho|Лесото;Eswatini|Эсватини;Madagascar|Мадагаскар;Mauritius|Маврикий;Seychelles|Сейшельские Острова;Comoros|Коморы;Morocco|Марокко;Algeria|Алжир;Tunisia|Тунис;Libya|Ливия;Sudan|Судан;South Sudan|Южный Судан;Somalia|Сомали;Djibouti|Джибути;Eritrea|Эритрея;Ghana|Гана;Ivory Coast|Кот-д’Ивуар;Senegal|Сенегал;Mali|Мали;Burkina Faso|Буркина-Фасо;Niger|Нигер;Chad|Чад;Cameroon|Камерун;Central African Republic|ЦАР;Gabon|Габон;Equatorial Guinea|Экваториальная Гвинея;São Tomé and Príncipe|Сан-Томе и Принсипи;Benin|Бенин;Togo|Того;Guinea|Гвинея;Guinea-Bissau|Гвинея-Бисау;Sierra Leone|Сьерра-Леоне;Liberia|Либерия;The Gambia|Гамбия;Cape Verde|Кабо-Верде;Mauritania|Мавритания'.split(';').map(x => x.split('|'));
+const TR = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya' };
+const SLUG = { 'США': 'ssha', 'Украина': 'ukraina' };
+C.forEach(([id, ru]) => SLUG[ru] = id);
+const slugOf = ru => SLUG[ru] || ru.toLowerCase().split('').map(ch => TR[ch] !== undefined ? TR[ch] : ch).join('').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+// Проверяет названия (с переадресациями): вход → каноническое название, несуществующие выкидывает
+async function resolve(titles) {
+  const out = {};
+  for (let i = 0; i < titles.length; i += 50) {
+    const part = titles.slice(i, i + 50);
+    const j = await api('en', { action: 'query', redirects: 1, titles: part.join('|') });
+    const map = {}; part.forEach(t => map[t] = t);
+    (j.query.normalized || []).forEach(n => { for (const t in map) if (map[t] === n.from) map[t] = n.to; });
+    (j.query.redirects || []).forEach(n => { for (const t in map) if (map[t] === n.from) map[t] = n.to; });
+    const ok = new Set((j.query.pages || []).filter(pg => !pg.missing && !pg.invalid).map(pg => pg.title));
+    for (const t in map) if (ok.has(map[t])) out[t] = map[t];
+  }
+  return out;
+}
+async function linksOf(title) {
+  const L = []; let cont = {};
+  for (let k = 0; k < 6; k++) {
+    const j = await api('en', { action: 'query', prop: 'links', titles: title, plnamespace: 0, pllimit: 'max', ...cont });
+    (j.query.pages || []).forEach(pg => (pg.links || []).forEach(l => L.push(l.title)));
+    if (!j.continue) break; cont = j.continue;
+  }
+  return L;
+}
+async function worldList() {
+  const now = new Date().getUTCFullYear();
+  const cand = []; WORLD.forEach(([en]) => { cand.push('Elections in ' + en); cand.push('Elections in the ' + en); });
+  const R = await resolve(cand);
+  const G = [];
+  for (const [en, ru] of WORLD) {
+    const sec = 'wp-vybory-' + slugOf(ru);
+    const ov = R['Elections in ' + en] || R['Elections in the ' + en];
+    if (!ov) { console.log('Нет обзора выборов: ' + en); continue; }
+    G.push({ sec, en: ov, ctitle: ru, ua: ru === 'Украина' ? 1 : 0 });
+    // последние президентские и парламентские (общие) выборы из ссылок обзора
+    const best = {};
+    for (const t of await linksOf(ov).catch(() => [])) {
+      const m = t.match(/^(\d{4}) (.+) election$/); if (!m || +m[1] > now) continue;
+      if (/local|municipal|regional|state|provincial|by-|European|primar|Senate|gubernatorial|mayor|council|leadership|recall/i.test(m[2])) continue;
+      const kind = /presidential/i.test(m[2]) ? 'p' : /general|parliamentary|legislative|federal|national|assembly|house/i.test(m[2]) ? 'g' : '';
+      if (kind && (!best[kind] || +m[1] > best[kind].y)) best[kind] = { y: +m[1], t };
+    }
+    for (const k of ['p', 'g']) if (best[k]) G.push({ sec, en: best[k].t, ctitle: ru, ua: ru === 'Украина' ? 1 : 0 });
+  }
+  return G;
+}
+async function ensureWorldSections(G) {
+  const S = await sectionTitles();
+  for (const g of G) if (!S[g.sec]) {
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: g.sec, p_parent: 'wp-vybory', p_title: g.ctitle, p_description: '', p_sort: 5, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist/i.test(e.message)) throw e; });
+    S[g.sec] = { title: g.ctitle, parent_id: 'wp-vybory' };
+  }
+}
+
+// ===================== Темы: механизмы выборов, идеологии, экономические системы =====================
+const TOPICS = [
+  ['wp-mehanizmy', 'Механизмы выборов', 1.5, [
+    ['wp-mehanizmy-sistemy', 'Избирательные системы', ['Electoral system', 'First-past-the-post voting', 'Two-round system', 'Proportional representation', 'Party-list proportional representation',
+      'Mixed-member proportional representation', 'Parallel voting', 'Single transferable vote', 'Instant-runoff voting', 'Approval voting', 'Borda count', 'Condorcet method', 'Single non-transferable vote', 'Block voting', 'Mixed electoral system']],
+    ['wp-mehanizmy-mesta', 'Распределение мест', ["D'Hondt method", 'Sainte-Laguë method', 'Largest remainder method', 'Hare quota', 'Droop quota', 'Electoral threshold', 'Apportionment (politics)',
+      'Gerrymandering', 'Malapportionment', 'United States Electoral College', 'Electoral district', 'Overhang seat']],
+    ['wp-mehanizmy-procedura', 'Голосование и подсчёт', ['Secret ballot', 'Ballot', 'Postal voting', 'Electronic voting', 'Compulsory voting', 'Early voting', 'Exit poll', 'Opinion poll', 'Election monitoring',
+      'Electoral fraud', 'Vote counting', 'Primary election', 'Referendum', 'Recall election', 'Snap election', 'By-election', 'Voter turnout']],
+    ['wp-mehanizmy-pravo', 'Избирательное право', ['Suffrage', 'Universal suffrage', "Women's suffrage", 'Voting age', 'Disenfranchisement', 'Voter registration']],
+    ['wp-mehanizmy-teoriya', 'Теория и парадоксы', ["Arrow's impossibility theorem", 'Condorcet paradox', 'Spoiler effect', "Duverger's law", 'Median voter theorem', 'Gibbard–Satterthwaite theorem',
+      'Tactical voting', 'Wasted vote', 'Social choice theory', "May's theorem"]]]],
+  ['wp-ideologii', 'Идеологии', 4, [
+    ['wp-ideologii-levye', 'Левые', ['Marxism', 'Communism', 'Socialism', 'Democratic socialism', 'Social democracy', 'Leninism', 'Marxism–Leninism', 'Stalinism', 'Trotskyism', 'Maoism',
+      'Eurocommunism', 'Anarchism', 'Anarcho-syndicalism', 'Syndicalism', 'New Left']],
+    ['wp-ideologii-liberalnye', 'Либерализм и консерватизм', ['Liberalism', 'Classical liberalism', 'Social liberalism', 'Neoliberalism', 'Libertarianism', 'Conservatism', 'Liberal conservatism',
+      'Traditionalist conservatism', 'Neoconservatism', 'Christian democracy', 'Monarchism', 'Centrism', 'Third Way']],
+    ['wp-ideologii-nacii', 'Нации и идентичность', ['Nationalism', 'Civic nationalism', 'Ethnic nationalism', 'Patriotism', 'Russophilia', 'Anglophilia', 'Francophilia', 'Germanophilia', 'Pan-Slavism',
+      'Eurasianism', 'Pan-Europeanism', 'Euroscepticism', 'Atlanticism', 'Pan-Arabism', 'Zionism', 'Separatism', 'Federalism', 'Imperialism', 'Colonialism', 'Anti-imperialism']],
+    ['wp-ideologii-avtoritarnye', 'Авторитаризм и диктатура', ['Authoritarianism', 'Totalitarianism', 'Fascism', 'Nazism', 'Autocracy', 'Military dictatorship', 'Theocracy', 'Absolute monarchy', 'Personality cult']],
+    ['wp-ideologii-drugie', 'Другие течения', ['Populism', 'Right-wing populism', 'Left-wing populism', 'Green politics', 'Environmentalism', 'Feminism', 'Pacifism', 'Technocracy', 'Globalism',
+      'Political spectrum', 'Left–right political spectrum', 'Political compass', 'Ideology']]]],
+  ['wp-ekonomika', 'Экономические системы', 4.5, [
+    ['wp-ekonomika-sistemy', 'Системы хозяйства', ['Economic system', 'Capitalism', 'Market economy', 'Planned economy', 'Command economy', 'Mixed economy', 'Socialist economics', 'Market socialism',
+      'State capitalism', 'Social market economy', 'Welfare state', 'Laissez-faire', 'Corporatism', 'Mercantilism', 'Feudalism', 'Traditional economy', 'Economy of the Soviet Union', 'New Economic Policy']],
+    ['wp-ekonomika-shkoly', 'Экономические школы', ['Keynesian economics', 'Monetarism', 'Austrian school of economics', 'Chicago school of economics', 'Marxian economics', 'Classical economics',
+      'Neoclassical economics', 'Supply-side economics', 'Physiocracy', 'Institutional economics', 'Behavioral economics', 'Modern monetary theory']],
+    ['wp-ekonomika-ponyatiya', 'Понятия и политика', ['Inflation', 'Hyperinflation', 'Privatization', 'Nationalization', 'Free trade', 'Protectionism', 'Globalization', 'Central bank', 'Progressive tax',
+      'Universal basic income', 'Shock therapy (economics)', 'Austerity', 'Great Depression', 'Stagflation']]]]
+];
+async function topicsList(root) {
+  const T = TOPICS.filter(([id]) => !root || id === root);
+  const R = await resolve(T.flatMap(([, , , subs]) => subs.flatMap(([, , L]) => L)));
+  return T.flatMap(([, , , subs]) => subs.flatMap(([sec, ctitle, L]) => L.filter(t => R[t]).map(t => ({ sec, en: R[t], ctitle }))));
+}
+async function ensureTopicSections(root) {
+  const S = await sectionTitles();
+  const mk = async (id, parent, title, sort) => {
+    if (S[id]) return;
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist/i.test(e.message)) throw e; });
+    S[id] = { title, parent_id: parent };
+  };
+  for (const [id, title, sort, subs] of TOPICS) {
+    if (root && id !== root) continue;
+    await mk(id, 'iz-vikipedii', title, sort);
+    for (const [i, [sid, stitle]] of subs.entries()) await mk(sid, id, stitle, i);
+  }
+}
+
+// ===================== Перенос уже загруженных статей из основной базы во вторую =====================
+async function migrate() {
+  const have = new Set((await selectAll('wiki_articles?select=id&id=like.wp-*', true)).map(r => r.id));
+  const ids = (await selectAll('wiki_articles?select=id&id=like.wp-*&order=id.asc')).map(r => r.id).filter(id => !have.has(id))
+    .filter((id, i) => i % SHARDS === SHARD);
+  console.log(`Перенести из основной базы во вторую: ${ids.length}`);
+  let ok = 0; const bad = [];
+  for (let i = 0; i < ids.length; i += 20) {
+    const rows = await select('wiki_articles?select=id,title,infobox,content,sections,created_at&id=in.(' + ids.slice(i, i + 20).join(',') + ')');
+    for (const r of rows) {
+      try { await rpc('wp_save', { p_token: TOKEN, p_id: r.id, p_title: r.title, p_sections: r.sections || [], p_infobox: r.infobox, p_content: r.content, p_created_at: r.created_at }, true); ok++; }
+      catch (e) { bad.push(r.id + ': ' + e.message); }
+    }
+    console.log(`[${Math.min(i + 20, ids.length)}/${ids.length}] перенесено ${ok}`);
+  }
+  const sum = `## Перенос во вторую базу (часть ${SHARD + 1} из ${SHARDS})\n\nПеренесено: ${ok}, ошибок: ${bad.length}\n\n` + bad.map(x => '- ' + x).join('\n') + '\n';
+  console.log(sum);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, sum);
+}
 
 // ===================== Партии и люди: оценка объёма (ничего не сохраняет) =====================
 async function wikidataInfo(titles) {
@@ -399,7 +536,7 @@ async function wikidataInfo(titles) {
 }
 // Собирает людей и партии из инфобоксов и таблиц всех перенесённых статей о выборах
 async function collectPeople() {
-  const rows = await selectAll('wiki_articles?select=id,title,content,sections&id=like.wp-en-*');
+  const rows = await selectAllWp('wiki_articles?select=id,title,content,sections&id=like.wp-en-*&or=(title.ilike.*election*,title.ilike.*referendum*)', 100);
   const re = /^https:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/;
   const cnt = {};
   for (const r of rows) {
@@ -438,7 +575,8 @@ async function ensurePeopleSections(G) {
   const S = await sectionTitles();
   const mk = async (id, parent, title, sort) => {
     if (S[id]) return;
-    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' });
+    await rpc('wiki_section_save', { p_token: TOKEN, p_id: id, p_parent: parent, p_title: title, p_description: '', p_sort: sort, p_create: true, p_kind: 'articles' })
+      .catch(e => { if (!/существ|exist/i.test(e.message)) throw e; });
     S[id] = { title, parent_id: parent };
   };
   await mk('wp-partii', 'iz-vikipedii', 'Партии', 2);
@@ -446,7 +584,7 @@ async function ensurePeopleSections(G) {
   for (const g of G) await mk(g.sec, g.root, g.ctitle, ['ukraina', 'ssha', 'evroparlament'].indexOf(g.sec.replace(/^wp-(persony|partii)-/, '')) >= 0 ? 0 : 5);
 }
 async function scanPeople() {
-  const rows = await selectAll('wiki_articles?select=id,title,content&id=like.wp-en-*');
+  const rows = await selectAllWp('wiki_articles?select=id,title,content&id=like.wp-en-*&or=(title.ilike.*election*,title.ilike.*referendum*)', 100);
   const re = /^https:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/;
   const cnt = {};
   for (const r of rows) {
@@ -475,9 +613,11 @@ async function scanPeople() {
 }
 
 // ===================== Запуск =====================
+// Несколько параллельных частей (matrix в GitHub Actions): часть SHARD из SHARDS берёт каждую SHARDS-ю статью очереди
+const SHARDS = Math.max(1, +process.env.SHARDS || 1), SHARD = Math.min(SHARDS - 1, +process.env.SHARD || 0);
 async function main() {
   const job = process.argv[2] || 'all';
-  if (job === 'scan') return scanPeople();
+  if (job === 'scan') return SHARD === 0 ? scanPeople() : undefined;
   const limit = +((process.argv[3] || '').match(/^\s*(\d+)\s*$/) || [])[1] || 0;
   const user = process.env.WIKI_BOT_USER, pass = process.env.WIKI_BOT_PASSWORD;
   if (!user || !pass) throw new Error('Нет секретов WIKI_BOT_USER и WIKI_BOT_PASSWORD');
@@ -485,16 +625,24 @@ async function main() {
   if (!login || !login.token) throw new Error('Не удалось войти: ' + JSON.stringify(login));
   TOKEN = login.token;
   try {
+    // all: сначала копируем уже перенесённое из основной базы во вторую, потом новое
+    if (job === 'migrate' || job === 'all') await migrate();
+    if (job === 'migrate') return;
     let G = [];
-    if (job === 'all' || job === 'redo') G.push(...await redoList());
+    if (job === 'redo') G.push(...await redoList());
     if (job === 'all' || job === 'step2') G.push(...step2());
-    if (job === 'all' || job === 'countries') { await ensureSections(); G.push(...await listFor(2000, new Date().getUTCFullYear())); }
-    if (job === 'people') { const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`); await ensurePeopleSections(P); G.push(...P); }
-    else G.push(...extraList(process.argv[3]));
+    if (job === 'all' || job === 'countries') { await ensureSections().catch(e => console.log('Разделы: ' + e.message)); G.push(...await listFor(2000, new Date().getUTCFullYear())); }
+    if (job === 'all' || job === 'world') { const W = await worldList(); await ensureWorldSections(W); G.push(...W); }
+    if (job === 'all' || job === 'topics') { await ensureTopicSections(); G.push(...await topicsList()); }
+    if (job === 'all' || job === 'people') {
+      const P = await peopleList(); console.log(`Людей и партий найдено: ${P.length}, из инфобоксов: ${P.filter(g => g.ib).length}`);
+      await ensurePeopleSections(P).catch(e => console.log('Разделы: ' + e.message)); G.push(...(job === 'all' ? P.slice(0, limit || 1500) : P)); }
+    if (job === 'extra') G.push(...extraList(process.argv[3]));
     const seen = new Set(); G = G.filter(g => !seen.has(g.en) && seen.add(g.en));
-    const have = new Set((await selectAll('wiki_articles?select=title&id=like.wp-en-*')).map(r => r.title));
-    if (limit) G = G.filter(g => g.force || !have.has(g.en)).slice(0, limit);
-    console.log(`Статей в очереди: ${G.length}`);
+    const have = new Set((await selectAllWp('wiki_articles?select=id,title&id=like.wp-en-*')).map(r => r.title));
+    if (limit && job !== 'all') G = G.filter(g => g.force || !have.has(g.en)).slice(0, limit);
+    G = G.filter((g, i) => i % SHARDS === SHARD);
+    console.log(`Статей в очереди (часть ${SHARD + 1} из ${SHARDS}): ${G.length}`);
     const log = []; let k = 0;
     const worker = async () => { while (k < G.length) { const i = k++, g = G[i];
       if (!g.force && have.has(g.en)) { log.push({ key: g.en, skip: 1 }); continue; }
@@ -502,7 +650,7 @@ async function main() {
       log.push(r);
       console.log(`[${i + 1}/${G.length}] ${g.en}: ${r.fatal ? 'ОШИБКА ' + r.fatal : (r.saved.join(', ') || '—') + (r.errors.length ? ' | ' + r.errors.join('; ') : '')}`);
     } };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    await Promise.all(Array.from({ length: SHARDS > 1 ? 2 : 4 }, worker));
     // что упало из-за сети — пробуем ещё раз по одной
     const retry = log.filter(r => r.fatal || (r.errors || []).some(e => /недоступна/.test(e)));
     for (const r0 of retry) {
@@ -514,7 +662,7 @@ async function main() {
     }
     const saved = log.reduce((n, r) => n + (r.saved ? r.saved.length : 0), 0);
     const bad = log.filter(r => r.fatal || (r.errors && r.errors.length));
-    const sum = `## Перенос из Википедии (${job})\n\nГрупп: ${G.length}, пропущено (уже есть): ${log.filter(r => r.skip).length}, сохранено страниц: ${saved}, с ошибками: ${bad.length}\n\n` +
+    const sum = `## Перенос из Википедии (${job}, часть ${SHARD + 1} из ${SHARDS})\n\nГрупп: ${G.length}, пропущено (уже есть): ${log.filter(r => r.skip).length}, сохранено страниц: ${saved}, с ошибками: ${bad.length}\n\n` +
       bad.map(r => `- ${r.key}: ${r.fatal || r.errors.join('; ')}`).join('\n') + '\n';
     console.log(sum);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, sum);

@@ -3,6 +3,9 @@
 (function () {
     const SUPABASE_URL = 'https://fqormwsoyczshuoeafxo.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_144xqWA1DDlACjTIPJYB_A_AMMz7ZQ4';
+    // Вторая база: статьи, перенесённые из Википедии (адрес wp-…), только чтение
+    const WP2_URL = 'https://gbcisbwtygpferoxrxvl.supabase.co';
+    const WP2_KEY = 'sb_publishable_0otwgIs9eBCeI-wJF9MXpQ_bycLofuR';
     const STORAGE_KEY = 'hoichikov4_session';
     const ROLE_LABEL = { admin: 'Администратор', editor: 'Редактор', user: 'Участник', banned: 'Заблокирован' };
     const ROLE_ICON = { admin: 'ph-shield-check text-amber-400', editor: 'ph-pencil-simple-line text-emerald-400' };
@@ -31,12 +34,38 @@
         return res.json();
     }
 
+    async function select2(path) {
+        const res = await fetch(`${WP2_URL}/rest/v1/${path}`, { headers: { apikey: WP2_KEY } });
+        if (!res.ok) throw new Error(`Ошибка загрузки (${res.status})`);
+        return res.json();
+    }
+    // Статьи из Википедии: читаем вторую базу и основную (там ещё лежат перенесённые раньше),
+    // одинаковый адрес берём из второй
+    async function selectWp(path) {
+        const [b, a] = await Promise.all([select2(path).catch(() => []), select(path).catch(() => [])]);
+        if (!b.length) return a;
+        if (!a.length || !('id' in b[0])) return b;
+        const seen = new Set(b.map(r => r.id));
+        return b.concat(a.filter(r => !seen.has(r.id)));
+    }
+    // Поиск по статьям из Википедии: во второй базе по названию и меткам, в основной — по тексту
+    async function findWp(needle, limit) {
+        const v = String(needle || '').replace(/["\\*%,()]/g, ' ').trim();
+        if (v.length < 2) return [];
+        const pat = encodeURIComponent('"*' + v + '*"');
+        const [b, a] = await Promise.all([
+            select2('wiki_articles?select=id&search=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => []),
+            select('wiki_articles?select=id&id=like.wp-*&content=ilike.' + pat + '&limit=' + (limit || 20)).catch(() => [])
+        ]);
+        return [...new Set(b.concat(a).map(r => r.id))];
+    }
+
     function toast(msg, isError) {
         if (window.Site && Site.toast) Site.toast(msg, isError); else alert(msg);
     }
 
     const Auth = {
-        SUPABASE_URL, SUPABASE_KEY, ROLE_LABEL, rpc, select,
+        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, ROLE_LABEL, rpc, select, select2, selectWp, findWp,
         token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },
