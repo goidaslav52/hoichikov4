@@ -783,7 +783,14 @@ async function main() {
     G = G.filter((g, i) => i % SHARDS === SHARD);
     console.log(`Статей в очереди (часть ${SHARD + 1} из ${SHARDS}): ${G.length}`);
     const log = []; let k = 0;
-    const worker = async () => { while (k < G.length) { const i = k++, g = G[i];
+    // база на бесплатном плане 500 МБ: на 450 МБ останавливаемся
+    const MAX_MB = +process.env.MAX_MB || 450; let full = false, lastCheck = 0;
+    const tooBig = async () => {
+      if (Date.now() - lastCheck < 60000) return full; lastCheck = Date.now();
+      try { const b = await rpc('wp_size', {}, true); full = +b > MAX_MB * 1048576; if (full) console.log(`База дошла до ${Math.round(+b / 1048576)} МБ — останавливаюсь`); } catch (e) {}
+      return full;
+    };
+    const worker = async () => { while (k < G.length) { if (await tooBig()) break; const i = k++, g = G[i];
       if (!g.force && have.has(g.en)) { log.push({ key: g.en, skip: 1 }); continue; }
       let r; try { r = await importGroup(g); } catch (e) { r = { key: g.en, fatal: e.message }; }
       log.push(r);
