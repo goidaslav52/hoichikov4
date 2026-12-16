@@ -5,9 +5,6 @@
 name: Wiki import
 
 on:
-  # раз в час — очередная пачка (города, регионы, затем люди и партии), не больше 300 статей-групп за запуск
-  schedule:
-    - cron: '3 8 16 12 *'  # 16 Dec 10:03 Kyiv: resume after the night pause
   workflow_dispatch:
     inputs:
       job:
