@@ -105,7 +105,7 @@
                 <select name="kind" class="bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                     <option value="card">Карточка (текст, картинка, кнопка)</option>
                     <option value="photo">Фото</option>
-                    <option value="video">Видео (YouTube или .mp4)</option>
+                    <option value="video">Видео (YouTube, TikTok или .mp4)</option>
                 </select>
                 <input name="title" type="text" maxlength="200" placeholder="Заголовок / подпись" class="bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                 <input name="media_url" type="url" placeholder="Ссылка на картинку или видео (https://...)" class="sm:col-span-2 bg-slate-950 border border-slate-700 text-slate-200 placeholder-slate-500 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
@@ -171,6 +171,16 @@
             return m ? m[1] : null;
         }
 
+        // Полная ссылка TikTok: tiktok.com/@ник/video/123…, а также embed/v2/…, player/v1/…
+        function tiktokId(url) {
+            const m = url.match(/tiktok\.com\/(?:@[\w.-]+\/video\/|embed\/(?:v2\/)?|player\/v1\/|v\/)(\d{8,25})/i);
+            return m ? m[1] : null;
+        }
+        // Короткие ссылки (vm.tiktok.com/…, tiktok.com/t/…) браузер раскрыть не может
+        function isTiktokShort(url) {
+            return /^https?:\/\/(?:vm|vt)\.tiktok\.com\//i.test(url) || /tiktok\.com\/t\//i.test(url);
+        }
+
         function el(tag, cls, text) {
             const e = document.createElement(tag);
             if (cls) e.className = cls;
@@ -180,11 +190,46 @@
 
         function renderMediaItem(item) {
             const card = el('article', 'relative bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col');
-            if (item.media_url) {
-                if (item.kind === 'video') {
+            if (item.media_url && /tiktok\.com/i.test(item.media_url) && !tiktokId(item.media_url)) {
+                // Короткая или непонятная ссылка TikTok: вставить плеер нельзя, даём перейти в TikTok
+                const box = el('a', 'flex items-center justify-center gap-2 aspect-video bg-neutral-900 hover:bg-neutral-800 text-white text-sm font-semibold transition');
+                box.href = item.media_url;
+                box.target = '_blank';
+                box.rel = 'noopener noreferrer';
+                box.innerHTML = '<svg viewBox="0 0 24 24" class="w-6 h-6" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+                box.append('Открыть в TikTok');
+                card.append(box);
+            } else if (item.media_url) {
+                if (item.kind === 'video' || tiktokId(item.media_url)) {
                     const yt = youtubeId(item.media_url);
-                    const box = el('div', 'aspect-video bg-black');
-                    if (yt) {
+                    const tt = yt ? null : tiktokId(item.media_url);
+                    const box = el('div', tt ? 'bg-black' : 'aspect-video bg-black');
+                    if (tt) {
+                        // Вертикальное видео; плеер TikTok грузится только по нажатию
+                        const frame = el('div', 'mx-auto w-full max-w-[340px] aspect-[9/16] relative');
+                        const play = el('button', 'group absolute inset-0 w-full h-full flex items-center justify-center bg-neutral-900 bg-cover bg-center');
+                        play.type = 'button';
+                        play.setAttribute('aria-label', 'Смотреть видео TikTok' + (item.title ? ': ' + item.title : ''));
+                        play.innerHTML = '<span class="flex flex-col items-center gap-2"><span class="w-16 h-16 rounded-full bg-black/70 group-hover:bg-black/90 border border-white/30 shadow-xl flex items-center justify-center transition"><svg viewBox="0 0 24 24" class="w-8 h-8 ml-1" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="text-xs font-semibold text-white/90 bg-black/60 rounded px-2 py-0.5">TikTok</span></span>';
+                        play.onclick = () => {
+                            const f = el('iframe', 'absolute inset-0 w-full h-full');
+                            f.src = `https://www.tiktok.com/player/v1/${tt}?autoplay=1&rel=0`;
+                            f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+                            f.allowFullscreen = true;
+                            f.title = item.title || 'Видео TikTok';
+                            play.replaceWith(f);
+                        };
+                        frame.append(play);
+                        box.append(frame);
+                        // Превью через oEmbed TikTok; если не получилось — остаётся тёмная заглушка
+                        fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(item.media_url))
+                            .then(r => r.ok ? r.json() : null)
+                            .then(d => {
+                                if (d && typeof d.thumbnail_url === 'string' && /^https:\/\//.test(d.thumbnail_url))
+                                    play.style.backgroundImage = `url("${d.thumbnail_url.replace(/"/g, '%22')}")`;
+                            })
+                            .catch(() => {});
+                    } else if (yt) {
                         // Сначала только превью: плеер YouTube (сотни КБ скриптов) грузится по нажатию
                         const play = el('button', 'group relative block w-full h-full');
                         play.type = 'button';
@@ -312,6 +357,14 @@
                 errBox.textContent = 'Для фото и видео нужна ссылка на файл';
                 errBox.classList.remove('hidden');
                 return;
+            }
+            const mUrl = f.media_url.value.trim();
+            if (/tiktok\.com/i.test(mUrl)) {
+                let msg = '';
+                if (isTiktokShort(mUrl)) msg = 'Короткая ссылка TikTok не подойдёт: откройте видео и скопируйте полную ссылку из адресной строки (вида tiktok.com/@ник/video/123…)';
+                else if (!tiktokId(mUrl)) msg = 'Нужна ссылка на конкретное видео TikTok (вида tiktok.com/@ник/video/123…)';
+                else if (f.kind.value !== 'video') msg = 'Для ссылки TikTok выберите тип «Видео»';
+                if (msg) { errBox.textContent = msg; errBox.classList.remove('hidden'); return; }
             }
             try {
                 const args = {
