@@ -213,7 +213,8 @@
                         play.innerHTML = '<span class="flex flex-col items-center gap-2"><span class="w-16 h-16 rounded-full bg-black/70 group-hover:bg-black/90 border border-white/30 shadow-xl flex items-center justify-center transition"><svg viewBox="0 0 24 24" class="w-8 h-8 ml-1" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="text-xs font-semibold text-white/90 bg-black/60 rounded px-2 py-0.5">TikTok</span></span>';
                         play.onclick = () => {
                             const f = el('iframe', 'absolute inset-0 w-full h-full');
-                            f.src = `https://www.tiktok.com/player/v1/${tt}?autoplay=1&rel=0`;
+                            // loop=1: ролик повторяется, и заставка TikTok «Смотреть больше видео» в конце не появляется
+                            f.src = `https://www.tiktok.com/player/v1/${tt}?autoplay=1&rel=0&loop=1`;
                             f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
                             f.allowFullscreen = true;
                             f.title = item.title || 'Видео TikTok';
