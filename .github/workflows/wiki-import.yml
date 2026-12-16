@@ -19,6 +19,10 @@ on:
         description: 'Для extra: раздел|English title, через ; Для people: сколько статей перенести за запуск (число)'
         required: false
         default: ''
+      start_at:
+        description: 'Начать не раньше этого времени (UTC, например 2026-12-16T08:03:00Z); до него запуск просто ждёт'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -37,6 +41,13 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3]
     steps:
+      - name: Wait until start time
+        if: ${{ inputs.start_at != '' && inputs.start_at != null }}
+        env:
+          START_AT: ${{ inputs.start_at }}
+        run: |
+          t=$(date -d "$START_AT" +%s); now=$(date +%s)
+          if [ "$t" -gt "$now" ]; then echo "Жду до $START_AT ($(( (t-now)/60 )) мин)"; sleep $((t-now)); fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
