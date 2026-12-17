@@ -34,61 +34,54 @@
     <!-- Main Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10">
         <!-- Приветствие -->
-        <section class="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 px-6 py-12 sm:px-12 sm:py-16 mt-4">
-            
-            <div class="relative max-w-2xl space-y-4">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-950 border border-indigo-800/70 text-indigo-300 text-[11px] font-semibold"><i class="ph ph-sparkle"></i> hoichikov4.org</span>
-                <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">База знаний и парламент</h1>
-                <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Вики-энциклопедия о государствах, городах и истории, генератор диаграмм парламента, форум сообщества и связь с автором — всё в одном месте.</p>
-                <div class="flex flex-wrap gap-3 pt-2">
-                    <a href="/wiki/" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2"><i class="ph ph-book-open-text"></i> Открыть вики</a>
-                    <a href="/parlament" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl border border-slate-700 transition flex items-center gap-2"><i class="ph ph-chart-pie-slice"></i> Собрать парламент</a>
-                </div>
+        <section class="pt-4 pb-2 max-w-2xl space-y-4">
+            <h1 class="text-2xl sm:text-3xl font-bold text-white leading-snug">Энциклопедия государств, городов и истории</h1>
+            <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Вики о странах, армиях и законах, генератор диаграмм парламента, редактор военных карт и форум сообщества.</p>
+            <div class="flex flex-wrap gap-3 pt-1">
+                <a href="/wiki/" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-md transition-colors">Открыть вики</a>
+                <a href="/parlament" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-sm font-semibold rounded-md border border-slate-700 transition-colors">Собрать парламент</a>
             </div>
         </section>
 
         <!-- Разделы -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
-            <a href="/wiki/" class="group bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
-                <div class="w-12 h-12 rounded-xl bg-indigo-950 border border-indigo-800/60 text-indigo-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-book-open-text"></i></div>
-                <h2 class="text-lg font-bold text-white flex items-center gap-2">Вики <i class="ph ph-arrow-right text-slate-500 group-hover:text-indigo-400 group-hover:translate-x-1 transition"></i></h2>
-                <p class="text-sm text-slate-400 mt-1.5">Статьи о государствах, городах, армии и законах с карточками и перекрёстными ссылками.</p>
-                <p class="text-sm font-semibold text-indigo-300 mt-3 flex items-center gap-1.5"><i class="ph ph-files"></i> <span id="wikiCount">10 000+ статей</span></p>
-            </a>
-            <a href="/parlament" class="group bg-slate-900 border border-slate-800 hover:border-violet-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
-                <div class="w-12 h-12 rounded-xl bg-violet-950 border border-violet-800/60 text-violet-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-chart-pie-slice"></i></div>
-                <h2 class="text-lg font-bold text-white flex items-center gap-2">Парламент <i class="ph ph-arrow-right text-slate-500 group-hover:text-violet-400 group-hover:translate-x-1 transition"></i></h2>
-                <p class="text-sm text-slate-400 mt-1.5">Генератор диаграмм парламента: фракции, пресеты до 5000 мест, экспорт в SVG и PNG.</p>
-            </a>
-            <a href="/editor/" class="group bg-slate-900 border border-slate-800 hover:border-rose-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
-                <div class="w-12 h-12 rounded-xl bg-rose-950 border border-rose-800/60 text-rose-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-map-trifold"></i></div>
-                <h2 class="text-lg font-bold text-white flex items-center gap-2">Редактор фронта <i class="ph ph-arrow-right text-slate-500 group-hover:text-rose-400 group-hover:translate-x-1 transition"></i></h2>
-                <p class="text-sm text-slate-400 mt-1.5">Анимированные военные карты: территории, линия фронта, юниты, стрелки, камера и экспорт видео.</p>
-            </a>
-            <a href="/forum/" class="group bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
-                <div class="w-12 h-12 rounded-xl bg-emerald-950 border border-emerald-800/60 text-emerald-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-chats-circle"></i></div>
-                <h2 class="text-lg font-bold text-white flex items-center gap-2">Форум <i class="ph ph-arrow-right text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition"></i></h2>
-                <p class="text-sm text-slate-400 mt-1.5">Обсуждения, вопросы и новости сообщества. Читать могут все, писать — после регистрации.</p>
-            </a>
-            <a href="/contact" class="group bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-2xl p-6 shadow-xl transition hover:-translate-y-0.5">
-                <div class="w-12 h-12 rounded-xl bg-sky-950 border border-sky-800/60 text-sky-400 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition"><i class="ph ph-telegram-logo"></i></div>
-                <h2 class="text-lg font-bold text-white flex items-center gap-2">Связь <i class="ph ph-arrow-right text-slate-500 group-hover:text-sky-400 group-hover:translate-x-1 transition"></i></h2>
-                <p class="text-sm text-slate-400 mt-1.5">Почта, личный Telegram и официальный канал с новостями.</p>
-            </a>
+        <section aria-labelledby="sectionsTitle">
+            <h2 id="sectionsTitle" class="text-base font-bold text-white mb-3">Разделы</h2>
+            <ul class="bg-slate-900 border border-slate-800 rounded-lg divide-y divide-slate-800 overflow-hidden">
+                <li><a href="/wiki/" class="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-6 px-5 py-4 hover:bg-slate-850 transition-colors">
+                    <span class="sm:w-44 shrink-0 text-base font-bold text-white group-hover:text-indigo-300 transition-colors">Вики</span>
+                    <span class="flex-1 text-sm text-slate-400">Статьи о государствах, городах, армии и законах с карточками и перекрёстными ссылками.</span>
+                    <span class="shrink-0 text-sm font-semibold text-slate-300"><span id="wikiCount">10 000+ статей</span></span>
+                </a></li>
+                <li><a href="/parlament" class="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-6 px-5 py-4 hover:bg-slate-850 transition-colors">
+                    <span class="sm:w-44 shrink-0 text-base font-bold text-white group-hover:text-indigo-300 transition-colors">Парламент</span>
+                    <span class="flex-1 text-sm text-slate-400">Генератор диаграмм парламента: фракции, пресеты до 5000 мест, экспорт в SVG и PNG.</span>
+                </a></li>
+                <li><a href="/editor/" class="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-6 px-5 py-4 hover:bg-slate-850 transition-colors">
+                    <span class="sm:w-44 shrink-0 text-base font-bold text-white group-hover:text-indigo-300 transition-colors">Редактор фронта</span>
+                    <span class="flex-1 text-sm text-slate-400">Анимированные военные карты: территории, линия фронта, юниты, стрелки, камера и экспорт видео.</span>
+                </a></li>
+                <li><a href="/forum/" class="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-6 px-5 py-4 hover:bg-slate-850 transition-colors">
+                    <span class="sm:w-44 shrink-0 text-base font-bold text-white group-hover:text-indigo-300 transition-colors">Форум</span>
+                    <span class="flex-1 text-sm text-slate-400">Обсуждения, вопросы и новости сообщества. Читать могут все, писать — после регистрации.</span>
+                </a></li>
+                <li><a href="/contact" class="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-6 px-5 py-4 hover:bg-slate-850 transition-colors">
+                    <span class="sm:w-44 shrink-0 text-base font-bold text-white group-hover:text-indigo-300 transition-colors">Связь</span>
+                    <span class="flex-1 text-sm text-slate-400">Почта, личный Telegram и официальный канал с новостями.</span>
+                </a></li>
+            </ul>
         </section>
 
         <!-- Статья дня (скрыта, пока не загрузится) -->
         <section id="articleOfDay" class="hidden relative overflow-hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
             
             <div class="relative flex flex-col sm:flex-row sm:items-start gap-5">
-                <div class="w-14 h-14 shrink-0 rounded-2xl bg-indigo-950 border border-indigo-800/60 text-indigo-400 flex items-center justify-center text-3xl"><i id="aodIcon" class="ph ph-star"></i></div>
                 <div class="flex-1 min-w-0">
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 mb-1 flex items-center gap-2">Статья дня <span id="aodCat" class="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400 normal-case tracking-normal font-semibold"></span></div>
-                    <a id="aodTitle" class="text-2xl font-extrabold text-white hover:text-indigo-300 transition break-words"></a>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-2"><i id="aodIcon" class="ph ph-star"></i> Статья дня <span id="aodCat" class="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400 normal-case tracking-normal font-semibold"></span></div>
+                    <a id="aodTitle" class="text-xl font-bold text-white hover:text-indigo-300 transition break-words"></a>
                     <p id="aodText" class="text-sm text-slate-400 mt-2 leading-relaxed"></p>
                     <div class="flex flex-wrap gap-2 mt-4">
-                        <a id="aodLink" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5"><i class="ph ph-book-open"></i> Читать</a>
-                        <button type="button" id="aodRandom" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-1.5"><i class="ph ph-shuffle"></i> Случайная статья</button>
+                        <a id="aodLink" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-md transition-colors">Читать</a>
+                        <button type="button" id="aodRandom" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold rounded-md transition-colors">Случайная статья</button>
                     </div>
                 </div>
             </div>
@@ -98,7 +91,7 @@
         <section id="mediaSection" class="hidden space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="text-xl font-bold text-white flex items-center gap-2"><i class="ph ph-images text-indigo-400"></i> Новости и медиа</h2>
-                <button type="button" id="mediaAddToggle" class="hidden px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg shadow-lg shadow-indigo-600/30 transition flex items-center gap-1.5"><i class="ph ph-plus"></i> Добавить</button>
+                <button type="button" id="mediaAddToggle" class="hidden px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5"><i class="ph ph-plus"></i> Добавить</button>
             </div>
 
             <form id="mediaForm" class="hidden bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 shadow-xl grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -135,7 +128,7 @@
             <!-- Новое на форуме (скрыт, если тем нет) -->
             <section id="latestTopics" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
                 <div class="flex items-center justify-between mb-4">
-                    <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-emerald-400"></i> Новое на форуме</h2>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-slate-400"></i> Новое на форуме</h2>
                     <a href="/forum/" class="text-xs text-indigo-400 hover:text-indigo-300">Весь форум →</a>
                 </div>
                 <div id="topicsList" class="divide-y divide-slate-800"></div>
