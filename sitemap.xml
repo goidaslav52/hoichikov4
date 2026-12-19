@@ -6,7 +6,6 @@
   <url><loc>https://hoichikov4.org/parlament</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://hoichikov4.org/editor/</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://hoichikov4.org/about/</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
-  <url><loc>https://hoichikov4.org/author/</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/contact</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
   <url><loc>https://hoichikov4.org/register/</loc><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=sections</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
