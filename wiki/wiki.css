@@ -420,3 +420,8 @@ html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { ba
 .wx-body div[style*="height:"]:has(img) { height: auto !important; }
 .wx-body div[style*="width:"]:has(> img) { max-width: 100%; }
 .wx-body .wk-ibox img { max-width: 100%; height: auto; }
+
+/* Таблица, которая не должна сжиматься рядом с карточкой: уходит под неё */
+.wx-body .wk-clear { clear: both; }
+.wx-body .wk-clear table { min-width: 100%; }
+.wx-body .wk-clear td, .wx-body .wk-clear th { overflow-wrap: normal; word-break: normal; }
