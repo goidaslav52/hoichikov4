@@ -10,6 +10,7 @@
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
         { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
+        { id: 'author', href: '/author/', label: 'Автор', icon: 'ph-user-circle' },
         { id: 'contact', href: '/contact', label: 'Связь', icon: 'ph-paper-plane-tilt' }
     ];
     const LINKS = [
