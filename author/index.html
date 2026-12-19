@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Степан Ткаченко — hoichikov4.org</title>
-    <meta name="description" content="Степан Ткаченко (Goidaslav52) — создатель сайта hoichikov4.org, участник математических олимпиад и турниров, автор видеосерий о мире Афина.">
+    <title>Степан Ткаченко — автор сайта hoichikov4.org</title>
+    <meta name="description" content="Степан Владимирович Ткаченко (Goidaslav52) — киевский школьник, президент ученического самоуправления Лицея № 208, создатель сайта hoichikov4.org, участник олимпиад и математических турниров.">
     <meta name="theme-color" content="#0c0c0c">
-    <meta name="robots" content="noindex, follow">
+    <meta name="robots" content="index, follow">
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
     <meta property="og:type" content="profile">
     <meta property="og:site_name" content="hoichikov4.org">
-    <meta property="og:title" content="Степан Ткаченко — hoichikov4.org">
+    <meta property="og:title" content="Степан Ткаченко — автор сайта hoichikov4.org">
     <meta property="og:description" content="Создатель сайта hoichikov4.org, участник математических олимпиад и турниров, автор видеосерий о мире Афина.">
     <meta property="og:url" content="https://hoichikov4.org/author/">
     <meta property="og:image" content="https://hoichikov4.org/og.png?v=2">
@@ -84,6 +84,7 @@
                 <a href="#awards">Награды и дипломы</a>
                 <a href="#certs">Сертификаты и курсы</a>
                 <a href="#projects">Проекты</a>
+                <a href="#self">Автор о себе</a>
                 <button type="button" class="wx-linkbtn" data-print="cv" style="text-align:left;padding:3px 0">Распечатать резюме</button>
                 <button type="button" class="wx-linkbtn" data-print="all" style="text-align:left;padding:3px 0">Версия для печати</button>
             </nav>
@@ -100,7 +101,7 @@
 
         <main id="wxPage" class="wx-page" tabindex="-1">
             <nav class="wx-tabs" aria-label="Вкладки">
-                <div><a href="#top" class="on">Статья</a><a href="#cv">Резюме</a></div>
+                <div><a href="#top" class="on">Статья</a><a href="#cv">Резюме</a><a href="#self">Автор о себе</a></div>
                 <div><a href="#" data-print="all">Печать</a></div>
             </nav>
             <article id="top">
@@ -298,6 +299,13 @@
 </div>
 </div>
 
+<h2 id="self">Автор о себе</h2>
+<p><i>Этот раздел написал сам Степан: здесь он говорит о себе от первого лица. Это его собственный взгляд, а не энциклопедическая часть статьи.</i></p>
+<p>Я люблю доводить идеи до работающего результата. Сам придумал и запустил hoichikov4.org и собрал на нём вики на десятки тысяч статей, форум, чаты, генератор парламента и редактор анимации фронта — всё это за несколько недель.</p>
+<p>Делаю видеосерии о вымышленном мире Афина: придумываю регионы и города, готовлю карты, пишу сценарии вместе с ведущим Гойдаславом и озвучиваю серии.</p>
+<p>Прошёл пять онлайн-курсов Prometheus с сертификатами — о государственной политике, местном самоуправлении и гражданском участии. Есть дипломы олимпиад и математических турниров, а в этом году я возглавляю ученическое самоуправление своего лицея.</p>
+<p>Мне интересно разбираться, как устроены государства, выборы и общество, и делать вещи, которыми пользуются другие люди.</p>
+
 <h2 id="see">См. также</h2>
 <ul>
     <li><a href="/about/">О сайте</a></li>
@@ -404,7 +412,12 @@
         const ID = 'avtor', WIKI = '/wiki/?a=' + ID;
         try {
             const rows = await Auth.select('wiki_articles?select=id&id=eq.' + ID);
-            if (rows && rows.length) { location.replace(WIKI); return; }
+            if (rows && rows.length) {
+                // Готовая страница статьи (её собирает карта сайта) или обычный адрес вики
+                const pg = await fetch('/wiki/a/' + ID + '/', { method: 'HEAD' }).catch(() => null);
+                location.replace(pg && pg.ok ? '/wiki/a/' + ID + '/' : WIKI);
+                return;
+            }
             await Auth.ready;
             if (!Auth.isOwner) return;
             const bar = document.createElement('div');

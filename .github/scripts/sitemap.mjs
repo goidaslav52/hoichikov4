@@ -46,6 +46,7 @@ add('/forum/', { changefreq: 'daily', priority: '0.8' });
 add('/parlament', { changefreq: 'monthly', priority: '0.7' });
 add('/editor/', { changefreq: 'monthly', priority: '0.7' });
 add('/about/', { changefreq: 'monthly', priority: '0.5' });
+add('/author/', { changefreq: 'monthly', priority: '0.6' });
 add('/contact', { changefreq: 'yearly', priority: '0.4' });
 add('/register/', { priority: '0.3' });
 add('/wiki/?p=sections', { changefreq: 'weekly', priority: '0.6' });
@@ -156,14 +157,16 @@ for (const a of arts) {
     const secNames = (a.sections || []).filter(x => secTitle.has(x));
     const desc = introOf(body) || `${a.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.map(x => secTitle.get(x)).join(', ') + ')' : ''}.`;
     const url = SITE + '/wiki/a/' + a.id + '/';
-    const title = `${a.title} — Вики hoichikov4.org`;
+    const isAuthor = a.id === 'avtor';
+    const title = isAuthor ? 'Степан Ткаченко — автор сайта hoichikov4.org' : `${a.title} — Вики hoichikov4.org`;
     const image = imageOf(a, body);
     const ld = {
         '@context': 'https://schema.org', '@type': 'Article', headline: a.title.slice(0, 110), description: desc.slice(0, 300),
         mainEntityOfPage: url, url, inLanguage: 'ru',
         datePublished: a.created_at || undefined, dateModified: a.updated_at || a.created_at || undefined,
         image: image || undefined, articleSection: secNames.length ? secNames.map(x => secTitle.get(x)) : undefined,
-        publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' }
+        publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' },
+        about: isAuthor ? { '@type': 'Person', name: 'Степан Владимирович Ткаченко', alternateName: ['Степан Ткаченко', 'Goidaslav52'], url: SITE + '/author/' } : undefined
     };
     let h = TPL.replace(/<title>[^<]*<\/title>/, `<title>${ent(title)}</title>`);
     h = setMeta(h, 'name', 'description', desc);
