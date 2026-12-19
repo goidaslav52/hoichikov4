@@ -396,5 +396,36 @@
     })();
     </script>
     <script src="/js/auth.js?v=12"></script>
+    <script>
+    // Основная версия страницы — вики-статья «avtor» (её можно править в вики).
+    // Если статья уже есть, /author/ открывает её; пока нет — показывается эта копия,
+    // а главному администратору — кнопка, которая создаёт статью из этой страницы.
+    (async function () {
+        const ID = 'avtor', WIKI = '/wiki/?a=' + ID;
+        try {
+            const rows = await Auth.select('wiki_articles?select=id&id=eq.' + ID);
+            if (rows && rows.length) { location.replace(WIKI); return; }
+            await Auth.ready;
+            if (!Auth.isOwner) return;
+            const bar = document.createElement('div');
+            bar.className = 'wx-note warn';
+            bar.innerHTML = 'Эта страница пока статичная. <button type="button" class="wx-btn wx-sm wx-pri" id="auMake">Создать вики-статью из этой страницы</button> <span class="wx-muted">После этого её можно править в вики, а /author/ будет открывать статью.</span>';
+            document.querySelector('#top .au-hat').after(bar);
+            document.getElementById('auMake').addEventListener('click', async e => {
+                const b = e.currentTarget; b.disabled = true; b.textContent = 'Создаю…';
+                try {
+                    const art = await (await fetch('/author/article.json?v=' + Date.now())).json();
+                    await Auth.rpc('wiki_save_ex', { p_token: Auth.token, p_id: art.id, p_title: art.title, p_sections: art.sections, p_infobox: art.infobox, p_content: art.content,
+                        p_create: true, p_summary: 'Перенос страницы «Автор» в вики', p_base: null, p_minor: false, p_watch: true });
+                    try { await Auth.rpc('wiki_protect', { p_token: Auth.token, p_id: art.id, p_on: true }); } catch (err) { /* защиту можно включить вручную */ }
+                    location.replace(WIKI);
+                } catch (err) {
+                    b.disabled = false; b.textContent = 'Создать вики-статью из этой страницы';
+                    (window.Site && Site.toast ? Site.toast('Не получилось: ' + err.message, true) : alert(err.message));
+                }
+            });
+        } catch (e) { /* остаётся статичная копия */ }
+    })();
+    </script>
 </body>
 </html>
