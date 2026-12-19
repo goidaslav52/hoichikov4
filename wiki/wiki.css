@@ -425,3 +425,5 @@ html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { ba
 .wx-body .wk-clear { clear: both; }
 .wx-body .wk-clear table { min-width: 100%; }
 .wx-body .wk-clear td, .wx-body .wk-clear th { overflow-wrap: normal; word-break: normal; }
+/* В ячейках таблиц слова не рвутся по буквам: колонка не уже самого длинного слова (иначе «2026» ломается на «202 / 6») */
+.wx-body td, .wx-body th, .wx-ibox td, .wx-ibox th { overflow-wrap: break-word; }
