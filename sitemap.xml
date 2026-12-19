@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://hoichikov4.org/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-12-15</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-12-19</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
   <url><loc>https://hoichikov4.org/forum/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/parlament</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://hoichikov4.org/author/</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/editor/</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://hoichikov4.org/about/</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://hoichikov4.org/author/</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/contact</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
   <url><loc>https://hoichikov4.org/register/</loc><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=sections</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -17,6 +17,7 @@
   <url><loc>https://hoichikov4.org/wiki/a/andros/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/armestan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/artostan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/avtor/</loc><lastmod>2026-12-19</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/berlanda/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/chelsvik/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/dakart/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
@@ -101,6 +102,6 @@
   <url><loc>https://hoichikov4.org/wiki/?s=safiriya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?s=vineziya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?u=WIKI_BOT_USER</loc><lastmod>2026-12-14</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/?u=Goidaslav52</loc><lastmod>2026-12-15</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?u=Goidaslav52</loc><lastmod>2026-12-19</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?u=Equizer999</loc><lastmod>2026-12-12</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>
