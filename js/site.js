@@ -77,7 +77,22 @@ html.light input,html.light textarea,html.light select{color:#111111}
     styleEl.textContent = LIGHT_CSS + `
 .site-badge{min-width:1.1rem;height:1.1rem}
 @keyframes site-pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-.site-pop{animation:site-pop .15s ease-out}`;
+.site-pop{animation:site-pop .15s ease-out}
+/* Мобильное меню: раскрытие по кривой Безье с лёгким перелётом */
+@media (max-width:1023.98px){
+#mobileNav{display:grid;grid-template-rows:0fr;border-top-color:transparent;visibility:hidden;
+  transition:grid-template-rows .5s cubic-bezier(.2,.9,.3,1.15),border-color .3s ease,visibility 0s linear .5s}
+#mobileNav>.mn-clip{overflow:hidden;min-height:0}
+#mobileNav.open{grid-template-rows:1fr;border-top-color:rgb(38 38 38);visibility:visible;
+  transition:grid-template-rows .5s cubic-bezier(.2,.9,.3,1.15),border-color .3s ease,visibility 0s}
+#mobileNav .mn-item{opacity:0;transform:translateY(-10px) scale(.96);
+  transition:opacity .2s ease,transform .45s cubic-bezier(.2,.9,.3,1.3)}
+#mobileNav.open .mn-item{opacity:1;transform:none;transition-delay:calc(var(--i,0) * 35ms + 60ms)}
+#navToggle i{transition:transform .45s cubic-bezier(.2,.9,.3,1.4)}
+#navToggle[aria-expanded="true"] i{transform:rotate(90deg)}
+}
+html.light #mobileNav.open{border-top-color:#dcdcdc}
+@media (prefers-reduced-motion:reduce){#mobileNav,#mobileNav .mn-item,#navToggle i{transition:none!important}}`;
     document.head.append(styleEl);
     const applyTheme = t => {
         document.documentElement.classList.toggle('light', t === 'light');
@@ -107,7 +122,7 @@ html.light input,html.light textarea,html.light select{color:#111111}
     const desktopLinks = NAV.map(n =>
         `<a href="${n.href}"${cur(n)} class="px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
     const mobileLinks = NAV.map(n =>
-        `<a href="${n.href}"${cur(n)} class="px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${n.id === page ? ACTIVE : IDLE}"><i class="ph ${n.icon} text-base"></i>${n.label}</a>`).join('');
+        `<a href="${n.href}"${cur(n)} style="--i:${NAV.indexOf(n)}" class="mn-item px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${n.id === page ? ACTIVE : IDLE}"><i class="ph ${n.icon} text-base"></i>${n.label}</a>`).join('');
 
     const header = `
 <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
@@ -136,11 +151,11 @@ html.light input,html.light textarea,html.light select{color:#111111}
       </button>
     </div>
   </div>
-  <nav id="mobileNav" class="hidden lg:hidden border-t border-slate-800" aria-label="Разделы сайта">
+  <nav id="mobileNav" class="lg:hidden border-t border-slate-800" aria-label="Разделы сайта"><div class="mn-clip">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2">${mobileLinks}
-      <button type="button" id="siteThemeBtnMobile" class="sm:hidden px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${IDLE}"><i class="ph ph-sun text-base"></i><span>Тема</span></button>
+      <button type="button" id="siteThemeBtnMobile" style="--i:${NAV.length}" class="mn-item sm:hidden px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${IDLE}"><i class="ph ph-sun text-base"></i><span>Тема</span></button>
     </div>
-  </nav>
+  </div></nav>
   <div id="siteUpdateBar" class="hidden bg-indigo-600 text-white text-xs sm:text-sm">
     <div class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-3 flex-wrap">
       <span><i class="ph ph-arrows-clockwise"></i> Сайт обновился — обновите страницу, чтобы увидеть новую версию.</span>
@@ -166,14 +181,16 @@ html.light input,html.light textarea,html.light select{color:#111111}
     const toggle = $('navToggle');
     const menu = $('mobileNav');
     function setOpen(open) {
-        menu.classList.toggle('hidden', !open);
+        menu.classList.toggle('open', open);
+        menu.inert = !open;
         toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
         toggle.querySelector('i').className = 'ph ' + (open ? 'ph-x' : 'ph-list') + ' text-xl';
     }
-    toggle.addEventListener('click', () => setOpen(menu.classList.contains('hidden')));
+    menu.inert = true;
+    toggle.addEventListener('click', () => setOpen(!menu.classList.contains('open')));
     document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
-    document.addEventListener('click', e => { if (!menu.classList.contains('hidden') && !e.target.closest('header')) setOpen(false); });
+    document.addEventListener('click', e => { if (menu.classList.contains('open') && !e.target.closest('header')) setOpen(false); });
 
     // Тема
     function syncThemeIcons() {
