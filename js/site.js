@@ -10,7 +10,7 @@
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
         { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
-        { id: 'author', href: '/author/', label: 'Автор', icon: 'ph-user-circle' },
+        { id: 'author', href: '/wiki/a/avtor/', label: 'Автор', icon: 'ph-user-circle' },
         { id: 'contact', href: '/contact', label: 'Связь', icon: 'ph-paper-plane-tilt' }
     ];
     const LINKS = [
@@ -167,7 +167,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     const footer = `
 <footer class="border-t border-slate-800 bg-slate-900/60 mt-8">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-    <span>© ${new Date().getFullYear()} hoichikov4.org</span>
+    <span>© ${new Date().getFullYear()} hoichikov4.org · Автор — <a href="/wiki/a/avtor/" class="hover:text-indigo-300 transition">Степан Ткаченко</a></span>
     <div class="flex items-center gap-5 flex-wrap justify-center">${LINKS.map(l =>
         `<a href="${l.href}"${l.href.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''} class="hover:text-indigo-300 transition flex items-center gap-1.5"><i class="ph ${l.icon}"></i> ${l.label}</a>`).join('')}</div>
   </div>

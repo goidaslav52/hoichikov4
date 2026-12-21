@@ -13,32 +13,22 @@
     <meta property="og:site_name" content="hoichikov4.org">
     <meta property="og:title" content="Степан Ткаченко — автор сайта hoichikov4.org">
     <meta property="og:description" content="Создатель сайта hoichikov4.org, участник математических олимпиад и турниров, автор видеосерий о мире Афина.">
-    <meta property="og:url" content="https://hoichikov4.org/author/">
+    <meta property="og:url" content="https://hoichikov4.org/wiki/a/avtor/">
     <meta property="og:image" content="https://hoichikov4.org/og.png?v=2">
     <link rel="canonical" href="https://hoichikov4.org/wiki/a/avtor/">
+    <script>location.replace('/wiki/a/avtor/' + location.hash);</script>
+    <meta http-equiv="refresh" content="0; url=/wiki/a/avtor/">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="/js/tw.js?v=1"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
     <link rel="stylesheet" href="/wiki/wiki.css?v=18">
-        <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfilePage","url":"https://hoichikov4.org/author/","mainEntity":{"@type":"Person","name":"Степан Владимирович Ткаченко","birthDate":"2011","birthPlace":{"@type":"Place","name":"Донецк"},"alternateName":"Goidaslav52","homeLocation":{"@type":"Place","name":"Киев, Украина"},"url":"https://hoichikov4.org/author/"}}</script>
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfilePage","url":"https://hoichikov4.org/wiki/a/avtor/","mainEntity":{"@type":"Person","name":"Степан Владимирович Ткаченко","birthDate":"2011","birthPlace":{"@type":"Place","name":"Донецк"},"alternateName":"Goidaslav52","homeLocation":{"@type":"Place","name":"Киев, Украина"},"url":"https://hoichikov4.org/wiki/a/avtor/"}}</script>
     <style>body{margin:0;background:#0c0c0c;color:#e8e8e8;font:16px/1.6 system-ui,sans-serif}main{max-width:640px;margin:15vh auto;padding:0 20px}a{color:#7ea6f4}</style>
 </head>
 <body>
     <main>
         <h1>Степан Ткаченко</h1>
-        <p>Открываю статью «<a id="go" href="/wiki/?a=avtor">Ткаченко, Степан Владимирович</a>» в вики hoichikov4.org…</p>
+        <p>Открываю статью «<a id="go" href="/wiki/a/avtor/">Ткаченко, Степан Владимирович</a>» в вики hoichikov4.org…</p>
     </main>
-    <script>
-    // Единственная версия страницы — вики-статья «avtor». /author/ и /автор/ ведут на неё.
-    (async function () {
-        const ID = 'avtor';
-        let to = '/wiki/?a=' + ID;
-        try {
-            const r = await fetch('/wiki/a/' + ID + '/', { method: 'HEAD' });
-            if (r.ok) to = '/wiki/a/' + ID + '/';
-        } catch (e) { /* остаётся обычный адрес вики */ }
-        location.replace(to + location.hash);
-    })();
-    </script>
 </body>
 </html>

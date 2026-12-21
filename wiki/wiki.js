@@ -43,8 +43,10 @@
         if (!m) { m = document.createElement('meta'); m.setAttribute(attr, key); document.head.append(m); }
         return m;
     }
-    function setTitle(t) {
-        document.title = `${t} — Вики hoichikov4.org`;
+    // Заголовок вкладки для отдельных статей (тот же, что в готовой странице /wiki/a/<id>/)
+    const TITLE_FOR = { avtor: 'Степан Ткаченко (Ткаченко Степан Владимирович) — hoichikov4.org' };
+    function setTitle(t, id) {
+        document.title = TITLE_FOR[id] || `${t} — Вики hoichikov4.org`;
         metaTag('property', 'og:title').content = document.title;
     }
     function seo(o = {}) {
@@ -67,7 +69,7 @@
         d.innerHTML = M.sanitize(html || '');
         d.querySelectorAll('sup, table, figure, .wk-gallery, pre').forEach(x => x.remove());
         const p = [...d.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || d;
-        return p.textContent.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\s+/g, ' ').trim();
+        return p.textContent.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
     }
 
     // ===================== Данные =====================
@@ -1306,7 +1308,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         }
         const from = qs.get('rdfrom');
         const fromArt = from && S.arts[from];
-        setTitle(art.title);
+        setTitle(art.title, id);
         const lvl = artLevel(id);
         page.innerHTML = artTabs(id, 'read') +
             `<h1 class="wx-h1 wx-nt">${esc(art.title)}</h1><div class="wx-from">${isWp(id) ? 'Материал из Википедии — свободной энциклопедии' : 'Материал из Вики hoichikov4.org'}${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}</div>` +

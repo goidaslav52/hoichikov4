@@ -128,7 +128,8 @@ function introOf(body) {
     const b = body.cloneNode(true);
     b.querySelectorAll('sup, table, figure, .wk-gallery, pre, .wk-tags').forEach(x => x.remove());
     const p = [...b.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || b;
-    let d = p.textContent.replace(/\s+/g, ' ').trim();
+    // Знаки ударения (U+0301) мешают поиску по словам: в описании их не оставляем
+    let d = p.textContent.replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
     if (d.length > 200) d = d.slice(0, 200).replace(/\s+\S*$/, '') + '…';
     return d;
 }
@@ -148,6 +149,10 @@ const setMeta = (html, attr, key, val) => {
     return re.test(html) ? html.replace(re, tag) : html.replace('</head>', `    ${tag}\n</head>`);
 };
 
+const AUTHOR_TITLE = 'Степан Ткаченко (Ткаченко Степан Владимирович) — hoichikov4.org';
+// Профили автора, которые уже указаны на сайте
+const AUTHOR_SAME_AS = ['https://t.me/hoichikov4', 'https://www.tiktok.com/@rp_mir_afina'];
+
 rmSync(PAGES, { recursive: true, force: true });
 let built = 0;
 for (const a of arts) {
@@ -157,7 +162,7 @@ for (const a of arts) {
     const desc = introOf(body) || `${a.title} — статья Вики hoichikov4.org${secNames.length ? ' (' + secNames.map(x => secTitle.get(x)).join(', ') + ')' : ''}.`;
     const url = SITE + '/wiki/a/' + a.id + '/';
     const isAuthor = a.id === 'avtor';
-    const title = isAuthor ? 'Степан Ткаченко — автор сайта hoichikov4.org' : `${a.title} — Вики hoichikov4.org`;
+    const title = isAuthor ? AUTHOR_TITLE : `${a.title} — Вики hoichikov4.org`;
     const image = imageOf(a, body);
     const ld = {
         '@context': 'https://schema.org', '@type': 'Article', headline: a.title.slice(0, 110), description: desc.slice(0, 300),
@@ -165,8 +170,23 @@ for (const a of arts) {
         datePublished: a.created_at || undefined, dateModified: a.updated_at || a.created_at || undefined,
         image: image || undefined, articleSection: secNames.length ? secNames.map(x => secTitle.get(x)) : undefined,
         publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' },
-        about: isAuthor ? { '@type': 'Person', name: 'Степан Владимирович Ткаченко', alternateName: ['Степан Ткаченко', 'Goidaslav52'], url: SITE + '/author/' } : undefined
+        about: isAuthor ? { '@id': url + '#person' } : undefined
     };
+    // Статья «Автор»: страница профиля и человек — чтобы Google связал её с запросом по имени и фамилии
+    const ldOut = isAuthor ? {
+        '@context': 'https://schema.org',
+        '@graph': [
+            { ...ld, '@context': undefined },
+            { '@type': 'ProfilePage', '@id': url + '#profile', url, name: AUTHOR_TITLE, inLanguage: 'ru', dateModified: ld.dateModified, mainEntity: { '@id': url + '#person' } },
+            {
+                '@type': 'Person', '@id': url + '#person', name: 'Степан Ткаченко',
+                alternateName: ['Ткаченко Степан Владимирович', 'Степан Владимирович Ткаченко', 'Ткаченко Степан', 'Степан Володимирович Ткаченко', 'Stepan Tkachenko', 'Goidaslav52', 'hoichikov4'],
+                givenName: 'Степан', additionalName: 'Владимирович', familyName: 'Ткаченко',
+                birthDate: '2011', birthPlace: { '@type': 'Place', name: 'Донецк' }, homeLocation: { '@type': 'Place', name: 'Киев, Украина' },
+                url, image: image || undefined, sameAs: AUTHOR_SAME_AS
+            }
+        ]
+    } : ld;
     let h = TPL.replace(/<title>[^<]*<\/title>/, `<title>${ent(title)}</title>`);
     h = setMeta(h, 'name', 'description', desc);
     h = setMeta(h, 'name', 'robots', 'index, follow');
@@ -175,12 +195,12 @@ for (const a of arts) {
     h = setMeta(h, 'property', 'og:description', desc);
     h = setMeta(h, 'property', 'og:url', url);
     if (image) h = setMeta(h, 'property', 'og:image', image);
-    h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`);
+    h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ldOut).replace(/</g, '\\u003c')}</script>\n</head>`);
     const cats = secNames.length
         ? '<div class="wx-catlinks">Разделы: ' + secNames.map(x => `<a href="/wiki/?s=${encodeURIComponent(x)}">${ent(secTitle.get(x))}</a>`).join(' · ') + '</div>' : '';
     const main = `<main id="wxPage" class="wx-page" tabindex="-1">
             <article>
-            <h1 class="wx-h1 wx-nt">${ent(a.title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>
+            <h1 class="wx-h1 wx-nt">${ent(a.title)}</h1>${isAuthor ? '<p class="wx-from">Степан Ткаченко — автор сайта hoichikov4.org</p>' : ''}<div class="wx-from">Материал из Вики hoichikov4.org</div>
             <div class="wx-body">${body.innerHTML}</div>${cats}
             ${a.updated_at ? `<div class="wx-lastmod">Последняя правка: ${day(a.updated_at)}</div>` : ''}
             </article>
