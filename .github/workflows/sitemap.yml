@@ -29,7 +29,7 @@ jobs:
         run: node .github/scripts/sitemap.mjs sitemap.xml
       - name: Commit if changed
         run: |
-          git add -A sitemap.xml wiki/a
+          git add -A sitemap.xml wiki/a wiki/s
           if git diff --cached --quiet; then
             echo "Без изменений"
             exit 0

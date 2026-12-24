@@ -54,7 +54,7 @@ add('/wiki/?p=help', { changefreq: 'monthly', priority: '0.3' });
 
 const [allArts, secs, users] = await Promise.all([
     getAll('wiki_articles?select=id,title,content,infobox,sections,created_at,updated_at&order=id.asc'),
-    getAll('wiki_sections?select=id,title,created_at&order=id.asc'),
+    getAll('wiki_sections?select=id,title,description,parent_id,sort,created_at&order=sort.asc,title.asc'),
     rpc('wiki_users').catch(() => [])
 ]);
 const REDIR_RE = /^\s*(?:<p>)?\s*#?\s*(?:ПЕРЕНАПРАВЛЕНИЕ|ПЕРЕНАПР|REDIRECT)\s*:?\s*\[\[/i;
@@ -69,7 +69,8 @@ for (const a of arts) {
 }
 if (latest) urls[1].lastmod = latest;
 // Разделы «Из Википедии» — списки закрытых от индексации копий, в карту сайта не идут
-for (const s of secs) if (!/^(wp-|iz-vikipedii$)/.test(s.id)) add('/wiki/?s=' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
+const ownSec = s => /^[a-z0-9_-]{1,80}$/.test(s.id) && !/^(wp-|iz-vikipedii$)/.test(s.id);
+for (const s of secs) if (ownSec(s)) add('/wiki/s/' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
 for (const u of users) if (u.edits > 0) add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
 
 // ===================== Готовые страницы статей =====================
@@ -197,7 +198,7 @@ for (const a of arts) {
     if (image) h = setMeta(h, 'property', 'og:image', image);
     h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ldOut).replace(/</g, '\\u003c')}</script>\n</head>`);
     const cats = secNames.length
-        ? '<div class="wx-catlinks">Разделы: ' + secNames.map(x => `<a href="/wiki/?s=${encodeURIComponent(x)}">${ent(secTitle.get(x))}</a>`).join(' · ') + '</div>' : '';
+        ? '<div class="wx-catlinks">Разделы: ' + secNames.map(x => `<a href="/wiki/s/${encodeURIComponent(x)}/">${ent(secTitle.get(x))}</a>`).join(' · ') + '</div>' : '';
     const main = `<main id="wxPage" class="wx-page" tabindex="-1">
             <article>
             <h1 class="wx-h1 wx-nt">${ent(a.title)}</h1>${isAuthor ? '<p class="wx-from">Степан Ткаченко — автор сайта hoichikov4.org</p>' : ''}<div class="wx-from">Материал из Вики hoichikov4.org</div>
@@ -212,6 +213,45 @@ for (const a of arts) {
     built++;
 }
 console.log(`Готовых страниц статей: ${built}`);
+
+// ===================== Готовые страницы разделов =====================
+// /wiki/s/<id>/: название, описание и список статей раздела в HTML, без JavaScript
+const SPAGES = join(ROOT, 'wiki', 's');
+rmSync(SPAGES, { recursive: true, force: true });
+const plain = html => { const b = renderBody(html); return b.textContent.replace(/\u0301/g, '').replace(/\s+/g, ' ').trim(); };
+let sbuilt = 0;
+for (const sec of secs.filter(ownSec)) {
+    const url = SITE + '/wiki/s/' + sec.id + '/';
+    const list = arts.filter(a => (a.sections || []).includes(sec.id)).sort((x, y) => x.title.localeCompare(y.title, 'ru'));
+    const subs = secs.filter(x => x.parent_id === sec.id && ownSec(x));
+    const parent = secs.find(x => x.id === sec.parent_id && ownSec(x));
+    let desc = sec.description ? plain(M.wikiToHtml(sec.description)) : '';
+    if (!desc) desc = `Раздел «${sec.title}» Вики hoichikov4.org: ${list.length} ст.${subs.length ? ', подразделы: ' + subs.map(x => x.title).join(', ') : ''}.`;
+    if (desc.length > 200) desc = desc.slice(0, 200).replace(/\s+\S*$/, '') + '…';
+    const title = `${sec.title} — раздел Вики hoichikov4.org`;
+    const ld = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: sec.title, description: desc, url, inLanguage: 'ru',
+        hasPart: list.slice(0, 100).map(a => ({ '@type': 'Article', name: a.title, url: SITE + '/wiki/a/' + a.id + '/' })) };
+    let h = TPL.replace(/<title>[^<]*<\/title>/, `<title>${ent(title)}</title>`);
+    h = setMeta(h, 'name', 'description', desc);
+    h = setMeta(h, 'name', 'robots', 'index, follow');
+    h = setMeta(h, 'property', 'og:type', 'website');
+    h = setMeta(h, 'property', 'og:title', title);
+    h = setMeta(h, 'property', 'og:description', desc);
+    h = setMeta(h, 'property', 'og:url', url);
+    h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`);
+    const main = `<main id="wxPage" class="wx-page" tabindex="-1">
+            <h1 class="wx-h1">${ent(sec.title)}</h1>
+            ${parent ? `<div class="wx-from">Раздел в «<a href="/wiki/s/${parent.id}/">${ent(parent.title)}</a>»</div>` : '<div class="wx-from">Раздел Вики hoichikov4.org</div>'}
+            ${sec.description ? `<div class="wx-body">${renderBody(M.wikiToHtml(sec.description)).innerHTML}</div>` : ''}
+            ${subs.length ? '<h2>Подразделы</h2><ul>' + subs.map(x => `<li><a href="/wiki/s/${x.id}/">${ent(x.title)}</a></li>`).join('') + '</ul>' : ''}
+            ${list.length ? '<h2>Статьи</h2><ul>' + list.map(a => `<li><a href="/wiki/a/${a.id}/">${ent(a.title)}</a></li>`).join('') + '</ul>' : ''}
+        </main>`;
+    h = h.replace(MAIN_RE, () => main);
+    mkdirSync(join(SPAGES, sec.id), { recursive: true });
+    writeFileSync(join(SPAGES, sec.id, 'index.html'), h);
+    sbuilt++;
+}
+console.log(`Готовых страниц разделов: ${sbuilt}`);
 
 const body = urls.map(u => '  <url><loc>' + xml(u.loc) + '</loc>' +
     (u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : '') +

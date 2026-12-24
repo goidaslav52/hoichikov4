@@ -106,6 +106,8 @@
     // Адрес статьи для поисковиков: свои статьи — готовая страница /wiki/a/<id>/ (её собирает .github/scripts/sitemap.mjs),
     // перенесённые из Википедии — обычный адрес (они всё равно закрыты от индексации)
     const pageUrl = id => isWp(id) ? artUrl(id) : '/wiki/a/' + encodeURIComponent(id) + '/';
+    // То же для разделов: свои разделы — готовая страница /wiki/s/<id>/
+    const secPageUrl = id => /^(wp-|iz-vikipedii$)/.test(id || '') ? secUrl(id) : '/wiki/s/' + encodeURIComponent(id) + '/';
     const WP_META = 'id,title,category,infobox,created_at,updated_at,updated_by,sections,protected,pinned_at,pinned_by';
     function addWp(rows) {
         rows.forEach(a => {
@@ -1528,7 +1530,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         const media = isMedia(id);
         {
             const d = s.description ? plainIntro(M.wikiToHtml(s.description)) : '';
-            seo({ path: secUrl(id), desc: d || `Раздел «${s.title}» Вики hoichikov4.org: ${secCountText(id)}${children(id).length ? ', подразделы: ' + children(id).map(k => k.title).join(', ') : ''}.` });
+            seo({ path: secPageUrl(id), desc: d || `Раздел «${s.title}» Вики hoichikov4.org: ${secCountText(id)}${children(id).length ? ', подразделы: ' + children(id).map(k => k.title).join(', ') : ''}.` });
         }
         const lvl = secLevel([id]);
         const parentLvl = secLevel(s.parent_id ? [s.parent_id] : []);
@@ -3531,8 +3533,8 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
     }
     // Готовая страница статьи /wiki/a/<id>/: текст уже в HTML для поисковиков, дальше работает обычная вики по ?a=<id>
     function staticPath() {
-        const m = location.pathname.match(/^\/wiki\/a\/([a-z0-9_-]{1,80})\/?$/);
-        if (m) history.replaceState(null, '', artUrl(m[1]) + location.hash);
+        const m = location.pathname.match(/^\/wiki\/([as])\/([a-z0-9_-]{1,80})\/?$/);
+        if (m) history.replaceState(null, '', (m[1] === 'a' ? artUrl(m[2]) : secUrl(m[2])) + location.hash);
     }
     staticPath();
     legacyHash();

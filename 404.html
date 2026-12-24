@@ -8,8 +8,8 @@
     <script>
         // Статья вики, для которой готовая страница ещё не собрана: открыть её в обычной вики
         (function () {
-            var m = location.pathname.match(/^\/wiki\/a\/([a-z0-9_-]{1,80})\/?$/);
-            if (m) location.replace('/wiki/?a=' + m[1] + location.hash);
+            var m = location.pathname.match(/^\/wiki\/([as])\/([a-z0-9_-]{1,80})\/?$/);
+            if (m) location.replace('/wiki/?' + m[1] + '=' + m[2] + location.hash);
         })();
     </script>
     <meta name="theme-color" content="#0c0c0c">
