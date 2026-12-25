@@ -151,6 +151,9 @@ html.light body { background: #f6f6f6 !important; }
 .wx-refs { font-size: 14px; padding-left: 1.8em; }
 .wx-refs li:target { background: var(--soft2); }
 .wx-embed { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 10; border: 1px solid var(--line); background: var(--soft); margin: 8px 0 14px; }
+.wx-diagram { margin: 8px 0 14px; max-width: 100%; }
+.wx-diagram iframe { display: block; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--line); background: var(--soft); }
+.wx-diagram figcaption { font-size: 13px; color: var(--ink2); margin-top: 4px; }
 .wx-yt { position: relative; display: block; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; border: 1px solid var(--line); margin: 8px 0 14px; cursor: pointer; }
 .wx-yt::after { content: ""; position: absolute; left: 50%; top: 50%; width: 62px; height: 44px; transform: translate(-50%, -50%); background: #c4302b; border-radius: 10px; }
 .wx-yt::before { content: ""; position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-30%, -50%); border-style: solid; border-width: 10px 0 10px 17px; border-color: transparent transparent transparent #fff; }
