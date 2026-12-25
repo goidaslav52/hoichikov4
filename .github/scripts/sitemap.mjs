@@ -45,6 +45,7 @@ add('/wiki/', { changefreq: 'daily', priority: '0.9' });
 add('/forum/', { changefreq: 'daily', priority: '0.8' });
 add('/parlament', { changefreq: 'monthly', priority: '0.7' });
 add('/editor/', { changefreq: 'monthly', priority: '0.7' });
+add('/diagram/', { changefreq: 'monthly', priority: '0.7' });
 add('/about/', { changefreq: 'monthly', priority: '0.5' });
 add('/contact', { changefreq: 'yearly', priority: '0.4' });
 add('/register/', { priority: '0.3' });
@@ -110,7 +111,7 @@ function renderBody(html) {
                 out += ent(text.slice(last, off));
                 last = off + m.length;
                 const t = rawT.trim();
-                if (/^(parl|youtube):/i.test(t)) { if (label) out += ent(label.trim()); return m; }
+                if (/^(parl|youtube|diagram):/i.test(t)) { if (label) out += ent(label.trim()); return m; }
                 const shown = ent((label || t).trim());
                 const id = findArt(t.replace(/#.*$/, ''));
                 out += id ? `<a href="${ent(artHref(id))}">${shown}</a>` : shown;
