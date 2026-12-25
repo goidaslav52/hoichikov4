@@ -1,0 +1,1025 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 2a0a76a..ecc3f5d 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -10,7 +10,7 @@
+ - `js/voice.js` — голосовой чат на /chat/ (WebRTC, сигналинг через RPC `voice_*`, демонстрация экрана, звуки входа/выхода).
+ - `js/site.js` — общая шапка: поиск (Ctrl+K), тема, чаты, уведомления, баннер обновления, push.
+ - Страницы: `index.html` (главная, медиа), `wiki/`, `forum/`, `chat/`, `admin/`, `parlament.html`.
+-- `diagram/` — редактор схем: `diagram.js` (SVG, без сборки; схемы и картинки в IndexedDB `hoichikov4_diagrams`, формат описан в начале файла), `tools.js` — заготовки блоков (`localStorage.diagram_blocks`), шаблоны схем (записи `tpl: true` в той же базе), выравнивание, панель над выделенным, фигуры, смайлики, подпись по изгибу; подключается перед `diagram.js`, у него свой `?v=`, `units.json` — значки юнитов из `/editor/`, `templates.json` — часть заготовок (поднимать `?v=` в `openTemplates`). Вход, галерея и сохранение в аккаунт — раздел «Аккаунт и галерея» в `diagram.js`, RPC `diagram_*` (`supabase/v25.sql`); `?d=ID` открывает схему, `?embed=ID` — вид для вставки `[[diagram:ID]]` в вики. Чужая схема недоверенная: всегда через `cleanDoc` и `okImage`. После правки `diagram.js` поднимать `?v=` в `diagram/index.html`. Гайд `diagram/guide/index.html` — один готовый файл, собирается в ветке `claude/duet-guide`; если переименовали кнопку редактора, поправить и его.
++- `diagram/` — редактор схем: `diagram.js` (SVG, без сборки; схемы и картинки в IndexedDB `hoichikov4_diagrams`, формат описан в начале файла), `tools.js` — заготовки блоков (`localStorage.diagram_blocks`), шаблоны схем (записи `tpl: true` в той же базе), выравнивание, панель над выделенным, фигуры, смайлики, подпись по изгибу, окно «Скачать» с выбором темы; `looks.js` — виды линий, обводка, значки, виды связей с условными знаками, подложка; оба подключаются перед `diagram.js`, у каждого свой `?v=`. В аккаунте хранятся только `v`, `bg`, `items`: новое поле схемы туда не попадёт, поэтому название вида связи лежит в стрелке (`kn`), `units.json` — значки юнитов из `/editor/`, `templates.json` — часть заготовок (поднимать `?v=` в `openTemplates`). Вход, галерея и сохранение в аккаунт — раздел «Аккаунт и галерея» в `diagram.js`, RPC `diagram_*` (`supabase/v25.sql`); `?d=ID` открывает схему, `?embed=ID` — вид для вставки `[[diagram:ID]]` в вики. Чужая схема недоверенная: всегда через `cleanDoc` и `okImage`. После правки `diagram.js` поднимать `?v=` в `diagram/index.html`. Гайд `diagram/guide/index.html` — один готовый файл, собирается в ветке `claude/duet-guide`; если переименовали кнопку редактора, поправить и его.
+ - `js/tw.js` — общий конфиг Tailwind (строгая палитра: slate → нейтральный серый, indigo/violet/purple → синий, малые скругления, без цветных свечений); подключается сразу после CDN Tailwind на каждой странице.
+ - Вики: `wiki/wiki.js` (роутер `?a=статья`, `?s=раздел`, `?u=участник`, `?p=служебная`, `&action=edit|history|rights`, `&talk=1`; права дублируют серверную `wiki_can` — решает сервер),
+   `wiki/markup.js` (вики-разметка ⇄ HTML, санитайзер), `wiki/wiki.css` (оформление как в Википедии, светлая/тёмная тема). Схема — `supabase/v20.sql`.
+diff --git a/diagram/diagram.js b/diagram/diagram.js
+index 9a3cfb5..75427e7 100644
+--- a/diagram/diagram.js
++++ b/diagram/diagram.js
+@@ -6,6 +6,7 @@
+ //            fa, fb — начало и конец не цепляются к блокам; m: { x, y } — середина стоит на месте, а не едет за концами (вместо bend и k)
+ //   st у любого элемента: на каком шаге показа появляется (нет — сразу)
+ //            lm: 'along' — подпись по изгибу. У блока va — текст к верху или низу, fix — размер блока не зависит от текста (tools.js)
++//            Виды линий, обводка, значки, виды связей и условные знаки — в looks.js, поля описаны там
+ //   от руки: { id, t:'pen', pts:[x,y,…], hB, stroke, sw, dash, op }
+ (function () {
+ 'use strict';
+@@ -46,12 +47,16 @@ const ph = n => h('i', { class: 'ph ph-' + n });
+ const TL = window.DiagramTools(() => ({
+     s, h, ph, ib, store, toast, uid, narrow, stage, toolsEl: $('tools'), doc: () => doc, images: () => images, view: () => view, busy: () => !!editing || (drag && drag.type !== 'maybe'), X, Y,
+     BLOCKS, COLORS, FONTS, LH, act, byId, selected, select, commit, render, newNode, addItem, setTool, cleanItem, cleanDoc, okImage, fitText, wrap, textWidth, textBox, polyPts, toD, bounds, center, shiftItem, edgeGeom, autoSides, at, fatW, headTrim, ink, contrast, bgColor,
+-    drawNode, preview, dialog, download, empty, endEdit, newDoc, openTemplates, viewCenter, snapG, db, wait, done
++    drawNode, preview, dialog, download, empty, endEdit, newDoc, openTemplates, viewCenter, snapG, db, wait, done, wide: LK.wide, reach: LK.reach, makeBase: LK.makeBase, lum, exportPng, svgText, pngBlob, openShow, saveFile, fileName, plural
++}));
++// Виды стрелок и связей, условные знаки, подложка — в looks.js
++const LK = window.DiagramLooks(() => ({
++    s, h, ib, toast, uid, dialog, choice, range, swatches, plural, doc: () => doc, edgeStyle, penStyle, HEADS, LH, select, commit, render, newNode, addItem, wrap, textWidth, bounds, dashOf, lum, ink, contrast, bgColor, drawLine, drawText, labelBox, fit
+ }));
+ 
+ // ===================== Состояние =====================
+ const FONTS = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Courier New", monospace' };
+-const SHAPES = { rect: 'Прямоугольник', round: 'Скруглённый', pill: 'Капсула', ellipse: 'Овал', diamond: 'Ромб', hex: 'Шестиугольник', para: 'Параллелограмм', tri: 'Треугольник', star: 'Звезда', shield: 'Щит', banner: 'Лента', text: 'Текст', image: 'Картинка', flag: 'Флаг', frame: 'Рамка', ...window.DiagramTools.SHAPES };
++const SHAPES = { rect: 'Прямоугольник', round: 'Скруглённый', pill: 'Капсула', ellipse: 'Овал', diamond: 'Ромб', hex: 'Шестиугольник', para: 'Параллелограмм', tri: 'Треугольник', star: 'Звезда', shield: 'Щит', banner: 'Лента', text: 'Текст', image: 'Картинка', flag: 'Флаг', frame: 'Рамка', ...window.DiagramTools.SHAPES, legend: 'Условные знаки' };
+ const BLOCKS = ['rect', 'round', 'pill', 'ellipse', 'diamond', 'hex', 'para', 'tri', 'star', 'shield', 'banner'];
+ const HEADS = { none: 'Нет', arrow: 'Стрелка', open: 'Галочка', circle: 'Круг', diamond: 'Ромб', bar: 'Черта' };
+ const COLORS = ['#ffffff', '#c9c9c9', '#6e6e6e', '#1f1f1f', '#2557c9', '#2b8a9e', '#2e7d4f', '#d9a514', '#c8641b', '#b3261e', '#8c3b6b', '#6b4a2f'];
+@@ -114,7 +119,7 @@ function cleanItem(r) {
+             if (n.img && n.dir !== 'img') { n.as = num(r.as, .1, 1, .5); n.ax = num(r.ax, 0, 1, .5); n.ay = num(r.ay, 0, 1, .5); }
+         }
+         if (r.auto) n.auto = true;
+-        return Object.assign(n, TL.clean(r));
++        return Object.assign(n, TL.clean(r), n.shape === 'legend' ? LK.cleanLegend(r) : null);
+     }
+     if (r.t === 'edge') {
+         const end = p => {
+@@ -127,12 +132,12 @@ function cleanItem(r) {
+         if (r.fa && !e.a.id) e.fa = true;
+         if (r.fb && !e.b.id) e.fb = true;
+         if (r.m && Number.isFinite(+r.m.x) && Number.isFinite(+r.m.y)) e.m = { x: num(r.m.x, -P, P, 0), y: num(r.m.y, -P, P, 0) };
+-        return Object.assign(e, TL.clean(r));
++        return Object.assign(e, TL.clean(r), LK.cleanLine(r, true));
+     }
+     if (r.t === 'pen' && Array.isArray(r.pts) && r.pts.length >= 4) {
+         const pts = r.pts.slice(0, 8000).map(v => num(v, -P, P, 0));
+         if (pts.length % 2) pts.pop();
+-        return Object.assign(base, { t: 'pen', pts, hB: one(r.hB, Object.keys(HEADS), 'none') });
++        return Object.assign(base, { t: 'pen', pts, hB: one(r.hB, Object.keys(HEADS), 'none') }, LK.cleanLine(r));
+     }
+     return null;
+ }
+@@ -141,7 +146,7 @@ function cleanDoc(r) {
+     const items = (Array.isArray(r.items) ? r.items : []).slice(0, 5000).map(cleanItem).filter(i => i && !seen.has(i.id) && seen.add(i.id));
+     const nodes = new Set(items.filter(i => i.t === 'node').map(i => i.id));
+     return {
+-        v: 1, name: String(r.name || 'Без названия').slice(0, 80), bg: /^(none|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(r.bg) ? r.bg : '#ffffff',
++        ...LK.cleanDoc(r, items), v: 1, name: String(r.name || 'Без названия').slice(0, 80), bg: /^(none|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(r.bg) ? r.bg : '#ffffff',
+         items: items.filter(i => i.t !== 'edge' || ((!i.a.id || nodes.has(i.a.id)) && (!i.b.id || nodes.has(i.b.id))))
+     };
+ }
+@@ -179,6 +184,7 @@ function textBox(n) {
+     if (own) return own;
+     switch (n.shape) {
+         case 'text': return { x: 2, y: 0, w: w - 4, h: H };
++        case 'legend': return { x: 13, y: 8, w: w - 26, h: n.fs * LH };
+         case 'frame': return { x: 10, y: 7, w: w - 20, h: n.fs * LH };
+         case 'image': case 'flag': return { x: -40, y: H + 5, w: w + 80, h: n.fs * LH };
+         case 'ellipse': return { x: w * .13, y: H * .1, w: w * .74, h: H * .8 };
+@@ -211,7 +217,7 @@ function fitText(n) {
+         n.h = Math.max(n.fs * LH, wrap(n, n.w - 4 + .5).length * n.fs * LH);
+         return;
+     }
+-    if (captioned(n) || n.shape === 'frame') return;
++    if (captioned(n) || n.shape === 'frame' || n.shape === 'legend') return;
+     if (n.fix) return TL.shrink(n);
+     if (!n.text) return;
+     for (let k = 0; k < 40; k++) {
+@@ -398,6 +404,7 @@ const penPts = p => { const o = []; for (let k = 0; k < p.pts.length; k += 2) o.
+ 
+ // ===================== Рисование элементов (общее для экрана и экспорта) =====================
+ function drawNode(n, ctx) {
++    if (n.shape === 'legend') return LK.drawLegend(n, ctx);
+     const bg = ctx.bg, g = s('g', { opacity: n.op < 1 ? n.op : null }), W = n.w, H = n.h;
+     const fill = n.fill === 'auto' ? (lum(bg) > .22 ? '#ffffff' : '#262626') : n.fill;
+     const stroke = n.stroke === 'auto' ? (lum(bg) > .22 ? '#4a4a4a' : '#a8a8a8') : n.stroke;
+@@ -486,7 +493,7 @@ const headTrim = (type, sw) => ({ none: 0, arrow: headLen(sw) * .75, open: sw /
+ const fatW = e => 8 + e.sw * 5;
+ function drawLine(e, P, ctx) {
+     const g = s('g', { opacity: e.op < 1 ? e.op : null }), L = lengths(P), T = L[L.length - 1], color = ink(e.stroke === 'none' ? 'auto' : e.stroke, ctx.bg);
+-    if (e.mode === 'fat') {
++    if (LK.body(e, P, color, ctx, g)) { /* свой вид из looks.js */ } else if (e.mode === 'fat') {
+         const w = fatW(e), hl = Math.min(w * 1.5, T * .5), N = 28, lft = [], rgt = [];
+         for (let k = 0; k <= N; k++) {
+             const d = (T - hl) * k / N, p = at(P, L, d), q0 = at(P, L, d - 2), q1 = at(P, L, d + 2), m = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1;
+@@ -502,8 +509,11 @@ function drawLine(e, P, ctx) {
+         if (hA) g.append(hA);
+         if (hB) g.append(hB);
+     }
+-    if (ctx.hit) g.append(s('path', { d: toD(P), fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(e.mode === 'fat' ? fatW(e) : 0, e.sw + (isTouch ? 26 : 14)) }));
+-    if (e.t === 'edge' && e.text && e.lm === 'along') g.append(TL.drawAlong(e, P, L, color, ctx, labelBg(at(P, L, T * e.lt), ctx.bg)));
++    LK.rim(e, g);
++    if (ctx.hit) g.append(s('path', { d: toD(P), fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(e.mode === 'fat' ? fatW(e) : LK.reach(e, 0) * 1.4, e.sw + (isTouch ? 26 : 14)) }));
++    if (e.mark) g.append(LK.mark(e, P));
++    if (e.t === 'edge' && e.text && (e.lm === 'plate' || e.lm === 'halo')) g.append(LK.label(e, P, L, color, ctx));
++    else if (e.t === 'edge' && e.text && e.lm === 'along') g.append(TL.drawAlong(e, P, L, color, ctx, labelBg(at(P, L, T * e.lt), ctx.bg)));
+     else if (e.t === 'edge' && e.text) {
+         const b = labelBox(e, P, L), t = s('g', { 'data-label': 1 });
+         if (e.mode !== 'fat') t.append(s('rect', { x: f1(b.x), y: f1(b.y), width: f1(b.w), height: f1(b.h), rx: 3, fill: labelBg({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, ctx.bg), 'fill-opacity': ctx.clear ? 0 : 1 }));
+@@ -526,7 +536,7 @@ function labelBg(p, bg) {
+ function labelBox(e, P, L) {
+     if (e.lm === 'along') return TL.alongBox(e, P, L);
+     const p = at(P, L, L[L.length - 1] * e.lt), lines = wrap(e, 240), w = textWidth(e, lines) + 10, H = lines.length * e.fs * LH + 4;
+-    return { x: p.x - w / 2, y: p.y - H / 2, w, h: H, lines };
++    return LK.labelBox(e, { x: p.x - w / 2, y: p.y - H / 2, w, h: H, lines });
+ }
+ const geomOf = i => i.t === 'pen' ? { pts: penPts(i) } : edgeGeom(i);
+ function boxOf(i, forExport) {
+@@ -536,7 +546,7 @@ function boxOf(i, forExport) {
+         if (forExport && i.text && captioned(i)) { const t = textBox(i), L = wrap(i, t.w), w = textWidth(i, L) / 2; b.y2 = Math.max(b.y2, i.y + t.y + L.length * i.fs * LH); const c = i.x + i.w / 2; b.x = Math.min(b.x, c - w); b.x2 = Math.max(b.x2, c + w); }
+         return b;
+     }
+-    const P = geomOf(i).pts, q = forExport ? (i.mode === 'fat' ? fatW(i) : headLen(i.sw) * .6) : 0;
++    const P = geomOf(i).pts, q = forExport ? LK.reach(i, i.mode === 'fat' ? fatW(i) : headLen(i.sw) * .6) : 0;
+     const b = { x: Infinity, y: Infinity, x2: -Infinity, y2: -Infinity };
+     P.forEach(p => { b.x = Math.min(b.x, p.x - q); b.y = Math.min(b.y, p.y - q); b.x2 = Math.max(b.x2, p.x + q); b.y2 = Math.max(b.y2, p.y + q); });
+     if (forExport && i.text) { const l = labelBox(i, P, lengths(P)); b.x = Math.min(b.x, l.x); b.y = Math.min(b.y, l.y); b.x2 = Math.max(b.x2, l.x + l.w); b.y2 = Math.max(b.y2, l.y + l.h); }
+@@ -624,7 +634,7 @@ function paintUi() {
+     const busy = drag && drag.type !== 'maybe';
+     if (hover && !busy && tool !== 'pan') { const n = byId(hover); if (n && !sel.has(n.id) && n.t === 'node' && !n.lock) box(n, 1); }
+     if (one && !editing && !one.lock && !one.hid && (!busy || drag.type === 'resize')) {
+-        if (one.t === 'node') HANDLES.forEach(([k, a, b]) => {
++        if (one.t === 'node' && one.shape !== 'legend') HANDLES.forEach(([k, a, b]) => {
+             const big = isTouch ? 110 : 44, ox = isTouch ? (a * 2 - 1) * 12 : 0, oy = isTouch ? (b * 2 - 1) * 12 : 0;
+             if ((one.shape === 'text' && a === .5) || ((a === .5 && one.w * view.z < big) || (b === .5 && one.h * view.z < big))) return;
+             out.push(s('g', { 'data-h': k, style: `cursor:${{ nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' }[k]}-resize` },
+@@ -657,8 +667,9 @@ function paintUi() {
+ }
+ 
+ // ===================== История и сохранение =====================
+-const snap = () => JSON.stringify({ bg: doc.bg, items: doc.items });
++const snap = () => JSON.stringify({ bg: doc.bg, items: doc.items, kinds: doc.kinds });
+ function commit(noPanel) {
++    LK.sync();
+     const now = snap();
+     if (now !== snapNow) {
+         hist.push(snapNow);
+@@ -678,6 +689,7 @@ function travel(from, to) {
+     snapNow = from.pop();
+     const d = JSON.parse(snapNow);
+     doc.bg = d.bg; doc.items = d.items;
++    if (d.kinds) doc.kinds = d.kinds; else delete doc.kinds;
+     sel = new Set([...sel].filter(byId));
+     hover = null;
+     scheduleSave(); syncTop(); render(); renderPanel();
+@@ -998,7 +1010,7 @@ cv.addEventListener('pointermove', ev => {
+     render();
+ });
+ let penStyle = {}, edgeStyle = {};
+-const lastEdgeStyle = () => ({ ...edgeStyle });
++const lastEdgeStyle = () => LK.fresh({ ...edgeStyle });
+ function resize(d, p, ev) {
+     const n = byId(d.o.id), o = d.o, k = d.k, min = 12;
+     let x = o.x, y = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+@@ -1231,6 +1243,7 @@ function paintStyle(i) {
+     if (i.fix) i.fix = brush.fix || i.fs;
+     if (i.t !== 'node' && i.stroke === 'none') i.stroke = 'auto';
+     if (i.t === 'edge' && i.mode === 'elbow') delete i.bend;
++    if (i.t !== 'node' && brush.t === i.t) LK.copyStyle(brush, i);
+     fitText(i);
+     commit();
+ }
+@@ -1401,9 +1414,11 @@ function swatches(value, set, extra) {
+         ...COLORS.map(c => h('button', { class: 'sw' + (value === c ? ' on' : ''), style: 'background:' + c, title: c, 'aria-label': 'Цвет ' + c, onclick: () => pick(c) })),
+         h('label', { class: 'sw more' + (!any && value ? ' on' : ''), title: 'Другой цвет' }, h('input', { type: 'color', 'aria-label': 'Другой цвет', value: /^#[0-9a-f]{6}$/i.test(value) ? value : '#2557c9', oninput: e => { set(e.target.value); render(); }, onchange: () => commit() })));
+ }
+-function range(label, value, min, max, step, set, fmt) {
+-    const v = h('span', { class: 'val' }, fmt ? fmt(value) : String(value));
+-    return h('div', { class: 'row' }, h('label', {}, label), h('input', { type: 'range', min, max, step, value, 'aria-label': label, oninput: e => { set(+e.target.value); v.textContent = fmt ? fmt(+e.target.value) : e.target.value; render(); }, onchange: () => commit(true) }), v);
++function range(label, value, min, max, step, set, fmt, hard = max) { // hard — сколько можно вписать числом, если больше, чем у ползунка
++    const num = TL.number(label, value, min, hard, step, set, v => { bar.value = v; }), unit = fmt && fmt(0).replace(/^0/, '');
++    const bar = h('input', { type: 'range', min, max, step, value, 'aria-label': label, oninput: e => { set(+e.target.value); num.value = e.target.value; render(); }, onchange: () => commit(true) });
++    num.addEventListener('input', () => { if (num.value !== '') bar.value = num.value; });
++    return h('div', { class: 'row' }, h('label', {}, label), bar, num, unit && h('span', { class: 'note' }, unit));
+ }
+ function choice(label, value, opts, set) {
+     return h('div', { class: 'row' }, h('label', {}, label), h('select', { 'aria-label': label, onchange: e => { set(e.target.value); commit(); } }, ...Object.entries(opts).map(([k, n]) => h('option', { value: k, selected: k === value }, n))));
+@@ -1439,6 +1454,7 @@ function propsPanel() {
+         h('h3', {}, 'Фон схемы'), swatches(doc.bg, v => { doc.bg = v; }, ['none']),
+         doc.items.length > 0 && h('h3', {}, 'Показ по шагам'),
+         doc.items.length > 0 && h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { autoSteps().forEach((v, i) => { if (v) i.st = v; else delete i.st; }); commit(); toast('Шаги расставлены. Номер меняется в свойствах элемента'); } }, 'Расставить шаги'), doc.items.some(i => i.st) && h('button', { class: 'btn', onclick: () => { doc.items.forEach(i => delete i.st); commit(); } }, 'Сбросить')),
++        ...LK.basePanel(),
+         h('p', { class: 'note', style: 'margin-top:14px' }, 'Нажмите на элемент, чтобы изменить его. Двойной щелчок по полотну ставит блок, двойной щелчок по блоку или стрелке меняет текст.'),
+         h('p', { class: 'note', style: 'margin-top:10px' }, 'Схема сама сохраняется в этом браузере. Чтобы открывать её с других устройств, нажмите «В аккаунт» наверху или скачайте файл схемы.')
+     ].filter(Boolean);
+@@ -1451,16 +1467,18 @@ function propsPanel() {
+     if (nodes.length && nodes.every(n => TL.forms().includes(n.shape))) out.push(choice('Форма', nodes[0].shape, Object.fromEntries(TL.forms().map(k => [k, SHAPES[k]])), v => nodes.forEach(n => { n.shape = v; fitText(n); })));
+     if (one && one.t === 'node' && !['flag', 'frame', 'text'].includes(one.shape)) {
+         out.push(h('div', { class: 'row' }, h('label', {}, 'Картинка'), h('button', { class: 'btn', onclick: () => { imgFor = one.id; $('imgFile').click(); } }, one.img ? 'Заменить' : 'Вставить'), one.img && one.shape !== 'image' && h('button', { class: 'btn', onclick: () => { delete one.img; commit(); } }, 'Убрать')));
+-        if (one.shape === 'image') out.push(choice('Вид', one.fit, { contain: 'Целиком', cover: 'Заполнить', circle: 'Круг' }, v => { one.fit = v; }));
++        if (one.shape === 'image') out.push(h('button', { class: 'btn', title: 'Растянуть, убрать вниз и закрепить: дальше рисовать по этой картинке, как по карте', onclick: () => LK.makeBase(one) }, 'Сделать подложкой'), choice('Вид', one.fit, { contain: 'Целиком', cover: 'Заполнить', circle: 'Круг' }, v => { one.fit = v; }));
+     }
+     const pics = nodes.filter(n => n.img && n.shape !== 'flag');
+     if (pics.length && pics.length === nodes.length) out.push(h('div', { class: 'row' }, h('label', {}, 'Поворот'), h('button', { class: 'btn' + (pics.every(n => n.flip) ? ' on' : ''), onclick: () => { pics.forEach(n => { if (n.flip) delete n.flip; else n.flip = true; }); commit(); } }, ph('flip-horizontal'), 'Отразить')),
+         h('h3', {}, 'Цвет значка или картинки'), swatches(pics[0].tint || 'none', v => pics.forEach(n => { if (v === 'none') delete n.tint; else n.tint = v; }), ['none']));
+     if (one && one.shape === 'flag') out.push(...flagPanel(one));
++    if (nodes.length) out.push(...TL.sizePanel(nodes));
+     if (nodes.length) out.push(h('h3', {}, 'Заливка'), swatches(nodes[0].fill, all(nodes, 'fill'), ['auto', 'none']));
++    if (edges.length && edges.length === L.length) out.push(...LK.kindPanel(edges));
+     if (edges.length) {
+-        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'straight') delete e.m; if (k === 'fat') e.sw = Math.max(e.sw, 3); }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
+-            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; const { fa, fb } = e; delete e.fa; delete e.fb; if (fb) e.fa = true; if (fa) e.fb = true; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
++        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'straight') delete e.m; if (k === 'fat') { e.sw = Math.max(e.sw, 3); delete e.look; } }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
++            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; if (e.mt != null) e.mt = 1 - e.mt; const { fa, fb } = e; delete e.fa; delete e.fb; if (fb) e.fa = true; if (fa) e.fb = true; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
+         if (edges.some(e => e.mode !== 'fat')) out.push(choice('Начало', edges[0].hA, HEADS, v => { all(edges, 'hA')(v); edgeStyle.hA = v; }));
+     }
+     const thin = lines.filter(e => e.mode !== 'fat');
+@@ -1473,16 +1491,16 @@ function propsPanel() {
+         h('label', { class: 'ck', title: 'Точка стоит там, где её поставили, и ни к чему не цепляется' }, h('input', { type: 'checkbox', checked: edges.every(is), onchange: ev => { edges.forEach(e => freeEnd(e, k, ev.target.checked)); commit(); } }), n))));
+     const remember = (k, v) => { if (lines.length && lines.every(i => i.t === 'pen')) penStyle[k] = v; else if (edges.length && edges.every(e => e.mode !== 'fat')) edgeStyle[k] = v; };
+     out.push(h('h3', {}, lines.length ? 'Линия' : 'Контур'), swatches(F.stroke, v => { all(L, 'stroke')(v); if (v !== 'none') remember('stroke', v); }, nodes.length ? ['auto', 'none'] : ['auto']));
+-    out.push(range('Толщина', F.sw, nodes.length ? 0 : 1, 16, .5, v => { all(L, 'sw')(v); remember('sw', v); }));
+-    if (!L.every(i => i.mode === 'fat')) out.push(choice('Штрих', F.dash, DASH, v => { all(L, 'dash')(v); remember('dash', v); }));
++    out.push(range('Толщина', F.sw, nodes.length ? 0 : 1, 16, .5, v => { all(L, 'sw')(v); remember('sw', v); }, null, 40));
++    if (lines.length === L.length) out.push(...LK.lookPanel(lines, edges));
++    else if (!L.every(i => i.mode === 'fat')) out.push(choice('Штрих', F.dash, DASH, v => { all(L, 'dash')(v); remember('dash', v); }));
+     if (texts.length) {
+         const T = texts[0], tg = k => () => { all(texts, k)(!T[k]); commit(); };
+-        out.push(h('h3', {}, 'Шрифт'), range('Размер', T.fs, 8, 96, 1, all(texts, 'fs')), h('div', { class: 'row' },
++        out.push(h('h3', {}, 'Шрифт'), range('Размер', T.fix || T.fs, 8, 96, 1, TL.fontSize(texts, all(texts, 'fs')), null, 200), h('div', { class: 'row' },
+             h('select', { 'aria-label': 'Шрифт', onchange: e => { all(texts, 'font')(e.target.value); commit(); } }, ...[['sans', 'Обычный'], ['serif', 'С засечками'], ['mono', 'Печатный']].map(([k, n]) => h('option', { value: k, selected: T.font === k }, n))),
+             ib('text-b', 'Жирный', tg('bo'), T.bo), ib('text-italic', 'Курсив', tg('it'), T.it)));
+-        if (nodes.length) out.push(h('div', { class: 'row' }, ...[['l', 'text-align-left', 'Влево'], ['c', 'text-align-center', 'По центру'], ['r', 'text-align-right', 'Вправо']].map(([k, ic, t]) => ib(ic, t, () => { all(nodes, 'al')(k); commit(); }, nodes[0].al === k))), ...TL.panel(nodes));
+         out.push(swatches(T.color, all(texts, 'color'), ['auto']));
+-        if (edges.length && !nodes.length) out.push(...TL.edgePanel(edges));
++        if (nodes.length) out.push(h('div', { class: 'row' }, ...[['l', 'text-align-left', 'Влево'], ['c', 'text-align-center', 'По центру'], ['r', 'text-align-right', 'Вправо']].map(([k, ic, t]) => ib(ic, t, () => { all(nodes, 'al')(k); commit(); }, nodes[0].al === k))), ...TL.panel(nodes));
+     }
+     out.push(h('h3', {}, 'Прозрачность'), range('Видимость', Math.round(F.op * 100), 5, 100, 5, v => all(L, 'op')(v / 100), v => v + '%'));
+     out.push(h('h3', {}, 'Показ по шагам'), h('div', { class: 'row' }, h('label', {}, 'Шаг'), h('input', { class: 'fld', type: 'number', min: 0, max: 999, value: F.st || '', placeholder: 'сразу', 'aria-label': 'Шаг показа', onchange: e => { const v = clamp(Math.round(+e.target.value) || 0, 0, 999); L.forEach(i => { if (v) i.st = v; else delete i.st; }); commit(); } })));
+@@ -1508,7 +1526,7 @@ function menu(btn, items) { const r = (btn || $('tools')).getBoundingClientRect(
+ document.addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
+ function ctxMenu(x, y) {
+     if (!sel.size) return menuAt(x, y, [['selection-all', 'Выделить всё', act.all, 'Ctrl+A'], ['corners-out', 'Показать всё', fit, '0']]);
+-    menuAt(x, y, [['copy', 'Дублировать', act.dup, 'Ctrl+D'], sel.size > 1 && ['link-simple', 'Сгруппировать', act.group, 'Ctrl+G'], selected().some(i => i.g) && ['link-break', 'Разгруппировать', act.ungroup], '-', ['arrow-line-up', 'На передний план', act.front], ['arrow-line-down', 'На задний план', act.back], ['lock-simple', 'Закрепить', act.lock], '-', ['download-simple', 'Скачать выделенное (PNG)', () => exportPng(2, true)], ['trash', 'Удалить', act.del, 'Del']]);
++    menuAt(x, y, [['copy', 'Дублировать', act.dup, 'Ctrl+D'], sel.size > 1 && ['link-simple', 'Сгруппировать', act.group, 'Ctrl+G'], selected().some(i => i.g) && ['link-break', 'Разгруппировать', act.ungroup], '-', ['arrow-line-up', 'На передний план', act.front], ['arrow-line-down', 'На задний план', act.back], ['lock-simple', 'Закрепить', act.lock], sel.size === 1 && selected()[0].shape === 'image' && ['map-trifold', 'Сделать подложкой', () => LK.makeBase(selected()[0])], '-', ['download-simple', 'Скачать выделенное (PNG)', () => TL.openDownload(true)], ['trash', 'Удалить', act.del, 'Del']]);
+ }
+ function dialog(title, w) {
+     const D = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onpointerdown: e => { if (e.target === D) D.remove(); } });
+@@ -1566,7 +1584,7 @@ async function openMine() {
+     });
+ }
+ function openHelp() {
+-    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Панель над выделенным', 'ставит блоки в ряд и столбец, делает их одного размера, выпрямляет стрелки, двигает текст в блоке'], ['В заготовку', 'запоминает размер и вид блока: новые блоки получаются такими же'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['В аккаунт', 'схема откроется с любого устройства и будет сохраняться сама. После этого кнопка «Поделиться» даёт ссылку, галерею и код для вики'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
++    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Панель над выделенным', 'ставит блоки в ряд и столбец, делает их одного размера, выпрямляет стрелки, двигает текст в блоке'], ['В заготовку', 'запоминает размер и вид блока: новые блоки получаются такими же'], ['Вид связи', 'союз, война, торговля: выбирается в свойствах стрелки. Меняете вид, и меняются все такие стрелки. Условные знаки собираются сами'], ['Сделать подложкой', 'кладёт карту вниз и закрепляет, чтобы рисовать по ней'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['В аккаунт', 'схема откроется с любого устройства и будет сохраняться сама. После этого кнопка «Поделиться» даёт ссылку, галерею и код для вики'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
+     dialog('Как пользоваться', 600).append(h('p', { class: 'note', style: 'margin-bottom:12px' }, h('a', { href: '/diagram/guide/', target: '_blank', rel: 'noopener', style: 'text-decoration:underline' }, 'Гайд: 14 схем по шагам с картинками')), h('table', { class: 'keys' }, h('tbody', {}, ...K.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))))));
+ }
+ 
+@@ -1585,13 +1603,13 @@ function buildSvg(d, imgs, o) {
+         return { svg, w, h: H };
+     } finally { doc = keep; }
+ }
+-function preview(d, imgs) { const { svg } = buildSvg(d, imgs || {}, { pad: 16 }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
++function preview(d, imgs, clear) { const { svg } = buildSvg(d, imgs || {}, { pad: 16, clear }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
+ const fileName = ext => (doc.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'схема') + ext;
+ function download(blob, name) { const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); }
+-let clearBg = false;
+-const svgText = only => { const r = buildSvg(doc, images, { pad: 24, clear: clearBg, only }); return { ...r, text: new XMLSerializer().serializeToString(r.svg) }; };
+-async function pngBlob(scale, onlySel) {
+-    const r = svgText(onlySel ? new Set(sel) : null);
++// v — вариант для скачивания { bg, clear, tag } из TL.openDownload; без него — как на экране
++const svgText = (onlySel, v) => { const r = buildSvg(v ? { ...doc, bg: v.bg } : doc, images, { pad: 24, clear: !!v && v.clear, only: onlySel ? new Set(sel) : null }); return { ...r, text: new XMLSerializer().serializeToString(r.svg) }; };
++async function pngBlob(scale, onlySel, v) {
++    const r = svgText(onlySel, v);
+     let k = Math.min(scale, 12000 / r.w, 12000 / r.h, Math.sqrt((isTouch ? 16e6 : 6e7) / (r.w * r.h)));
+     const url = URL.createObjectURL(new Blob([r.text], { type: 'image/svg+xml' })), im = new Image();
+     try {
+@@ -1609,9 +1627,9 @@ async function pngBlob(scale, onlySel) {
+     } finally { URL.revokeObjectURL(url); }
+ }
+ const empty = () => { if (doc.items.length) return false; toast('Схема пока пустая', true); return true; };
+-async function exportPng(scale, onlySel) {
++async function exportPng(scale, onlySel, v) {
+     if (empty()) return;
+-    try { download(await pngBlob(scale, onlySel), fileName('.png')); } catch (e) { console.error(e); toast('Не получилось сделать PNG. Попробуйте SVG', true); }
++    try { download(await pngBlob(scale, onlySel, v), fileName((v && v.tag ? ` (${v.tag})` : '') + '.png')); } catch (e) { console.error(e); toast('Не получилось сделать PNG. Попробуйте SVG', true); }
+ }
+ function saveFile() {
+     const used = {};
+@@ -1628,11 +1646,7 @@ async function openFile(f) {
+     } catch (e) { toast('Это не файл схемы', true); }
+ }
+ $('docFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
+-$('expBtn').addEventListener('click', e => menu(e.currentTarget, [
+-    ['image', 'Картинка PNG', () => exportPng(2)], ['image', 'PNG большого размера', () => exportPng(4)], ['file-svg', 'Вектор SVG', () => { if (!empty()) download(new Blob([svgText().text], { type: 'image/svg+xml' }), fileName('.svg')); }],
+-    window.ClipboardItem && ['clipboard', 'Скопировать как картинку', async () => { if (empty()) return; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2) })]); toast('Картинка скопирована'); } catch (err) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }],
+-    window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && ['film-strip', 'Видео показа по шагам', () => openShow(true)],
+-    [clearBg ? 'check-square' : 'square', 'Прозрачный фон', () => { clearBg = !clearBg; toast(clearBg ? 'Скачивание без фона включено' : 'Скачивание с фоном'); }], '-', ['file-arrow-down', 'Файл схемы (открыть потом)', () => { if (!empty()) saveFile(); }]]));
++$('expBtn').addEventListener('click', () => TL.openDownload());
+ $('fileBtn').addEventListener('click', e => menu(e.currentTarget, [['file-plus', 'Новая схема', () => newDoc(blank())], ['folder-open', 'Мои схемы', openMine], ['images', 'Галерея схем', openGallery], [synced() ? 'share-network' : 'cloud-arrow-up', synced() ? 'Поделиться' : 'Сохранить в аккаунт', toAccount], '-', ['copy', 'Сделать копию схемы', () => newDoc({ ...JSON.parse(JSON.stringify(doc)), name: (doc.name + ' (копия)').slice(0, 80) }, { ...images })], ['bookmark-simple', 'Сохранить как шаблон', TL.saveTemplate], ['file-arrow-up', 'Открыть файл схемы', () => $('docFile').click()], ['file-arrow-down', 'Скачать файл схемы', () => { if (!empty()) saveFile(); }], ...(narrow.matches ? ['-', ['book-open', 'Гайд', () => window.open('/diagram/guide/', '_blank', 'noopener')], ['question', 'Подсказки', openHelp]] : [])]));
+ $('tplBtn').addEventListener('click', openTemplates);
+ $('undoBtn').addEventListener('click', undo);
+@@ -1930,7 +1944,7 @@ $('galBtn').addEventListener('click', openGallery);
+ // ===================== Показ по шагам и видео =====================
+ // Порядок, если шаги не расставлены вручную: блоки по направлению схемы, рамки и закреплённый фон сразу
+ function autoSteps() {
+-    const m = new Map(), list = doc.items.filter(i => !i.hid), nodes = list.filter(i => i.t === 'node' && i.shape !== 'frame' && !i.lock);
++    const m = new Map(), list = doc.items.filter(i => !i.hid), nodes = list.filter(i => i.t === 'node' && i.shape !== 'frame' && i.shape !== 'legend' && !i.lock);
+     let n = 0;
+     if (nodes.length) {
+         const b = bounds(nodes), wide = b.x2 - b.x > (b.y2 - b.y) * 1.8, c = i => { const q = center(i); return wide ? [q.x, q.y] : [q.y, q.x]; };
+@@ -1956,7 +1970,7 @@ function showSteps() {
+     return { list, m, total: used.length };
+ }
+ // Каждый элемент заранее рисуется в свою картинку, кадр собирается из них
+-async function showLayers(W, H, foot) {
++async function showLayers(W, H, foot, bg) {
+     const { list, m, total } = showSteps(), b = bounds(list, true), p = Math.min(W, H) * .06, k = Math.min((W - p * 2) / (b.x2 - b.x || 1), (H - foot - p * 2) / (b.y2 - b.y || 1), 3 * Math.max(1, W / 1920));
+     const ox = W / 2 - (b.x + b.x2) / 2 * k, oy = (H - foot) / 2 - (b.y + b.y2) / 2 * k, urls = [];
+     const raster = async (el, q, wait) => {
+@@ -1972,14 +1986,14 @@ async function showLayers(W, H, foot) {
+     };
+     try {
+         const layers = await Promise.all(list.map(async i => {
+-            const ctx = { bg: bgColor(), img: z => images[z], pre: 's' + uid() + '-', clear: doc.bg === 'none' }, q = boxOf(i, true), step = m.get(i);
++            const ctx = { bg: bg || bgColor(), img: z => images[z], pre: 's' + uid() + '-', clear: !bg && doc.bg === 'none' }, q = boxOf(i, true), step = m.get(i);
+             q.x -= 6; q.y -= 6; q.x2 += 6; q.y2 += 6;
+             if (i.t === 'node') {
+                 const el = drawNode(i, ctx);
+                 el.setAttribute('transform', `translate(${i.x} ${i.y})`);
+                 return { step, node: true, ...await raster(el, q, !!i.img) };
+             }
+-            const P = geomOf(i).pts, w = (i.mode === 'fat' ? fatW(i) * 2.2 : Math.max(i.sw, headLen(i.sw)) * 1.3) * k, out = { step, path: P.map(z => [(z.x - q.x) * k, (z.y - q.y) * k]), len: lengths(P).pop() * k, w, ...await raster(drawLine({ ...i, text: '' }, P, ctx), q) };
++            const P = geomOf(i).pts, w = LK.reach(i, (i.mode === 'fat' ? fatW(i) * 2.2 : Math.max(i.sw, headLen(i.sw)) * 1.3) / 2) * 2 * k, out = { step, path: P.map(z => [(z.x - q.x) * k, (z.y - q.y) * k]), len: lengths(P).pop() * k, w, ...await raster(drawLine({ ...i, text: '' }, P, ctx), q) };
+             if (i.text) { const l = labelBox(i, P, lengths(P)); out.label = await raster(drawLine(i, P, ctx), { x: l.x - 2, y: l.y - 1, x2: l.x + l.w + 2, y2: l.y + l.h + 1 }); }
+             return out;
+         }));
+@@ -2020,7 +2034,7 @@ function showFrame(g, L, n, t, bg) {
+     g.globalAlpha = 1;
+ }
+ let showing = false;
+-async function openShow(record) {
++async function openShow(record, v) {
+     if (showing || empty()) return;
+     if (!doc.items.some(i => !i.hid)) return toast('Все элементы скрыты', true);
+     showing = true;
+@@ -2028,7 +2042,7 @@ async function openShow(record) {
+     const c = h('canvas'), num = h('span', { class: 'val', style: 'width:auto;min-width:46px;text-align:center' }), auto = h('button', { class: 'btn', title: 'Листать само', 'aria-label': 'Листать само', onclick: () => { play = !play; if (play && n >= total) go(0); sync(); } }), bar = h('div', { class: 'bar' });
+     const D = h('div', { class: 'show', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Показ схемы' }, c, bar);
+     let n = 0, t0 = 0, play = !!record, alive = true, rec = null, kept = true, L = [], total = 0;
+-    const bg = bgColor(), g = c.getContext('2d'), W = record ? 1920 : Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)), H = record ? 1080 : Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
++    const bg = v ? v.bg : bgColor(), g = c.getContext('2d'), W = record ? 1920 : Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)), H = record ? 1080 : Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
+     c.width = W; c.height = H;
+     D.style.background = bg;
+     const go = k => { n = clamp(k, 0, total); t0 = performance.now(); sync(); };
+@@ -2063,7 +2077,7 @@ async function openShow(record) {
+         c.addEventListener('click', next);
+         if (D.requestFullscreen) D.requestFullscreen().catch(() => {});
+     }
+-    try { ({ layers: L, total } = await showLayers(W, H, record ? 0 : 40 * H / innerHeight)); } catch (e) { console.error(e); close(); return toast('Не получилось подготовить показ', true); }
++    try { ({ layers: L, total } = await showLayers(W, H, record ? 0 : 40 * H / innerHeight, v && v.bg)); } catch (e) { console.error(e); close(); return toast('Не получилось подготовить показ', true); }
+     if (!alive) return;
+     const chunks = [];
+     let endAt = 0;
+@@ -2074,7 +2088,7 @@ async function openShow(record) {
+             rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 });
+             rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+             rec.onerror = () => { close(); toast('Запись видео прервалась', true); };
+-            rec.onstop = () => { if (!kept) return; close(); if (chunks.length) { download(new Blob(chunks, { type: type.split(';')[0] }), fileName(type.includes('mp4') ? '.mp4' : '.webm')); toast('Видео готово'); } else toast('Не получилось записать видео', true); };
++            rec.onstop = () => { if (!kept) return; close(); if (chunks.length) { download(new Blob(chunks, { type: type.split(';')[0] }), fileName((v && v.tag ? ` (${v.tag})` : '') + (type.includes('mp4') ? '.mp4' : '.webm'))); toast('Видео готово'); if (v && v.then) setTimeout(v.then, 400); } else toast('Не получилось записать видео', true); };
+             rec.start(1000);
+         } catch (e) { console.error(e); close(); return toast('Этот браузер не умеет записывать видео', true); }
+     }
+diff --git a/diagram/index.html b/diagram/index.html
+index 393030f..2453116 100644
+--- a/diagram/index.html
++++ b/diagram/index.html
+@@ -188,7 +188,8 @@
+     <input type="file" id="imgFile" accept="image/*" multiple hidden>
+     <input type="file" id="docFile" accept=".json,application/json" hidden>
+     <script src="/js/auth.js?v=13"></script>
+-    <script src="/diagram/tools.js?v=1"></script>
+-    <script src="/diagram/diagram.js?v=5"></script>
++    <script src="/diagram/tools.js?v=2"></script>
++    <script src="/diagram/looks.js?v=1"></script>
++    <script src="/diagram/diagram.js?v=6"></script>
+ </body>
+ </html>
+diff --git a/diagram/looks.js b/diagram/looks.js
+new file mode 100644
+index 0000000..72f6e12
+--- /dev/null
++++ b/diagram/looks.js
+@@ -0,0 +1,426 @@
++// Дополнение к редактору схем: виды стрелок, виды связей с условными знаками, подложка.
++// Подключается перед diagram.js. Работает только с тем, что передал diagram.js: DiagramLooks(() => ({ doc, commit, … })).
++//   стрелка и линия от руки: look — вид, c2 — второй цвет для «Перехода», rim — цвет обводки
++//   стрелка: mark — значок, mt — его место (0…1), lm: 'plate' | 'halo' — вид подписи, kind и kn — вид связи и его название
++//   схема: kinds: [{ id, name, stroke, sw, dash, hA, hB, look, c2, rim, mark, fat }] — нет, пока виды связей не тронули.
++//          В аккаунте хранятся только items, поэтому вид связи целиком восстанавливается из стрелки: оформление в ней самой, название в kn
++//   блок shape 'legend': условные знаки, rows — снимок видов, которые есть на схеме
++// Ничего из этого нет — всё рисуется как раньше.
++window.DiagramLooks = function (get) {
++'use strict';
++const NS = 'http://www.w3.org/2000/svg';
++let env;
++const E = () => env || (env = get());
++const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
++const R = n => Math.round(n * 100) / 100;
++
++const LOOKS = {
++    line: 'Обычная', dash: 'Пунктир', dots: 'Точки', taper: 'Клинок', staff: 'Штабная', ribbon: 'Лента', grad: 'Переход', neon: 'Свечение',
++    scale: 'Линейка', double: 'Двойная', chevron: 'Шевроны', chain: 'Цепь', teeth: 'Зубцы', wave: 'Волна', bolt: 'Молния', sketch: 'От руки'
++};
++const NATIVE = { line: 'solid', dash: 'dash', dots: 'dot' }; // эти три — обычная линия со штрихом, поле look им не нужно
++const OWN = Object.keys(LOOKS).filter(k => !NATIVE[k]);
++const SIZE = { taper: [.35, 1.5], staff: [1.3, 2.5], ribbon: [1.6, 1.6] }, WIDE = Object.keys(SIZE); // половина толщины у начала и у наконечника, в долях sw
++const MARKS = { break: 'Разрыв', cross: 'Крест', q: 'Вопрос', ok: 'Галочка' };
++const LABELS = { plate: 'Цветная плашка', halo: 'С обводкой' };
++const HEADS = ['none', 'arrow', 'open', 'circle', 'diamond', 'bar'];
++const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
++const MUST = ['stroke', 'sw', 'dash', 'hA', 'hB'], MAY = ['look', 'c2', 'rim', 'mark'];
++const KINDS = [
++    { id: 'union', name: 'Союз', stroke: '#2e7d4f', sw: 3, dash: 'solid', hA: 'arrow', hB: 'arrow' },
++    { id: 'war', name: 'Война', stroke: '#b3261e', sw: 4, dash: 'solid', hA: 'arrow', hB: 'arrow' },
++    { id: 'depend', name: 'Зависимость', stroke: '#6e6e6e', sw: 2.5, dash: 'solid', hA: 'none', hB: 'circle' },
++    { id: 'trade', name: 'Торговля', stroke: '#2557c9', sw: 2.5, dash: 'dash', hA: 'arrow', hB: 'arrow' },
++    { id: 'aid', name: 'Помощь', stroke: '#d9a514', sw: 3, dash: 'solid', hA: 'none', hB: 'arrow', look: 'chevron' },
++    { id: 'rupture', name: 'Разрыв', stroke: '#6e6e6e', sw: 2.5, dash: 'dash', hA: 'none', hB: 'none', mark: 'break' }
++];
++
++// ===================== Проверка данных из файла =====================
++const short = v => [...String(v || '')].slice(0, 40).join(''); // не режем смайлик пополам
++const hex = v => typeof v === 'string' && HEX.test(v);
++const num = (v, a, b, d) => v !== null && v !== '' && Number.isFinite(+v) ? clamp(+v, a, b) : d;
++function cleanLine(r, edge) {
++    const o = {};
++    if (OWN.includes(r.look)) o.look = r.look;
++    if (hex(r.c2)) o.c2 = r.c2;
++    if (hex(r.rim)) o.rim = r.rim;
++    if (!edge) return o;
++    if (MARKS[r.mark]) o.mark = r.mark;
++    if (r.mt != null) o.mt = num(r.mt, .05, .95, .5);
++    if (LABELS[r.lm]) o.lm = r.lm;
++    if (typeof r.kind === 'string' && /^[\w-]{1,40}$/.test(r.kind)) { o.kind = r.kind; o.kn = short(r.kn); }
++    return o;
++}
++function cleanKind(r) {
++    if (!r || typeof r !== 'object' || !/^[\w-]{1,40}$/.test(r.id)) return null;
++    const o = { id: r.id, name: short(r.name), stroke: hex(r.stroke) || r.stroke === 'auto' ? r.stroke : 'auto', sw: num(r.sw, 1, 16, 2), dash: ['solid', 'dash', 'dot'].includes(r.dash) ? r.dash : 'solid', hA: HEADS.includes(r.hA) ? r.hA : 'none', hB: HEADS.includes(r.hB) ? r.hB : 'arrow' };
++    const x = cleanLine(r, true);
++    for (const k of ['look', 'c2', 'rim', 'mark']) if (x[k]) o[k] = x[k];
++    if (r.fat) o.fat = true;
++    return o;
++}
++function cleanKinds(list) {
++    const seen = new Set();
++    return (Array.isArray(list) ? list : []).slice(0, 40).map(cleanKind).filter(k => k && !seen.has(k.id) && seen.add(k.id));
++}
++// Вид связи по стрелке, у которой он стоит
++function rebuild(e) { const k = { id: e.kind, name: e.kn || '' }; MUST.forEach(f => { k[f] = e[f]; }); MAY.forEach(f => { if (e[f]) k[f] = e[f]; }); if (e.mode === 'fat') k.fat = true; return k; }
++// Поля схемы сверх обычных
++function cleanDoc(r, items) {
++    let kinds = cleanKinds(r.kinds);
++    const lost = new Map();
++    items.forEach(i => { if (i.kind && !kinds.some(k => k.id === i.kind) && !lost.has(i.kind)) lost.set(i.kind, rebuild(i)); });
++    if (lost.size) { const base = kinds.length ? kinds : KINDS.map(k => lost.get(k.id) || { ...k }); kinds = [...base, ...[...lost.values()].filter(k => !base.includes(k))]; }
++    return kinds.length ? { kinds } : {};
++}
++const cleanLegend = r => ({ rows: cleanKinds(r.rows) });
++
++// ===================== Ломаная =====================
++function poly(pts) { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)); return { p: pts, L, len: L[L.length - 1] }; }
++function at(P, s) {
++    s = clamp(s, 0, P.len);
++    let a = 0, b = P.L.length - 1;
++    while (b - a > 1) { const m = (a + b) >> 1; if (P.L[m] <= s) a = m; else b = m; }
++    const k = P.L[b] > P.L[a] ? (s - P.L[a]) / (P.L[b] - P.L[a]) : 0, A = P.p[a], B = P.p[b];
++    return { x: A.x + (B.x - A.x) * k, y: A.y + (B.y - A.y) * k };
++}
++function cut(P, a, b) { const n = clamp(Math.ceil((b - a) / 3), 1, 3000), o = []; for (let i = 0; i <= n; i++) o.push(at(P, a + (b - a) * i / n)); return poly(o); }
++function nrm(P, s) { const e = Math.max(1.5, Math.min(4, P.len * .05)), a = at(P, s - e), b = at(P, s + e), d = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: -(b.y - a.y) / d, y: (b.x - a.x) / d }; }
++const dOf = (pts, close) => 'M' + pts.map(p => R(p.x) + ' ' + R(p.y)).join('L') + (close ? 'Z' : '');
++const shift = (P, f) => P.p.map((q, i) => { const n = nrm(P, P.L[i]), k = f(P.len ? P.L[i] / P.len : 0); return { x: q.x + n.x * k, y: q.y + n.y * k }; });
++const circ = (c, r) => `M${R(c.x - r)} ${R(c.y)}a${R(r)} ${R(r)} 0 1 0 ${R(2 * r)} 0a${R(r)} ${R(r)} 0 1 0 ${R(-2 * r)} 0Z`;
++function smooth(v) { let d = `M${R(v[0].x)} ${R(v[0].y)}`; for (let i = 1; i < v.length - 1; i++) d += `Q${R(v[i].x)} ${R(v[i].y)} ${R((v[i].x + v[i + 1].x) / 2)} ${R((v[i].y + v[i + 1].y) / 2)}`; const l = v[v.length - 1]; return d + `L${R(l.x)} ${R(l.y)}`; }
++const rgb = c => { c = c.slice(1); if (c.length < 6) c = [...c].map(x => x + x).join(''); return [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)); };
++const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
++function rnd(seed) { let q = 7; for (const c of String(seed)) q = (q * 31 + c.charCodeAt(0)) | 0; return () => { q = (q * 1103515245 + 12345) & 0x7fffffff; return q / 0x7fffffff; }; }
++
++// ===================== Виды стрелок: список контуров { d, fill, stroke, sw, dash, op, soft } =====================
++function headPrims(type, P, end, size, col, w) { // end = 1 — конец пути, 0 — начало
++    const S = s => end ? P.len - s : s, tip = at(P, S(0));
++    const mk = l => { const b = at(P, S(l)), d = Math.hypot(tip.x - b.x, tip.y - b.y) || 1, ux = (tip.x - b.x) / d, uy = (tip.y - b.y) / d; return (f, s) => ({ x: tip.x - ux * f - uy * s, y: tip.y - uy * f + ux * s }); };
++    if (type === 'arrow') { const l = size * 1.2, q = mk(l); return { cut: l * .7, pr: [{ d: dOf([q(0, 0), q(l, l * .45), q(l * .76, 0), q(l, -l * .45)], 1), fill: col, stroke: col, sw: w * .2 }] }; }
++    if (type === 'open') { const q = mk(size); return { cut: w * .5, pr: [{ d: dOf([q(size, size * .62), q(w * .4, 0), q(size, -size * .62)]), stroke: col, sw: w }] }; }
++    if (type === 'circle') { const r = size * .42, k = Math.max(1.5, w * .8), q = mk(r * 2)(r, 0); return { cut: r * 2, pr: [{ d: circ(q, r - k / 2), stroke: col, sw: k }] }; }
++    if (type === 'diamond') { const l = size * 1.25, q = mk(l); return { cut: l * .9, pr: [{ d: dOf([q(0, 0), q(l / 2, l * .32), q(l, 0), q(l / 2, -l * .32)], 1), fill: col }] }; }
++    if (type === 'bar') { const q = mk(size); return { cut: w * .5, pr: [{ d: dOf([q(w * .5, size * .6), q(w * .5, -size * .6)]), stroke: col, sw: w * 1.15 }] }; }
++    return { cut: 0, pr: [] };
++}
++function prims(e, P, c, gid) {
++    const w = e.sw, look = e.look, c2 = e.c2 || '#d9a514', len = P.len, hA = e.hA || 'none', hB = e.hB || 'none', pr = [];
++    let grad = null;
++    const paint = stops => { const a = P.p[0], b = P.p[P.p.length - 1]; grad = { id: gid, x1: R(a.x), y1: R(a.y), x2: R(b.x + .01), y2: R(b.y + .01), stops }; return `url(#${gid})`; };
++    if (WIDE.includes(look)) { // тело и наконечник одним контуром
++        const [w0, w1] = SIZE[look].map(k => k * w);
++        let half = w1 * 1.75 + 3, hl = half * (look === 'staff' ? 1.55 : 1.8);
++        if (hl > len * .6) { half *= len * .6 / hl; hl = len * .6; }
++        const fused = hB === 'arrow', H = fused ? null : headPrims(hB, P, 1, Math.min(w1 * 2 + 6, len * .4), c, w), S = headPrims(hA, P, 0, Math.min(w0 * 2 + w * 2 + 4, len * .3), c, w);
++        const B = cut(P, S.cut, Math.max(S.cut + .5, len - (fused ? hl * .78 : H.cut)));
++        const wd = t => w0 + (w1 - w0) * (look === 'staff' ? Math.sin(t * Math.PI / 2) : t), L = shift(B, t => -wd(t)), Q = shift(B, wd).reverse();
++        let mid = [];
++        if (fused) { const tip = at(P, len), b = at(P, len - hl), d = Math.hypot(tip.x - b.x, tip.y - b.y) || 1, ux = (tip.x - b.x) / d, uy = (tip.y - b.y) / d; mid = [{ x: b.x + uy * half, y: b.y - ux * half }, tip, { x: b.x - uy * half, y: b.y + ux * half }]; }
++        const tail = look === 'ribbon' && hA === 'none' ? [at(B, Math.min(w * 1.6, B.len * .2))] : [], d = dOf([...L, ...mid, ...Q, ...tail], 1);
++        if (look === 'taper') pr.push({ d, fill: c, stroke: c, sw: .6 });
++        if (look === 'staff') pr.push({ d, fill: paint([[0, c, .12], [.45, c, .85], [1, mix(c, '#000000', .1), 1]]), stroke: mix(c, '#000000', .45), sw: Math.max(1.2, w * .32) });
++        if (look === 'ribbon') { pr.push({ d, fill: c, stroke: mix(c, '#000000', .42), sw: Math.max(1.2, w * .3) }); const m = cut(P, S.cut + w * 2.6, len - hl * 1.02); if (len - hl * 1.02 - S.cut - w * 2.6 > 6) pr.push({ d: dOf(m.p), stroke: mix(c, '#ffffff', .55), sw: w * .42 }); }
++        pr.push(...S.pr, ...(H ? H.pr : []));
++        return { pr, grad };
++    }
++    const base = Math.min((w * 2.3 + 7) * (look === 'double' ? 1.25 : look === 'scale' ? 1.3 : 1), len * .42), end = headPrims(hB, P, 1, base, look === 'grad' ? c2 : c, w), st = headPrims(hA, P, 0, base, c, w);
++    const B = cut(P, st.cut, Math.max(st.cut + 1, len - end.cut)), main = dOf(B.p), one = o => pr.push({ stroke: c, sw: w, ...o });
++    if (look === 'scale') { one({ d: main, stroke: mix(c, '#000000', .35), sw: w * 2.1 + 2.4, cap: 'butt' }); one({ d: main, stroke: mix(c, '#ffffff', .82), sw: w * 2.1, cap: 'butt' }); one({ d: main, dash: `${R(w * 2 + 4)} ${R(w * 2 + 4)}`, sw: w * 2.1, cap: 'butt' }); }
++    else if (look === 'double') for (const k of [-1, 1]) one({ d: dOf(shift(B, () => k * w * .85)), sw: Math.max(1.2, w * .62), cap: 'butt' });
++    else if (look === 'grad') one({ d: main, stroke: paint([[0, c, 1], [1, c2, 1]]), sw: w * 1.15, cap: hA === 'none' ? 'round' : 'butt' });
++    else if (look === 'neon') {
++        for (const [k, o] of [[5, .12], [3.2, .2], [1.9, .38]]) one({ d: main, sw: w * k, op: o, soft: 1 });
++        for (const q of [...end.pr, ...st.pr]) pr.push({ ...q, stroke: c, sw: (q.sw || 0) + w * 1.6, op: .28, soft: 1 });
++        one({ d: main });
++        pr.push(...end.pr, ...st.pr);
++        one({ d: main, stroke: mix(c, '#ffffff', .8), sw: w * .42 });
++        return { pr, grad };
++    } else if (look === 'chevron') {
++        const k = w * 1.15 + 3, n = clamp(Math.floor(B.len / (w * 1.9 + 5)), 1, 2000);
++        let d = '';
++        for (let i = 0; i < n; i++) { const s = (i + .5) * B.len / n, q = at(B, s), m = nrm(B, s), ux = m.y, uy = -m.x; d += dOf([{ x: q.x - ux * k * .5 + m.x * k, y: q.y - uy * k * .5 + m.y * k }, { x: q.x + ux * k * .5, y: q.y + uy * k * .5 }, { x: q.x - ux * k * .5 - m.x * k, y: q.y - uy * k * .5 - m.y * k }]); }
++        one({ d, sw: w * .85 });
++    } else if (look === 'chain') {
++        const n = clamp(Math.round(B.len / ((w * 2.3 + 7) * .78)), 1, 1000), q = B.len / n, hw = w * .85 + 1.6;
++        let d = '', z = '';
++        for (let i = 0; i < n; i++) {
++            const g = cut(B, Math.max(0, i * q - q * .14), Math.min(B.len, (i + 1) * q + q * .14));
++            if (i % 2) z += dOf(g.p); else { const x = t => hw * Math.sqrt(Math.max(0, 1 - Math.abs(2 * t - 1) ** 3.2)); d += dOf([...shift(g, t => x(t)), ...shift(g, t => -x(t)).reverse()], 1); }
++        }
++        one({ d, sw: Math.max(1.4, w * .55) });
++        if (z) one({ d: z, sw: Math.max(1.8, w * .8) });
++    } else if (look === 'teeth') {
++        const q = w * 2.6 + 7, n = clamp(Math.floor(B.len / q), 1, 1500), z = q * .3;
++        let d = '';
++        for (let i = 0; i < n; i++) { const s = (i + .5) * B.len / n, m = nrm(B, s), t = at(B, s), k = q * .52 + w * .5; d += dOf([at(B, s - z), { x: t.x - m.x * k, y: t.y - m.y * k }, at(B, s + z)], 1); }
++        one({ d: main });
++        pr.push({ d, fill: c, stroke: c, sw: .5 });
++    } else if (look === 'wave') { const n = Math.max(1, Math.round(B.len / (w * 4 + 12))), A = w * .9 + 2.5; one({ d: dOf(shift(B, t => Math.sin(t * n * 2 * Math.PI) * A * Math.min(1, t * 8, (1 - t) * 8))) }); }
++    else if (look === 'bolt') {
++        const n = clamp(Math.round(B.len / (w * 3 + 14)), 2, 1000), A = w * 1.1 + 4, v = [at(B, 0)];
++        for (let i = 0; i < n; i++) for (const [k, z] of [[.42, 1], [.62, -1]]) { const s = (i + k) * B.len / n, q = at(B, s), m = nrm(B, s); v.push({ x: q.x + m.x * A * z, y: q.y + m.y * A * z }); }
++        v.push(at(B, B.len));
++        one({ d: dOf(v), join: 'miter', cap: 'butt' });
++    } else if (look === 'sketch') {
++        const r = rnd(e.id), J = w * .35 + 1.1;
++        for (let k = 0; k < 2; k++) {
++            const n = clamp(Math.round(B.len / 34), 3, 800), v = [];
++            for (let i = 0; i <= n; i++) { const s = i / n * B.len, q = at(B, s), m = nrm(B, s), j = (r() - .5) * 2 * J * (i && i < n ? 1 : .5); v.push({ x: q.x + m.x * j, y: q.y + m.y * j }); }
++            one({ d: smooth(v), sw: w * (k ? .45 : .7) });
++        }
++        for (const q of [...end.pr, ...st.pr]) pr.push(q.fill ? { d: q.d, stroke: q.fill, sw: Math.max(1.2, w * .5), fill: q.fill, fo: .35 } : q);
++        return { pr, grad };
++    } else one({ d: main });
++    pr.push(...end.pr, ...st.pr);
++    return { pr, grad };
++}
++const primEl = p => E().s('path', { d: p.d, fill: p.fill || 'none', 'fill-opacity': p.fo, stroke: p.stroke && p.sw ? p.stroke : null, 'stroke-width': p.stroke && p.sw ? R(p.sw) : null, 'stroke-linecap': p.stroke ? p.cap || 'round' : null, 'stroke-linejoin': p.stroke ? p.join || 'round' : null, 'stroke-dasharray': p.dash, opacity: p.op, 'data-soft': p.soft });
++// Рисует тело стрелки, если у неё есть свой вид. false — пусть рисует diagram.js
++function body(e, pts, color, ctx, g) {
++    if (!OWN.includes(e.look) || e.mode === 'fat') return false;
++    const P = poly(pts), { s } = E();
++    if (P.len < 4) return false;
++    const { pr, grad } = prims(e, P, color, (ctx.pre || 'l-') + e.id + '-g');
++    if (grad) g.append(s('defs', {}, s('linearGradient', { id: grad.id, gradientUnits: 'userSpaceOnUse', x1: grad.x1, y1: grad.y1, x2: grad.x2, y2: grad.y2 }, ...grad.stops.map(([o, c, a]) => s('stop', { offset: o, 'stop-color': c, 'stop-opacity': a })))));
++    pr.forEach(p => g.append(primEl(p)));
++    return true;
++}
++// Обводка: те же контуры под стрелкой, шире и другим цветом
++function rim(e, g) {
++    if (!e.rim) return;
++    const k = Math.max(3, e.sw * .9), under = [...g.children].filter(q => q.tagName !== 'defs' && !q.hasAttribute('data-soft')).map(q => {
++        const c = q.cloneNode(), st = c.getAttribute('stroke');
++        if (c.getAttribute('fill') !== 'none') c.setAttribute('fill', e.rim);
++        c.setAttribute('stroke', e.rim);
++        c.setAttribute('stroke-width', R((st && st !== 'none' ? +c.getAttribute('stroke-width') || 1 : 0) + k));
++        c.setAttribute('stroke-linejoin', 'round');
++        ['fill-opacity', 'stroke-opacity', 'opacity'].forEach(a => c.removeAttribute(a));
++        return c;
++    });
++    g.prepend(...under);
++}
++// Тело широкой стрелки для подписи внутри: половина толщины на расстоянии s от начала и длина наконечника
++function wide(e, T) {
++    if (e.mode === 'fat' || !WIDE.includes(e.look)) return null;
++    const [w0, w1] = SIZE[e.look].map(k => k * e.sw), hl = Math.min((w1 * 1.75 + 3) * (e.look === 'staff' ? 1.55 : 1.8), T * .6) * (e.hB === 'arrow' ? 1 : 0);
++    return { hl, half: s => { const t = clamp(s / (T - hl || 1), 0, 1); return w0 + (w1 - w0) * (e.look === 'staff' ? Math.sin(t * Math.PI / 2) : t); } };
++}
++const markPlace = e => e.mt != null ? e.mt : e.text && Math.abs(e.lt - .5) < .2 ? .28 : .5;
++function mark(e, pts) {
++    const { s } = E(), P = poly(pts), d0 = markPlace(e) * P.len, q = at(P, d0), n = nrm(P, d0), k = Math.min(9 + e.sw * 1.6, 26), g = s('g', {});
++    const two = (d, w) => g.append(s('path', { d, fill: 'none', stroke: '#ffffff', 'stroke-width': R(w + 5), 'stroke-linecap': 'square' }), s('path', { d, fill: 'none', stroke: '#e01b24', 'stroke-width': R(w), 'stroke-linecap': 'square' }));
++    const L = (f, z) => ({ x: q.x + n.y * f + n.x * z, y: q.y - n.x * f + n.y * z }), O = (x, y) => ({ x: q.x + x * k, y: q.y + y * k });
++    if (e.mark === 'break') two(dOf([L(-k * 1.35, k * .3), L(-k * .5, -k * .42), L(k * .1, k * .42), L(k * .55, -k * .36), L(k * 1.35, k * .3)]), k * .36);
++    else if (e.mark === 'cross') two(dOf([O(-.7, -.7), O(.7, .7)]) + dOf([O(.7, -.7), O(-.7, .7)]), k * .34);
++    else {
++        g.append(s('path', { d: circ(q, k), fill: e.mark === 'ok' ? '#2e8b57' : '#c98a00', stroke: '#ffffff', 'stroke-width': 2.5 }));
++        if (e.mark === 'ok') g.append(s('path', { d: dOf([O(-.45, 0), O(-.1, .38), O(.5, -.36)]), fill: 'none', stroke: '#ffffff', 'stroke-width': R(k * .26), 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
++        else { const t = s('text', { x: R(q.x), y: R(q.y + k * .52), 'text-anchor': 'middle', 'font-family': 'Arial, Helvetica, sans-serif', 'font-size': R(k * 1.5), 'font-weight': 'bold', fill: '#ffffff' }); t.textContent = '?'; g.append(t); }
++    }
++    return g;
++}
++// На сколько стрелка выходит за свою ось: для границ картинки и показа
++function reach(e, q) {
++    if (OWN.includes(e.look) && e.mode !== 'fat') q = Math.max(q, e.sw * ({ staff: 4.6, ribbon: 3, taper: 2.8, neon: 2.6 }[e.look] || 1.8) + 8);
++    if (e.rim) q += Math.max(3, e.sw * .9) / 2;
++    if (e.mark) q = Math.max(q, Math.min(9 + e.sw * 1.6, 26) * 1.4 + 4);
++    return q;
++}
++
++// ===================== Подпись =====================
++const flat = e => e.text.replace(/\s*\n\s*/g, ' ');
++const labelBox = (e, b) => e.lm === 'plate' ? { ...b, x: b.x - 3, y: b.y - 1, w: b.w + 6, h: b.h + 2 } : b;
++function label(e, pts, L, color, ctx) {
++    const { s, ink, contrast, drawText } = E(), g = s('g', { 'data-label': 1 }), b = E().labelBox(e, pts, L);
++    const plate = e.lm === 'plate', c = ink(e.color, plate ? color : ctx.bg);
++    g.append(s('rect', { x: R(b.x), y: R(b.y), width: R(b.w), height: R(b.h), rx: 4, fill: plate ? color : 'transparent', stroke: plate ? contrast(color) : null, 'stroke-opacity': plate ? .45 : null }));
++    g.append(drawText(e, b.lines, R(b.x + b.w / 2), b.y + (plate ? 3 : 2), 'middle', c, plate ? null : { stroke: contrast(c), 'stroke-width': R(Math.max(3, e.fs * .24)), 'stroke-linejoin': 'round', 'paint-order': 'stroke' }));
++    return g;
++}
++
++// ===================== Виды связей =====================
++const kinds = () => E().doc().kinds || KINDS;
++const own = () => { const d = E().doc(); return d.kinds || (d.kinds = JSON.parse(JSON.stringify(KINDS))); };
++const byKind = id => (E().doc().kinds || []).find(k => k.id === id);
++const same = (e, k) => (e.mode === 'fat') === !!k.fat && MUST.every(f => k.fat && f !== 'stroke' && f !== 'sw' ? true : e[f] === k[f]) && MAY.every(f => (e[f] || '') === (k[f] || ''));
++const edgesOf = id => E().doc().items.filter(i => i.t === 'edge' && i.kind === id);
++const drop = e => { delete e.kind; delete e.kn; };
++function put(e, k) {
++    MUST.forEach(f => { e[f] = k[f]; });
++    MAY.forEach(f => { if (k[f]) e[f] = k[f]; else delete e[f]; });
++    if (k.fat) e.mode = 'fat'; else if (e.mode === 'fat') e.mode = 'straight';
++    e.kind = k.id; e.kn = k.name;
++}
++function setKind(edges, id) {
++    const st = E().edgeStyle;
++    if (!id) { edges.forEach(drop); delete st.kind; return E().commit(); }
++    const k = own().find(q => q.id === id);
++    if (!k) return;
++    edges.forEach(e => put(e, k));
++    if (!k.fat) { MUST.concat(MAY).forEach(f => { if (k[f]) st[f] = k[f]; else delete st[f]; }); st.kind = k.id; }
++    E().commit();
++}
++// Оформление для новой стрелки: вид связи остаётся, только если он есть в этой схеме и не изменён вручную
++function fresh(st) { const k = st.kind && byKind(st.kind); if (st.kind && !(k && same({ mode: st.mode || 'straight', sw: 2, dash: 'solid', hA: 'none', hB: 'arrow', stroke: 'auto', ...st }, k))) delete st.kind; return st; }
++// Перед каждым шагом истории: стрелка, которую перекрасили вручную, больше не этого вида; условные знаки пересчитываются
++function sync() {
++    const d = E().doc();
++    d.items.forEach(i => {
++        if (!i.kind) return;
++        if (!d.kinds) d.kinds = KINDS.filter(k => k.id !== i.kind).map(k => ({ ...k }));
++        if (!byKind(i.kind)) d.kinds.push(rebuild(i)); // вставили из другой схемы
++        const k = byKind(i.kind);
++        if (same(i, k)) i.kn = k.name; else drop(i);
++    });
++    d.items.forEach(i => { if (i.shape === 'legend') sizeLegend(i, d); });
++}
++function sizeLegend(n, d) {
++    const used = new Set(d.items.filter(i => i.kind && !i.hid).map(i => i.kind)), { textWidth, wrap, LH } = E();
++    n.rows = (d.kinds || []).filter(k => used.has(k.id)).map(k => ({ ...k }));
++    const t = n.text ? n.fs * LH + 8 : 0, names = n.rows.length ? n.rows.map(k => k.name || 'Без названия') : [EMPTY];
++    n.w = Math.ceil(Math.max(textWidth({ ...n, bo: true }, [n.text || '']), textWidth({ ...n, bo: false }, names) + (n.rows.length ? 72 : 0)) + 26);
++    n.h = Math.ceil(t + names.length * rowH(n) + 16);
++}
++const EMPTY = 'Выберите у стрелок вид связи', rowH = n => Math.max(24, n.fs * 1.7);
++function drawLegend(n, ctx) {
++    const { s, lum, ink, drawText, dashOf, LH } = E(), light = lum(ctx.bg) > .22, g = s('g', { opacity: n.op < 1 ? n.op : null });
++    const fill = n.fill === 'auto' ? (light ? '#ffffff' : '#262626') : n.fill, stroke = n.stroke === 'auto' ? (light ? '#4a4a4a' : '#a8a8a8') : n.stroke, bg = fill === 'none' ? ctx.bg : fill, c = ink(n.color, bg);
++    g.append(s('rect', { width: n.w, height: n.h, rx: 6, fill: fill === 'none' ? 'transparent' : fill, stroke: stroke === 'none' || !n.sw ? 'none' : stroke, 'stroke-width': n.sw, 'stroke-dasharray': dashOf(n) }));
++    if (n.text) g.append(drawText({ ...n, bo: true }, [n.text.replace(/\n/g, ' ')], 13, 8, 'start', c));
++    const top = 8 + (n.text ? n.fs * LH + 8 : 0), rows = n.rows || [], H = rowH(n);
++    if (!rows.length) g.append(drawText({ ...n, bo: false }, [EMPTY], 13, top + (H - n.fs * LH) / 2, 'start', c, { opacity: .6 }));
++    rows.forEach((k, i) => {
++        const y = top + H * i;
++        g.append(sample(k, 13, y + H / 2, 58, { ...ctx, bg, pre: (ctx.pre || 'l-') + n.id + i }), drawText({ ...n, bo: false }, [k.name || 'Без названия'], 85, y + (H - n.fs * LH) / 2, 'start', c));
++    });
++    return g;
++}
++// Образец линии длиной w с серединой по высоте y
++function sample(k, x, y, w, ctx) {
++    const z = .7, e = { op: 1, lt: .5, ...k, id: 'k' + (k.id || ''), t: 'edge', text: '', mode: k.fat ? 'fat' : 'straight', sw: Math.min(k.sw, k.fat ? 2.5 : WIDE.includes(k.look) ? 4.5 : 6) };
++    const g = E().drawLine(e, [{ x: 0, y: 0 }, { x: w / z, y: 0 }], { ...ctx, hit: false });
++    g.setAttribute('transform', `translate(${R(x)} ${R(y)}) scale(${z})`);
++    return g;
++}
++function swatch(k, w, hh) {
++    const { s, bgColor } = E(), bg = bgColor();
++    return s('svg', { viewBox: `0 0 ${w} ${hh}`, width: w, height: hh, 'aria-hidden': 'true' }, sample(k, 5, hh / 2, w - 10, { bg, pre: 'w' + Math.random().toString(36).slice(2, 8) }));
++}
++function addLegend() {
++    const { doc, bounds, newNode, addItem, select, commit, fit } = E(), d = doc();
++    let n = d.items.find(i => i.shape === 'legend' && !i.hid);
++    if (!n) {
++        const L = d.items.filter(i => !i.hid), b = L.length ? bounds(L, true) : { x2: 0, y: 0 };
++        n = newNode('legend', Math.round((b.x2 + 30) / 10) * 10, Math.round(b.y / 10) * 10, 200, 60, 'Условные знаки', { fs: 14, al: 'l' });
++        addItem(n);
++    }
++    select([n.id], true); commit(); fit();
++}
++const count = n => n ? `${n} ${E().plural(n, 'стрелка', 'стрелки', 'стрелок')}` : 'нет на схеме';
++function openKinds(focus) {
++    const { h, dialog, commit, ib, HEADS: HN, uid } = E(), box = dialog('Виды связей', 800), list = h('div', { class: 'dk-list' });
++    const paint = () => {
++        list.replaceChildren(...own().map(k => {
++            const pv = h('span', { class: 'dk-pv', style: 'background:' + E().bgColor() }, swatch(k, 76, 34));
++            const upd = done => { edgesOf(k.id).forEach(e => put(e, k)); const st = E().edgeStyle; if (st.kind === k.id) delete st.kind; pv.replaceChildren(swatch(k, 76, 34)); if (done) commit(); else E().render(); };
++            const sel = (label, value, opts, set) => h('select', { 'aria-label': label, title: label, onchange: e => { set(e.target.value); upd(true); } }, ...Object.entries(opts).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
++            return h('div', { class: 'dk-row' }, pv,
++                h('input', { class: 'fld', value: k.name, maxLength: 40, 'aria-label': 'Название', 'data-kind': k.id, onchange: e => { k.name = e.target.value.trim(); commit(); } }),
++                h('label', { class: 'sw', title: 'Цвет', style: 'background:' + (k.stroke === 'auto' ? '#888' : k.stroke) }, h('input', { type: 'color', 'aria-label': 'Цвет', value: k.stroke.length === 7 ? k.stroke : '#6e6e6e', oninput: e => { k.stroke = e.target.value; e.target.parentNode.style.background = k.stroke; upd(); }, onchange: () => upd(true) })),
++                k.fat ? h('span', { class: 'note' }, 'Удар') : sel('Вид линии', lookOf(k), LOOKS, v => setLook(k, v)),
++                !k.fat && sel('Начало', k.hA, HN, v => { k.hA = v; }), !k.fat && sel('Конец', k.hB, HN, v => { k.hB = v; }),
++                h('input', { class: 'fld dk-n', type: 'number', min: 1, max: 16, step: .5, value: k.sw, title: 'Толщина', 'aria-label': 'Толщина', onchange: e => { k.sw = num(e.target.value, 1, 16, k.sw); e.target.value = k.sw; upd(true); } }),
++                h('span', { class: 'note dk-c' }, count(edgesOf(k.id).length)),
++                ib('trash', 'Удалить вид. Стрелки останутся как есть', () => { edgesOf(k.id).forEach(drop); const d = E().doc(); d.kinds = d.kinds.filter(q => q !== k); if (!d.kinds.length) delete d.kinds; commit(); if (d.kinds) paint(); else box.parentNode.remove(); }));
++        }));
++    };
++    paint();
++    box.append(h('p', { class: 'note', style: 'margin-bottom:10px' }, 'Измените вид, и поменяются все стрелки этого вида. Условные знаки собираются сами из видов, которые есть на схеме.'), list,
++        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => { own().push({ id: uid(), name: 'Новый вид', stroke: '#8c3b6b', sw: 3, dash: 'solid', hA: 'none', hB: 'arrow' }); commit(); paint(); list.lastChild.querySelector('input').select(); } }, 'Добавить вид'), h('button', { class: 'btn pri', onclick: () => { box.parentNode.remove(); addLegend(); } }, 'Поставить условные знаки')));
++    const f = focus && list.querySelector(`[data-kind="${focus}"]`);
++    if (f) f.select();
++}
++function kindFrom(e) {
++    const k = { id: E().uid(), name: short(flat(e)) || 'Новый вид' };
++    MUST.forEach(f => { k[f] = e[f]; });
++    MAY.forEach(f => { if (e[f]) k[f] = e[f]; });
++    if (e.mode === 'fat') k.fat = true;
++    own().push(k);
++    e.kind = k.id; e.kn = k.name;
++    E().commit();
++    openKinds(k.id);
++}
++
++// ===================== Панель свойств =====================
++const lookOf = i => i.look || (i.dash === 'dash' ? 'dash' : i.dash === 'dot' ? 'dots' : 'line');
++function setLook(i, v) {
++    if (NATIVE[v]) { delete i.look; i.dash = NATIVE[v]; return; }
++    i.look = v; i.dash = 'solid';
++    if (i.mode === 'fat') { i.mode = 'straight'; i.hB = 'arrow'; }
++    if (WIDE.includes(v)) { i.sw = Math.max(i.sw, 5); if ((i.hB || 'none') === 'none') i.hB = 'arrow'; } else i.sw = Math.max(i.sw, 2.5);
++}
++function kindPanel(edges) {
++    const { h } = E(), id = edges[0].kind, all = edges.every(e => e.kind === id) ? id : null;
++    return [h('h3', {}, 'Вид связи'), h('div', { class: 'dk-chips' },
++        ...kinds().map(k => h('button', { class: 'dk-chip' + (all === k.id ? ' on' : ''), title: k.name, 'aria-pressed': all === k.id, onclick: () => setKind(edges, all === k.id ? null : k.id) }, h('span', { style: 'background:' + E().bgColor() }, swatch(k, 38, 20)), k.name || 'Без названия'))),
++    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => openKinds() }, 'Настроить'), edges.length === 1 && !all && h('button', { class: 'btn', title: 'Запомнить оформление этой стрелки как новый вид связи', onclick: () => kindFrom(edges[0]) }, 'Новый из этой'))];
++}
++function lookPanel(lines, edges) {
++    const { h, choice, range, swatches, commit, edgeStyle, penStyle } = E(), F = lines[0], pens = !edges.length, st = pens ? penStyle : edgeStyle, cur = F.mode === 'fat' ? null : lookOf(F);
++    const set = (k, v) => { lines.forEach(i => { if (v) i[k] = v; else delete i[k]; }); if (v) st[k] = v; else delete st[k]; };
++    const out = [h('h3', {}, 'Вид линии'), h('div', { class: 'dk-looks' }, ...Object.entries(LOOKS).map(([k, n]) => h('button', { class: cur === k ? 'on' : '', title: n, 'aria-label': n, 'aria-pressed': cur === k, style: 'background:' + E().bgColor(), onclick: () => {
++        lines.forEach(i => setLook(i, k));
++        ['look', 'dash', 'sw', 'hB'].forEach(f => { if (F[f] != null) st[f] = F[f]; else delete st[f]; });
++        commit();
++    } }, swatch({ ...(NATIVE[k] ? { dash: NATIVE[k] } : { look: k, dash: 'solid' }), id: k, stroke: F.stroke === 'none' ? 'auto' : F.stroke, c2: F.c2, hA: 'none', hB: 'arrow', sw: WIDE.includes(k) ? 4.5 : 3.5 }, 60, 28))))];
++    if (cur === 'grad') out.push(h('div', { class: 'row' }, h('label', {}, 'Второй цвет')), swatches(F.c2 || '#d9a514', v => set('c2', v), []));
++    out.push(choice('Обводка', F.rim || '', { '': 'Нет', '#ffffff': 'Белая', '#1f1f1f': 'Тёмная', ...(F.rim && !['#ffffff', '#1f1f1f'].includes(F.rim) ? { [F.rim]: 'Своя' } : {}) }, v => set('rim', v)));
++    if (!edges.length) return out;
++    const e = edges[0], only = (k, v) => edges.forEach(i => { if (v) i[k] = v; else delete i[k]; });
++    out.push(choice('Значок', e.mark || '', { '': 'Нет', ...MARKS }, v => only('mark', v)));
++    if (e.mark) out.push(range('Место', Math.round(markPlace(e) * 100), 5, 95, 1, v => edges.forEach(i => { i.mt = v / 100; }), v => v + '%'));
++    if (edges.some(i => i.text)) out.push(choice('Подпись', e.lm || '', { '': 'Поверх линии', ...LABELS, along: 'По изгибу' }, v => only('lm', v)));
++    return out;
++}
++// Кисть «Перенести стиль»
++function copyStyle(from, to) { ['look', 'c2', 'rim', ...(to.t === 'edge' ? ['mark', 'lm', 'kind', 'kn'] : [])].forEach(k => { if (from[k]) to[k] = from[k]; else delete to[k]; }); }
++
++// ===================== Подложка =====================
++const isBase = n => n.t === 'node' && n.shape === 'image' && n.lock && !n.hid;
++function makeBase(n) {
++    const { doc, commit, fit, select, toast } = E(), d = doc();
++    const inside = d.items.some(i => i !== n && (i.t === 'node' ? i.x + i.w / 2 > n.x && i.x + i.w / 2 < n.x + n.w && i.y + i.h / 2 > n.y && i.y + i.h / 2 < n.y + n.h : i.t === 'edge' ? i.a.id === n.id || i.b.id === n.id || [i.a, i.b].some(p => p.x > n.x && p.x < n.x + n.w && p.y > n.y && p.y < n.y + n.h) : i.pts[0] > n.x && i.pts[0] < n.x + n.w && i.pts[1] > n.y && i.pts[1] < n.y + n.h));
++    const k = 1200 / Math.max(n.w, n.h);
++    if (!inside && k > 1) { n.x = Math.round(n.x + n.w / 2 - n.w * k / 2); n.y = Math.round(n.y + n.h / 2 - n.h * k / 2); n.w = Math.round(n.w * k); n.h = Math.round(n.h * k); } // уже нарисованное поверх не разъезжается: такую карту не растягиваем
++    n.lock = true; delete n.st; delete n.g;
++    d.items = [n, ...d.items.filter(i => i !== n)];
++    select([]); commit(); fit();
++    toast('Картинка стала подложкой: рисуйте прямо по ней');
++}
++function basePanel() {
++    const { h, doc, commit, select } = E(), L = doc().items.filter(isBase);
++    return [h('h3', {}, 'Виды связей'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => openKinds() }, 'Настроить'), h('button', { class: 'btn', onclick: addLegend }, 'Условные знаки')),
++        ...(L.length ? [h('h3', {}, 'Подложка'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { L.forEach(n => delete n.lock); select(L.map(n => n.id), true); commit(); } }, 'Открепить подложку'))] : [])];
++}
++
++document.head.append(Object.assign(document.createElement('style'), { textContent: `
++.dk-chips{display:flex;flex-wrap:wrap;gap:4px}
++.dk-chip{display:flex;align-items:center;gap:6px;max-width:100%;height:30px;padding:0 6px 0 4px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++.dk-chip span{flex:none;display:flex;border-radius:2px}
++.dk-chip:hover{background:var(--hover)}
++.dk-chip.on,.dk-looks button.on{outline:2px solid var(--sel);outline-offset:-1px}
++.dk-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:4px;margin-bottom:8px}
++.dk-looks button{height:32px;border:1px solid var(--line);border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden}
++.dk-looks button:hover{border-color:var(--sel)}
++.dk-chip:focus-visible,.dk-looks button:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
++.dk-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
++.dk-pv{flex:none;display:flex;border-radius:3px;border:1px solid var(--line)}
++.dk-row .fld{flex:1 1 130px;max-width:220px}
++.dk-row .dk-n{flex:0 0 58px}
++.dk-row select{height:32px;padding:0 5px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--ink)}
++.dk-c{margin-left:auto}` }));
++
++return { wide, cleanLine, cleanDoc, cleanLegend, cleanKinds, body, rim, mark, reach, label, labelBox, drawLegend, sync, fresh, kindPanel, lookPanel, basePanel, makeBase, copyStyle, openKinds, addLegend, setKind, LOOKS, NS };
++};
+diff --git a/diagram/tools.js b/diagram/tools.js
+index fc3671e..d6b6aa4 100644
+--- a/diagram/tools.js
++++ b/diagram/tools.js
+@@ -67,6 +67,44 @@ function shrink(n) {
+         n.fs = Math.max(7, n.fs - (n.fs > 24 ? 2 : 1));
+     }
+ }
++// Самый крупный шрифт, при котором текст ещё помещается в блок целыми словами
++function fitFont(nodes) {
++    const { wrap, textWidth, LH } = E();
++    nodes.filter(n => n.text && forms().includes(n.shape)).forEach(n => {
++        const words = n.text.split(/\s+/), pic = n.img ? 40 : 0, b = E().textBox(n);
++        for (n.fs = 200; n.fs > 7; n.fs--) if (wrap(n, b.w).length * n.fs * LH + pic <= b.h && textWidth(n, words) <= b.w) break;
++        if (n.fix) n.fix = n.fs;
++    });
++    E().commit();
++}
++// Размер шрифта: блок подстраивается от исходного размера, а не растёт с каждой набранной цифрой. Длинное слово раздвигает блок, а не рвётся
++function fontSize(items, set) {
++    const base = items.filter(n => n.t === 'node' && !n.fix && forms().includes(n.shape)).map(n => ({ n, x: n.x, w: n.w, h: n.h }));
++    return v => {
++        base.forEach(({ n, x, w, h }) => {
++            n.x = x; n.w = w; n.h = h;
++            const need = E().textWidth({ ...n, fs: v }, n.text.split(/\s+/)) + 1, have = E().textBox(n).w;
++            if (need > have) { n.w = Math.ceil(w * need / have); while (E().textBox(n).w > need + 8 && n.w > w) n.w -= 4; n.x = x + (w - n.w) / 2; }
++        });
++        set(v);
++    };
++}
++// Поле с числом: сразу видно на схеме, в историю попадает после Enter, стрелок вверх и вниз или ухода из поля
++function number(label, value, min, max, step, set, done) {
++    const el = E().h('input', { class: 'fld dt-num', type: 'number', min, max, step, value, 'aria-label': label, title: label,
++        oninput: e => { const v = +e.target.value; if (e.target.value !== '' && v >= min && v <= max) { set(v); E().render(); } },
++        onchange: e => { const v = e.target.value === '' ? +value : clamp(+e.target.value || 0, min, max); value = v; e.target.value = v; set(v); if (done) done(v); E().commit(true); } });
++    return el;
++}
++function sizePanel(nodes) {
++    const { h, LH } = E(), L = nodes.filter(n => n.shape !== 'text' && n.shape !== 'legend'), pic = n => n.shape === 'image' || n.shape === 'flag';
++    if (!L.length || L.length !== nodes.length) return [];
++    const v = n => Math.round(n * 10) / 10, sync = () => { W.value = v(L[0].w); H.value = v(L[0].h); };
++    const set = (k, o) => q => L.forEach(n => { const z = q / n[k]; if (pic(n)) n[o] = Math.max(8, n[o] * z); n[k] = q; }); // картинка и флаг не искажаются
++    const done = () => { L.forEach(n => E().fitText(n)); sync(); };
++    const W = number('Ширина', v(L[0].w), 12, 20000, 1, set('w', 'h'), done), H = number('Высота', v(L[0].h), 12, 20000, 1, set('h', 'w'), done);
++    return [h('div', { class: 'row' }, h('label', {}, 'Размер'), W, h('span', { class: 'note' }, '×'), H)];
++}
+ function fixed(nodes, on) { nodes.forEach(n => { if (on) n.fix = n.fs; else { n.fs = n.fix || n.fs; delete n.fix; } E().fitText(n); }); }
+ 
+ // ===================== Свои заготовки блоков =====================
+@@ -311,16 +349,22 @@ function straightRun(P, L, d, need) {
+     const here = runs.find(r => d >= r[0] && d <= r[1]);
+     return here && here[1] - here[0] >= need ? here : runs.reduce((a, b) => b[1] - b[0] > a[1] - a[0] ? b : a);
+ }
++// Толщина широкой стрелки: «Удар» и широкие виды из looks.js. У тонкой нет
++function thick(e, T) {
++    if (e.mode !== 'fat') return E().wide ? E().wide(e, T) : null;
++    const w = E().fatW(e), hl = Math.min(w * 1.5, T * .5);
++    return { hl, half: s => w * (.34 + .16 * clamp(s / (T - hl || 1), 0, 1)) };
++}
+ function along(e, P, L) {
+-    const { textWidth, fatW, headTrim, at } = E(), T = L[L.length - 1], fat = e.mode === 'fat', text = e.text.replace(/\s*\n\s*/g, ' ').trim();
+-    const w = fat ? fatW(e) : 0, hl = fat ? Math.min(w * 1.5, T * .5) : 0, wide = q => textWidth({ ...e, fs: q }, [text]);
+-    let lo = fat ? 5 : headTrim(e.hA || 'none', e.sw) + 5, hi = fat ? T - hl * .72 : T - headTrim(e.hB || 'none', e.sw) - 5;
++    const { textWidth, headTrim, at } = E(), T = L[L.length - 1], B = thick(e, T), text = e.text.replace(/\s*\n\s*/g, ' ').trim();
++    const wide = q => textWidth({ ...e, fs: q }, [text]);
++    let lo = B ? 5 : headTrim(e.hA || 'none', e.sw) + 5, hi = B ? T - B.hl * .72 - 2 : T - headTrim(e.hB || 'none', e.sw) - 5;
+     if (e.mode === 'elbow') { const r = straightRun(P, L, T * e.lt, wide(e.fs) + 8); lo = Math.max(lo, r[0] + 3); hi = Math.min(hi, r[1] - 3); }
+     let fs = e.fs, out = text, c = 0, tw = 0;
+     for (;; fs -= fs > 24 ? 2 : 1) {
+         tw = wide(fs); c = clamp(T * e.lt, Math.min((lo + hi) / 2, lo + tw / 2), Math.max((lo + hi) / 2, hi - tw / 2));
+         // у хвоста широкая стрелка тоньше: меряем тело там, где начинается подпись
+-        const room = fat ? 2 * w * (.34 + .16 * clamp((c - tw / 2) / (T - hl || 1), 0, 1)) : Infinity;
++        const room = B ? 2 * B.half(Math.max(0, c - tw / 2)) : Infinity;
+         if ((tw <= hi - lo && fs * .98 <= room) || fs <= 7) break;
+     }
+     fs = Math.max(fs, 6);
+@@ -340,12 +384,12 @@ function alongBox(e, P, L) {
+     return o;
+ }
+ function drawAlong(e, P, L, color, ctx, bg) {
+-    const { s, ink, contrast, FONTS, toD } = E(), A = along(e, P, L), fat = e.mode === 'fat', c = ink(e.color, fat ? color : ctx.bg), id = (ctx.pre || 'a-') + e.id + '-t', g = s('g', { 'data-label': 1 });
++    const { s, ink, contrast, FONTS, toD } = E(), A = along(e, P, L), fat = !!thick(e, L[L.length - 1]), c = ink(e.color, fat ? color : ctx.bg), id = (ctx.pre || 'a-') + e.id + '-t', g = s('g', { 'data-label': 1 });
+     // обводку букв рисуем отдельным слоем снизу: на кривой каждая буква иначе закрывает соседнюю
+     const text = o => { const t = s('text', { 'font-family': FONTS[e.font || 'sans'], 'font-size': A.fs, 'font-weight': e.bo ? 'bold' : null, 'font-style': e.it ? 'italic' : null, 'text-anchor': 'middle', ...o }), p = s('textPath', { href: '#' + id, startOffset: R(A.at * 100) + '%' }); p.textContent = A.text; t.append(p); return t; };
+     const axis = o => s('path', { d: toD(A.pts.map(q => ({ x: q.cx, y: q.cy }))), fill: 'none', ...o });
+     g.append(s('path', { id, d: 'M' + A.pts.map(q => R(q.x) + ' ' + R(q.y)).join('L'), fill: 'none' }), axis({ stroke: 'transparent', 'stroke-width': R(A.fs * 1.2), 'data-hit': 1 }));
+-    if (!fat && !ctx.clear) g.append(axis({ stroke: bg, 'stroke-width': R(Math.max(A.fs * 1.15, e.sw + 4)) }));
++    if (!fat && !ctx.clear) g.append(axis({ stroke: bg, 'stroke-width': R(Math.max(A.fs * 1.15, e.sw + 4, e.look && E().reach ? E().reach({ sw: e.sw, look: e.look }, 0) * 2 : 0)) }));
+     if (!fat && ctx.clear) g.append(text({ fill: contrast(c), stroke: contrast(c), 'stroke-width': R(Math.max(3, A.fs * .25)), 'stroke-linejoin': 'round' }));
+     g.append(text({ fill: c }));
+     return g;
+@@ -364,7 +408,7 @@ function drawBar() {
+     const nodes = L.filter(i => i.t === 'node'), edges = L.filter(i => i.t === 'edge'), off = !L.length || busy() || L.every(i => i.lock);
+     bar.style.display = off ? 'none' : '';
+     if (off) return;
+-    const f = forms(), one = L.length === 1 ? L[0] : null, B = nodes.filter(n => f.includes(n.shape)), T = nodes.filter(n => n.shape !== 'image' && n.shape !== 'flag' && n.shape !== 'frame');
++    const f = forms(), one = L.length === 1 ? L[0] : null, B = nodes.filter(n => f.includes(n.shape)), T = nodes.filter(n => n.shape !== 'image' && n.shape !== 'flag' && n.shape !== 'frame' && n.shape !== 'legend');
+     const key = L.length + '|' + L.map(i => [i.id, i.al, i.va, i.t === 'edge' && i.mode, i.lm, i.text ? 1 : 0].join()).join(';');
+     if (key !== barKey) {
+         barKey = key;
+@@ -376,8 +420,10 @@ function drawBar() {
+             out.push(...[['l', 'left', 'влево'], ['c', 'center', 'по центру'], ['r', 'right', 'вправо']].map(([v, ic, t]) => b('text-align-' + ic, 'Текст ' + t, set('al', v), T.every(n => n.al === v))));
+             if (B.length === T.length) out.push(sep(), ...[['t', 'align-top', 'к верху блока'], ['', 'align-center-vertical', 'посередине блока'], ['b', 'align-bottom', 'к низу блока']].map(([v, ic, t]) => b(ic, 'Текст ' + t, set('va', v), T.every(n => (n.va || '') === v))));
+         }
++        if (B.length === nodes.length && B.some(n => n.text)) out.push(sep(), b('', 'Подобрать самый крупный шрифт, который помещается в блок', () => fitFont(B), 0, 'Вписать'));
+         if (one && B.length) out.push(sep(), b('bookmark-simple', 'Запомнить размер и вид: новые блоки будут такими же', () => makeBlock(one), 0, 'В заготовку'));
+         if (one && nodes.length && one.shape !== 'frame') out.push(b('crosshair-simple', 'Поставить по центру связанных блоков или ряда под ним', () => centerOver(one)));
++        if (one && one.shape === 'image' && E().makeBase) out.push(b('', 'Растянуть, убрать вниз и закрепить: дальше рисовать по этой картинке, как по карте', () => E().makeBase(one), 0, 'Сделать подложкой'));
+         if (edges.length && !nodes.length) out.push(b('', 'Ровная стрелка из центра стороны', () => straighten(edges), 0, 'Выпрямить'), b('', 'Изгиб и подпись ровно посередине', () => middle(edges), 0, 'Середина'), edges.some(e => e.text) && b('', 'Подпись идёт вдоль стрелки', () => alongAll(edges, !edges.every(e => e.lm === 'along')), edges.every(e => e.lm === 'along'), 'Текст по изгибу'));
+         out.push(sep(), b('copy', 'Дублировать (Ctrl+D)', act.dup), b('trash', 'Удалить (Delete)', act.del));
+         bar.replaceChildren(...out.filter(Boolean));
+@@ -453,6 +499,46 @@ function openFigures(btn) {
+     pop.style.top = (narrow.matches ? Math.max(6, r.top - q.height - 8) : clamp(r.top - 160, 6, Math.max(6, innerHeight - q.height - 6))) + 'px';
+ }
+ 
++// ===================== Скачивание: тема, фон, формат =====================
++// Вариант { bg, clear, tag } подменяет только фон; цвета «авто» считаются от него, заданные вручную остаются. Схема на экране не меняется
++const THEMES = { own: 'Как на схеме', light: 'Светлая', dark: 'Тёмная', both: 'Обе' }, PAPER = { light: ['#ffffff', 'светлая'], dark: ['#161616', 'тёмная'] };
++// Что заданный вручную цвет сделает невидимым на этом фоне
++function lost(bg) {
++    const { doc, lum } = E(), near = c => /^#/.test(c) && (Math.max(lum(c), lum(bg)) + .05) / (Math.min(lum(c), lum(bg)) + .05) < 1.35;
++    return doc().items.filter(i => !i.hid && (i.t !== 'node' ? near(i.stroke) : (i.text && near(i.color) && (['text', 'image', 'flag', 'frame'].includes(i.shape) || i.fill === 'none')) || (!i.img && i.shape !== 'flag' && (near(i.fill) || i.fill === 'none') && near(i.stroke)))).length;
++}
++function openDownload(only) {
++    const { h, ph, ib, dialog, doc, images, store, empty, endEdit, preview, bgColor, exportPng, svgText, pngBlob, openShow, saveFile, download, fileName, toast, plural } = E();
++    endEdit();
++    if (empty()) return;
++    let o = {};
++    try { o = JSON.parse(store.get('diagram_dl')) || {}; } catch (e) { /* испорченная запись */ }
++    if (!THEMES[o.theme]) o.theme = 'own';
++    const box = dialog(only ? 'Скачать выделенное' : 'Скачать', 560), body = h('div', {}), own = doc().bg, hand = own !== 'none' && !['#ffffff', '#161616'].includes(own.toLowerCase());
++    const kinds = () => o.theme === 'both' ? ['light', 'dark'] : [o.theme], V = k => k === 'own' ? { bg: bgColor(), clear: !!o.clear || own === 'none', tag: '' } : { bg: PAPER[k][0], clear: !!o.clear, tag: PAPER[k][1] };
++    const each = async f => { for (const k of kinds()) { await f(V(k)); if (o.theme === 'both') await new Promise(r => setTimeout(r, 350)); } };
++    const shut = () => box.parentNode.remove(), sub = v => v.tag ? ` (${v.tag})` : '';
++    const draw = () => {
++        store.set('diagram_dl', JSON.stringify({ theme: o.theme, clear: !!o.clear }));
++        const pick = (k, v) => () => { o[k] = v; draw(); }, act = (ic, t, f, off) => h('button', { class: 'btn', disabled: !!off, title: off || t, onclick: f }, ph(ic), t), both = o.theme === 'both';
++        const bad = kinds().map(k => [k, k === 'own' ? 0 : lost(PAPER[k][0])]).filter(q => q[1]);
++        body.replaceChildren(
++            h('div', { class: 'row', role: 'group', 'aria-label': 'Тема' }, h('label', {}, 'Тема'), ...Object.entries(THEMES).map(([k, t]) => h('button', { class: 'btn' + (o.theme === k ? ' on' : ''), 'aria-pressed': o.theme === k, onclick: pick('theme', k) }, t))),
++            h('label', { class: 'dt-ck' }, h('input', { type: 'checkbox', checked: !!o.clear, onchange: e => { o.clear = e.target.checked; draw(); } }), 'Прозрачный фон (PNG и SVG)'),
++            h('div', { class: 'dt-dl' }, ...kinds().map(k => { const v = V(k); return h('div', { class: v.clear ? 'checker' : '', style: v.clear ? '' : 'background:' + v.bg }, preview({ ...doc(), bg: v.clear && own === 'none' && k === 'own' ? 'none' : v.bg }, images(), v.clear)); })),
++            hand && o.theme !== 'own' ? h('p', { class: 'note' }, 'Фон этой схемы задан вручную, здесь он заменится на ' + (both ? 'белый и тёмный' : o.theme === 'light' ? 'белый' : 'тёмный') + '. Чтобы оставить свой, выберите «Как на схеме».') : '',
++            ...bad.map(([k, n]) => h('p', { class: 'note', style: 'color:#d9822b' }, `В теме «${THEMES[k]}» с фоном ${plural(n, 'сольётся', 'сольются', 'сольются')} ${n} ${plural(n, 'элемент', 'элемента', 'элементов')}: их цвет задан вручную.`)),
++            h('div', { class: 'dt-fm' },
++                act('image', 'Картинка PNG', () => { shut(); each(v => exportPng(2, only, v)); }), act('image', 'PNG большого размера', () => { shut(); each(v => exportPng(4, only, v)); }),
++                act('file-svg', 'Вектор SVG', () => { shut(); each(async v => download(new Blob([svgText(only, v).text], { type: 'image/svg+xml' }), fileName(sub(v) + '.svg'))); }),
++                window.ClipboardItem ? act('clipboard', 'Скопировать как картинку', async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2, only, V(o.theme)) })]); shut(); toast('Картинка скопирована'); } catch (e) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }, both && 'Скопировать можно одну тему') : '',
++                !only && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? act('film-strip', both ? 'Видео показа по шагам, два' : 'Видео показа по шагам', () => { shut(); const [a, b] = kinds().map(V); openShow(true, b ? { ...a, then: () => openShow(true, b) } : a); }) : '',
++                !only ? act('file-arrow-down', 'Файл схемы (открыть потом)', () => { shut(); saveFile(); }) : ''));
++    };
++    draw();
++    box.append(body);
++}
++
+ // ===================== Свойства справа =====================
+ function panel(nodes) {
+     const { h, ib, commit } = E(), B = nodes.filter(n => forms().includes(n.shape));
+@@ -460,10 +546,12 @@ function panel(nodes) {
+     const v = B[0].va || '';
+     return [h('div', { class: 'row' }, ...[['t', 'align-top', 'Текст к верху блока'], ['', 'align-center-vertical', 'Текст посередине блока'], ['b', 'align-bottom', 'Текст к низу блока']].map(([k, ic, t]) => ib(ic, t, () => { B.forEach(n => { if (k) n.va = k; else delete n.va; }); commit(); }, v === k))),
+         h('h3', {}, 'Размер блока'), h('label', { class: 'dt-ck', title: 'Если текст не влезает, уменьшается шрифт, а блок остаётся прежним' }, h('input', { type: 'checkbox', checked: B.every(n => n.fix), onchange: e => { fixed(B, e.target.checked); commit(); } }), 'Не менять размер от текста'),
++        h('div', { class: 'row' }, h('button', { class: 'btn', title: 'Подобрать самый крупный шрифт, который помещается', disabled: !B.some(n => n.text), onclick: () => fitFont(B) }, 'Вписать текст в блок')),
+         h('div', { class: 'row' }, B.length === 1 ? h('button', { class: 'btn', onclick: () => makeBlock(B[0]) }, 'Сделать заготовкой') : h('button', { class: 'btn', onclick: () => sameSize(B) }, 'Один размер'), h('button', { class: 'btn', onclick: openBlocks }, 'Мои заготовки'))];
+ }
+ 
+ if (!document.getElementById('dt-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'dt-css', textContent: `
++.row>.dt-num{flex:0 0 58px;padding:0 4px 0 7px}
+ #app #stage .dt-bar{position:absolute;z-index:5;display:flex;align-items:center;gap:2px;max-width:calc(100% - 12px);padding:3px;overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 3px 12px #0005;scrollbar-width:none}
+ .dt-bar .btn{flex:none;height:28px;min-width:28px;padding:0 7px;border-color:transparent;background:none;font-size:12.5px}
+ .dt-bar .btn:hover{background:var(--hover)}
+@@ -476,6 +564,9 @@ if (!document.getElementById('dt-css')) document.head.append(Object.assign(docum
+ .dt-ic{flex:none;display:flex;width:64px;height:40px;padding:5px;border-radius:3px;border:1px solid var(--line)}
+ .dt-h{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
+ .dt-pop{position:fixed;z-index:60;display:flex;flex-direction:column;width:min(332px,calc(100vw - 12px));max-height:min(560px,calc(100dvh - 84px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;box-shadow:0 6px 22px #0006;font-size:13px}
++.dt-dl{display:flex;gap:8px;margin:8px 0}.dt-dl>div{flex:1;min-width:0;display:flex;justify-content:center;height:190px;border:1px solid var(--line);border-radius:4px;overflow:hidden}.dt-dl svg{width:100%;height:100%}
++.dt-dl .checker{background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/16px 16px}
++.dt-fm{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:12px}.dt-fm .btn{justify-content:flex-start}
+ .dt-tabs{display:flex;flex:none;border-bottom:1px solid var(--line)}
+ .dt-tabs button{flex:1;height:36px;cursor:pointer;color:var(--mute)}
+ .dt-tabs button.on{color:var(--ink);box-shadow:inset 0 -2px var(--sel)}
+@@ -490,7 +581,7 @@ if (!document.getElementById('dt-css')) document.head.append(Object.assign(docum
+ .dt-figs button:focus-visible,.dt-emo button:focus-visible,.dt-tabs button:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+ @media (max-width:860px){.dt-bar .btn{height:36px;min-width:36px}}` }));
+ 
+-return { poly, textBox, forms, hollow, far, hit, va, clean, shrink, current, build, blockMenu, saveTemplate, templates, drawBar, alongBox, drawAlong, along, edgePanel, openFigures, panel, line, gaps, tidy, sameSize, straighten, middle, centerOver, makeBlock, openBlocks, blocks, emoji, figure, put };
++return { openDownload, lost, fitFont, fontSize, number, sizePanel, poly, textBox, forms, hollow, far, hit, va, clean, shrink, current, build, blockMenu, saveTemplate, templates, drawBar, alongBox, drawAlong, along, edgePanel, openFigures, panel, line, gaps, tidy, sameSize, straighten, middle, centerOver, makeBlock, openBlocks, blocks, emoji, figure, put };
+ }
+ DiagramTools.SHAPES = SHAPES;
+ window.DiagramTools = DiagramTools;
