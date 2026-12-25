@@ -111,7 +111,7 @@ function renderBody(html) {
                 out += ent(text.slice(last, off));
                 last = off + m.length;
                 const t = rawT.trim();
-                if (/^(parl|youtube):/i.test(t)) { if (label) out += ent(label.trim()); return m; }
+                if (/^(parl|youtube|diagram):/i.test(t)) { if (label) out += ent(label.trim()); return m; }
                 const shown = ent((label || t).trim());
                 const id = findArt(t.replace(/#.*$/, ''));
                 out += id ? `<a href="${ent(artHref(id))}">${shown}</a>` : shown;
