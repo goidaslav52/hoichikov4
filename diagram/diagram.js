@@ -2,6 +2,7 @@
 // Схема: { v, name, bg, items: [...] } (порядок items = порядок слоёв), картинки отдельно: images = { id: dataURL }.
 //   блок:    { id, t:'node', shape, x, y, w, h, text, fill, stroke, sw, dash, color, fs, font, bo, it, al, op, img, fit, stripes, dir, g, lock, hid }
 //   стрелка: { id, t:'edge', a, b, mode, bend, k, hA, hB, text, lt, stroke, sw, dash, color, fs, bo, it, op }, a/b = { id, side } или { x, y }
+//   st у любого элемента: на каком шаге показа появляется (нет — сразу)
 //   от руки: { id, t:'pen', pts:[x,y,…], hB, stroke, sw, dash, op }
 (function () {
 'use strict';
@@ -86,6 +87,7 @@ function cleanItem(r) {
     if (ID(r.g)) base.g = r.g;
     if (r.lock) base.lock = true;
     if (r.hid) base.hid = true;
+    if (r.st >= 1) base.st = Math.round(num(r.st, 1, 999, 1));
     const text = { text: String(r.text || '').slice(0, 4000), color: col(r.color, 'auto'), fs: num(r.fs, 6, 200, 16), font: one(r.font, Object.keys(FONTS), 'sans'), bo: !!r.bo, it: !!r.it };
     if (r.t === 'node') {
         const n = Object.assign(base, text, { t: 'node', shape: one(r.shape, Object.keys(SHAPES), 'rect'), x: num(r.x, -P, P, 0), y: num(r.y, -P, P, 0), w: num(r.w, 8, 20000, 120), h: num(r.h, 8, 20000, 60), fill: col(r.fill, 'auto'), al: one(r.al, ['l', 'c', 'r'], 'c') });
@@ -701,7 +703,7 @@ const TOOLS = [
     ['image', 'Картинка', ph('image'), 'I'], ['units', 'Юнит', ph('shield-chevron'), ''], ['flag', 'Флаг', ph('flag'), 'F'], ['frame', 'Рамка', ph('selection'), 'G'], ['pen', 'Карандаш', ph('pencil-simple'), 'P'], ['fat', 'Наступление', ico('M3 13C8 12 11 10 14 7l-2-2 9-2-2 9-2-2c-4 4-8 6-14 6z'), 'W']
 ];
 const SHAPE_ICON = { rect: 'M3 4h18v12H3z', round: 'M6 4h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z', pill: 'M8 5h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 5z', ellipse: 'M12 4c5 0 9 2.700 9 6s-4 6-9 6-9-2.700-9-6 4-6 9-6z', diamond: 'M12 2l9 8-9 8-9-8z', hex: 'M7 3h10l4 7-4 7H7l-4-7z', para: 'M7 4h14l-4 12H3z', tri: 'M12 2l9 15H3z', star: 'M12 1.500l2.500 5.800 6.300.500-4.800 4.100 1.500 6.100L12 14.700 6.500 18 8 11.900 3.200 7.800l6.300-.500z', shield: 'M4 2h16v8c0 4-4 7-8 8-4-1-8-4-8-8z', banner: 'M2 4h20l-3 6 3 6H2l3-6z' };
-const HINT = { arrow: 'Потяните от одного блока к другому. Можно и по пустому месту', node: 'Нажмите на полотно или растяните блок нужного размера', text: 'Нажмите туда, где нужен текст', flag: 'Нажмите туда, где нужен флаг', frame: 'Обведите рамкой группу блоков', pen: 'Рисуйте от руки. Наконечник включается в свойствах', fat: 'Потяните: откуда и куда идёт наступление' };
+const HINT = { arrow: 'Потяните от одного блока к другому. Можно и по пустому месту', node: 'Нажмите на полотно или растяните блок нужного размера', text: 'Нажмите туда, где нужен текст', flag: 'Нажмите туда, где нужен флаг', frame: 'Обведите рамкой группу блоков', pen: 'Рисуйте от руки. Наконечник включается в свойствах', fat: 'Потяните: откуда и куда идёт наступление', brush: 'Нажимайте на элементы, которым передать стиль. Закончить: Esc или пустое место' };
 $('tools').append(...TOOLS.map(([id, name, icon, key]) => h('button', { class: 'tool', 'data-tool': id, title: name + (key ? ` (${key})` : ''), onclick: e => pickTool(id, e.currentTarget) }, icon, id === 'fat' ? 'Удар' : name)));
 function setTool(t) {
     tool = t;
@@ -756,6 +758,7 @@ cv.addEventListener('pointerdown', ev => {
     const H = T.closest('[data-h]'), E = T.closest('[data-end]'), B = T.closest('[data-bend]'), N = T.closest('[data-new]'), I = T.closest('[data-id]');
     if (tool === 'arrow' || tool === 'fat') { const n = topNodeAt(p); drag = { ...base, type: 'maybe', then: 'newedge', from: n ? { id: n.id } : { x: snapG(p.x), y: snapG(p.y) }, fat: tool === 'fat' }; return; }
     if (tool === 'pen') { drag = { ...base, type: 'pen', pts: [p.x, p.y] }; return; }
+    if (tool === 'brush') { if (I) paintStyle(byId(I.dataset.id)); else setTool('select'); return; }
     if (tool !== 'select') { drag = { ...base, type: 'maybe', then: 'place' }; return; }
     if (N) { drag = { ...base, type: 'maybe', then: 'newedge', from: { id: N.dataset.new } }; return; }
     const one = selected()[0];
@@ -1094,6 +1097,19 @@ const act = {
         commit();
     }
 };
+// Кисть: переносит оформление с одного элемента на другие
+let brush = null;
+function takeStyle() { brush = JSON.parse(JSON.stringify(selected()[0])); setTool('brush'); }
+function paintStyle(i) {
+    if (!i || !brush || i.id === brush.id) return;
+    const text = ['color', 'fs', 'font', 'bo', 'it'], line = ['stroke', 'sw', 'dash', 'op'];
+    const keys = i.t !== brush.t ? ['stroke', 'dash', 'op', ...(i.t !== 'pen' && brush.t !== 'pen' ? ['color', 'font'] : [])] : i.t === 'node' ? ['fill', 'al', ...line, ...text] : i.t === 'edge' ? ['mode', 'hA', 'hB', ...line, ...text] : ['hB', ...line];
+    keys.forEach(k => { if (brush[k] != null) i[k] = brush[k]; });
+    if (i.t !== 'node' && i.stroke === 'none') i.stroke = 'auto';
+    if (i.t === 'edge' && i.mode === 'elbow') delete i.bend;
+    fitText(i);
+    commit();
+}
 function nudge(dx, dy) { selected().filter(i => !i.lock).forEach(i => shiftItem(i, JSON.parse(JSON.stringify(i)), dx, dy)); commit(); }
 
 const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('.dlg');
@@ -1242,7 +1258,7 @@ const NAMES = i => (i.text || '').replace(/\s+/g, ' ').slice(0, 40) || (i.t === 
 function layersPanel() {
     if (!doc.items.length) return [h('p', { class: 'note' }, 'Здесь будет список всех элементов схемы.')];
     return [...doc.items].reverse().map(i => h('div', { class: 'lay' + (sel.has(i.id) ? ' on' : '') + (i.hid ? ' off' : '') },
-        h('button', { class: 'nm', onclick: e => select(e.shiftKey || e.ctrlKey ? [...sel, i.id] : [i.id]) }, NAMES(i)),
+        h('button', { class: 'nm', onclick: e => select(e.shiftKey || e.ctrlKey ? [...sel, i.id] : [i.id]) }, NAMES(i)), i.st && h('span', { class: 'val', title: 'Шаг показа' }, String(i.st)),
         h('button', { class: 'ib', title: i.lock ? 'Открепить' : 'Закрепить', 'aria-label': i.lock ? 'Открепить' : 'Закрепить', onclick: () => { if (i.lock) delete i.lock; else i.lock = true; commit(); } }, ph(i.lock ? 'lock-simple' : 'lock-simple-open')),
         h('button', { class: 'ib', title: i.hid ? 'Показать' : 'Скрыть', 'aria-label': i.hid ? 'Показать' : 'Скрыть', onclick: () => { if (i.hid) delete i.hid; else i.hid = true; commit(); } }, ph(i.hid ? 'eye-slash' : 'eye'))));
 }
@@ -1266,12 +1282,14 @@ function propsPanel() {
     const L = selected();
     if (!L.length) return [
         h('h3', {}, 'Фон схемы'), swatches(doc.bg, v => { doc.bg = v; }, ['none']),
+        doc.items.length > 0 && h('h3', {}, 'Показ по шагам'),
+        doc.items.length > 0 && h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { autoSteps().forEach((v, i) => { if (v) i.st = v; else delete i.st; }); commit(); toast('Шаги расставлены. Номер меняется в свойствах элемента'); } }, 'Расставить шаги'), doc.items.some(i => i.st) && h('button', { class: 'btn', onclick: () => { doc.items.forEach(i => delete i.st); commit(); } }, 'Сбросить')),
         h('p', { class: 'note', style: 'margin-top:14px' }, 'Нажмите на элемент, чтобы изменить его. Двойной щелчок по полотну ставит блок, двойной щелчок по блоку или стрелке меняет текст.'),
         h('p', { class: 'note', style: 'margin-top:10px' }, 'Схема сама сохраняется в этом браузере. Чтобы перенести её на другое устройство, скачайте файл схемы.')
-    ];
+    ].filter(Boolean);
     const one = L.length === 1 ? L[0] : null, nodes = L.filter(i => i.t === 'node'), lines = L.filter(i => i.t !== 'node'), edges = L.filter(i => i.t === 'edge'), texts = L.filter(i => i.t !== 'pen');
     const F = L[0], out = [], all = (list, k) => v => list.forEach(i => { i[k] = v; if (k === 'fs' || k === 'font' || k === 'bo' || k === 'it') fitText(i); });
-    out.push(h('div', { class: 'row', style: 'margin-top:0' }, ib('copy', 'Дублировать (Ctrl+D)', act.dup), ib('arrow-line-up', 'На передний план', act.front), ib('arrow-line-down', 'На задний план', act.back), ib(L.every(i => i.lock) ? 'lock-simple' : 'lock-simple-open', 'Закрепить, чтобы не сдвинуть', act.lock, L.every(i => i.lock)), ib('trash', 'Удалить (Delete)', act.del)));
+    out.push(h('div', { class: 'row', style: 'margin-top:0' }, ib('copy', 'Дублировать (Ctrl+D)', act.dup), ib('arrow-line-up', 'На передний план', act.front), ib('arrow-line-down', 'На задний план', act.back), ib(L.every(i => i.lock) ? 'lock-simple' : 'lock-simple-open', 'Закрепить, чтобы не сдвинуть', act.lock, L.every(i => i.lock)), ib('paint-brush', 'Перенести стиль на другие элементы', takeStyle), ib('trash', 'Удалить (Delete)', act.del)));
     if (nodes.length > 1) out.push(h('h3', {}, 'Выровнять'), h('div', { class: 'row' }, ib('align-left', 'По левому краю', () => act.align('l')), ib('align-center-horizontal', 'По центру', () => act.align('cx')), ib('align-right', 'По правому краю', () => act.align('r')), ib('align-top', 'По верху', () => act.align('t')), ib('align-center-vertical', 'По середине', () => act.align('cy')), ib('align-bottom', 'По низу', () => act.align('b')), nodes.length > 2 && ib('dots-three', 'Равные промежутки по горизонтали', () => act.spread('x')), nodes.length > 2 && ib('dots-three-vertical', 'Равные промежутки по вертикали', () => act.spread('y'))));
     if (L.length > 1) out.push(h('div', { class: 'row' }, L.every(i => i.g && i.g === F.g) ? h('button', { class: 'btn', onclick: act.ungroup }, 'Разгруппировать') : h('button', { class: 'btn', onclick: act.group }, 'Сгруппировать')));
     if (one && one.t !== 'pen') out.push(h('h3', {}, one.t === 'edge' ? 'Подпись' : 'Текст'), h('textarea', { class: 'fld', value: one.text, 'aria-label': 'Текст', oninput: e => { one.text = e.target.value.slice(0, 4000); fitText(one); render(); }, onchange: () => commit(true) }));
@@ -1310,6 +1328,7 @@ function propsPanel() {
         out.push(swatches(T.color, all(texts, 'color'), ['auto']));
     }
     out.push(h('h3', {}, 'Прозрачность'), range('Видимость', Math.round(F.op * 100), 5, 100, 5, v => all(L, 'op')(v / 100), v => v + '%'));
+    out.push(h('h3', {}, 'Показ по шагам'), h('div', { class: 'row' }, h('label', {}, 'Шаг'), h('input', { class: 'fld', type: 'number', min: 0, max: 999, value: F.st || '', placeholder: 'сразу', 'aria-label': 'Шаг показа', onchange: e => { const v = clamp(Math.round(+e.target.value) || 0, 0, 999); L.forEach(i => { if (v) i.st = v; else delete i.st; }); commit(); } })));
     return out;
 }
 document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; renderPanel(); }));
@@ -1369,7 +1388,7 @@ async function openMine() {
     } catch (e) { box.append(h('p', { class: 'note' }, 'Браузер не даёт хранить схемы (например, в приватном окне). Сохраняйте их файлом: «Файл», затем «Скачать файл схемы».')); }
 }
 function openHelp() {
-    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
+    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
     dialog('Как пользоваться', 600).append(h('table', { class: 'keys' }, h('tbody', {}, ...K.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))))));
 }
 
@@ -1434,6 +1453,7 @@ $('docFile').addEventListener('change', e => { const f = e.target.files[0]; e.ta
 $('expBtn').addEventListener('click', e => menu(e.currentTarget, [
     ['image', 'Картинка PNG', () => exportPng(2)], ['image', 'PNG большого размера', () => exportPng(4)], ['file-svg', 'Вектор SVG', () => { if (!empty()) download(new Blob([svgText().text], { type: 'image/svg+xml' }), fileName('.svg')); }],
     window.ClipboardItem && ['clipboard', 'Скопировать как картинку', async () => { if (empty()) return; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2) })]); toast('Картинка скопирована'); } catch (err) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }],
+    window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && ['film-strip', 'Видео показа по шагам', () => openShow(true)],
     [clearBg ? 'check-square' : 'square', 'Прозрачный фон', () => { clearBg = !clearBg; toast(clearBg ? 'Скачивание без фона включено' : 'Скачивание с фоном'); }], '-', ['file-arrow-down', 'Файл схемы (открыть потом)', () => { if (!empty()) saveFile(); }]]));
 $('fileBtn').addEventListener('click', e => menu(e.currentTarget, [['file-plus', 'Новая схема', () => newDoc(blank())], ['folder-open', 'Мои схемы', openMine], '-', ['copy', 'Сделать копию схемы', () => newDoc({ ...JSON.parse(JSON.stringify(doc)), name: (doc.name + ' (копия)').slice(0, 80) }, { ...images })], ['file-arrow-up', 'Открыть файл схемы', () => $('docFile').click()], ['file-arrow-down', 'Скачать файл схемы', () => { if (!empty()) saveFile(); }]]));
 $('tplBtn').addEventListener('click', openTemplates);
@@ -1448,6 +1468,173 @@ $('gridBtn').addEventListener('click', () => { grid = !grid; store.set('diagram_
 $('docName').addEventListener('input', e => { doc.name = e.target.value.slice(0, 80); scheduleSave(); });
 $('docName').addEventListener('change', e => { doc.name = e.target.value.trim() || 'Без названия'; scheduleSave(); syncTop(); });
 $('docName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
+// ===================== Показ по шагам и видео =====================
+// Порядок, если шаги не расставлены вручную: блоки по направлению схемы, рамки и закреплённый фон сразу
+function autoSteps() {
+    const m = new Map(), list = doc.items.filter(i => !i.hid), nodes = list.filter(i => i.t === 'node' && i.shape !== 'frame' && !i.lock);
+    let n = 0;
+    if (nodes.length) {
+        const b = bounds(nodes), wide = b.x2 - b.x > (b.y2 - b.y) * 1.8, c = i => { const q = center(i); return wide ? [q.x, q.y] : [q.y, q.x]; };
+        nodes.sort((a, z) => { const p = c(a), q = c(z); return Math.abs(p[0] - q[0]) > 12 ? p[0] - q[0] : p[1] - q[1]; }).forEach(i => m.set(i, ++n));
+    }
+    list.forEach(i => {
+        if (m.has(i)) return;
+        if (i.t === 'edge' && (i.a.id || i.b.id)) m.set(i, Math.max(0, ...['a', 'b'].map(k => (i[k].id && m.get(byId(i[k].id))) || 0)));
+        else m.set(i, i.t === 'node' || i.lock || (i.t === 'edge' && nodes.length) ? 0 : ++n);
+    });
+    return m;
+}
+function showSteps() {
+    const list = doc.items.filter(i => !i.hid);
+    let m;
+    if (list.some(i => i.st)) {
+        m = new Map(list.map(i => [i, i.st || 0]));
+        // стрелка не может появиться раньше блоков, которые соединяет
+        list.forEach(i => { if (i.t === 'edge') m.set(i, Math.max(m.get(i), ...['a', 'b'].map(k => (i[k].id && m.get(byId(i[k].id))) || 0))); });
+    } else m = autoSteps();
+    const used = [...new Set(m.values())].filter(Boolean).sort((a, b) => a - b);
+    list.forEach(i => m.set(i, m.get(i) ? used.indexOf(m.get(i)) + 1 : 0));
+    return { list, m, total: used.length };
+}
+// Каждый элемент заранее рисуется в свою картинку, кадр собирается из них
+async function showLayers(W, H, foot) {
+    const { list, m, total } = showSteps(), b = bounds(list, true), p = Math.min(W, H) * .06, k = Math.min((W - p * 2) / (b.x2 - b.x || 1), (H - foot - p * 2) / (b.y2 - b.y || 1), 3 * Math.max(1, W / 1920));
+    const ox = W / 2 - (b.x + b.x2) / 2 * k, oy = (H - foot) / 2 - (b.y + b.y2) / 2 * k, urls = [];
+    const raster = async (el, q, wait) => {
+        const w = q.x2 - q.x, hh = q.y2 - q.y, svg = s('svg', { xmlns: NS, width: Math.ceil(w * k), height: Math.ceil(hh * k), viewBox: `${q.x} ${q.y} ${w} ${hh}` }, el), u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' })), im = new Image();
+        urls.push(u);
+        im.src = u;
+        await im.decode();
+        if (wait) await new Promise(z => setTimeout(z, 250)); // Safari: вложенные картинки появляются не сразу
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.ceil(w * k)); c.height = Math.max(1, Math.ceil(hh * k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        return { c, x: q.x * k + ox, y: q.y * k + oy };
+    };
+    try {
+        const layers = await Promise.all(list.map(async i => {
+            const ctx = { bg: bgColor(), img: z => images[z], pre: 's' + uid() + '-', clear: doc.bg === 'none' }, q = boxOf(i, true), step = m.get(i);
+            q.x -= 6; q.y -= 6; q.x2 += 6; q.y2 += 6;
+            if (i.t === 'node') {
+                const el = drawNode(i, ctx);
+                el.setAttribute('transform', `translate(${i.x} ${i.y})`);
+                return { step, node: true, ...await raster(el, q, !!i.img) };
+            }
+            const P = geomOf(i).pts, w = (i.mode === 'fat' ? fatW(i) * 2.2 : Math.max(i.sw, headLen(i.sw)) * 1.3) * k, out = { step, path: P.map(z => [(z.x - q.x) * k, (z.y - q.y) * k]), len: lengths(P).pop() * k, w, ...await raster(drawLine({ ...i, text: '' }, P, ctx), q) };
+            if (i.text) { const l = labelBox(i, P, lengths(P)); out.label = await raster(drawLine(i, P, ctx), { x: l.x - 2, y: l.y - 1, x2: l.x + l.w + 2, y2: l.y + l.h + 1 }); }
+            return out;
+        }));
+        return { layers, total };
+    } finally { urls.forEach(u => URL.revokeObjectURL(u)); }
+}
+const T_NODE = 450, T_LINE = 750;
+function stepTime(L, n) { const a = L.filter(l => l.step === n); return (a.some(l => l.node) ? T_NODE : 0) + (a.some(l => !l.node) ? T_LINE : 0); }
+const maskCv = document.createElement('canvas');
+// n — текущий шаг, t — сколько миллисекунд он уже идёт
+function showFrame(g, L, n, t, bg) {
+    const ease = v => 1 - (1 - clamp(v, 0, 1)) ** 3, late = L.some(l => l.step === n && l.node) ? T_NODE * .8 : 0;
+    g.globalAlpha = 1;
+    g.fillStyle = bg;
+    g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    for (const l of L) {
+        if (l.step > n) continue;
+        const q = l.step < n || !n ? 1 : l.node ? ease(t / T_NODE) : clamp((t - late) / T_LINE, 0, 1);
+        if (q <= 0) continue;
+        if (q >= 1) { g.globalAlpha = 1; g.drawImage(l.c, l.x, l.y); if (l.label) g.drawImage(l.label.c, l.label.x, l.label.y); continue; }
+        if (l.node) {
+            const z = .9 + .1 * q, w = l.c.width, hh = l.c.height;
+            g.globalAlpha = q;
+            g.drawImage(l.c, l.x + w * (1 - z) / 2, l.y + hh * (1 - z) / 2, w * z, hh * z);
+        } else {
+            maskCv.width = l.c.width; maskCv.height = l.c.height;
+            const c = maskCv.getContext('2d');
+            c.lineWidth = l.w; c.lineJoin = 'round';
+            c.setLineDash([l.len * ease(q), l.len * 2 + 10]);
+            c.beginPath(); l.path.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke();
+            c.globalCompositeOperation = 'source-in';
+            c.drawImage(l.c, 0, 0);
+            g.globalAlpha = 1;
+            g.drawImage(maskCv, l.x, l.y);
+            if (l.label) { g.globalAlpha = clamp((q - .45) / .4, 0, 1); g.drawImage(l.label.c, l.label.x, l.label.y); }
+        }
+    }
+    g.globalAlpha = 1;
+}
+let showing = false;
+async function openShow(record) {
+    if (showing || empty()) return;
+    if (!doc.items.some(i => !i.hid)) return toast('Все элементы скрыты', true);
+    showing = true;
+    endEdit(); closeMenu();
+    const c = h('canvas'), num = h('span', { class: 'val', style: 'width:auto;min-width:46px;text-align:center' }), auto = h('button', { class: 'btn', title: 'Листать само', 'aria-label': 'Листать само', onclick: () => { play = !play; if (play && n >= total) go(0); sync(); } }), bar = h('div', { class: 'bar' });
+    const D = h('div', { class: 'show', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Показ схемы' }, c, bar);
+    let n = 0, t0 = 0, play = !!record, alive = true, rec = null, kept = true, L = [], total = 0;
+    const bg = bgColor(), g = c.getContext('2d'), W = record ? 1920 : Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)), H = record ? 1080 : Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
+    c.width = W; c.height = H;
+    D.style.background = bg;
+    const go = k => { n = clamp(k, 0, total); t0 = performance.now(); sync(); };
+    const sync = () => { num.textContent = `${n} / ${total}`; auto.replaceChildren(ph(play ? 'pause' : 'play')); };
+    // Первое нажатие во время анимации доводит шаг до конца, следующее открывает новый
+    const next = () => { if (n && performance.now() - t0 < stepTime(L, n)) t0 = -1e9; else if (n < total) go(n + 1); };
+    const close = () => {
+        if (!alive) return;
+        alive = false; showing = false;
+        if (rec && rec.state !== 'inactive') { kept = false; rec.stop(); }
+        removeEventListener('keydown', key, true);
+        document.removeEventListener('fullscreenchange', full);
+        if (document.fullscreenElement === D) document.exitFullscreen().catch(() => {});
+        D.remove();
+    };
+    const key = e => {
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') { e.preventDefault(); return close(); }
+        if (record || e.target.closest('.bar') && (e.key === 'Enter' || e.key === ' ')) return;
+        if (['ArrowRight', 'ArrowDown', ' ', 'Enter', 'PageDown'].includes(e.key)) { e.preventDefault(); next(); }
+        if (['ArrowLeft', 'ArrowUp', 'Backspace', 'PageUp'].includes(e.key)) { e.preventDefault(); play = false; go(n - 1); t0 = -1e9; }
+    };
+    let wasFull = false;
+    const full = () => { if (document.fullscreenElement === D) wasFull = true; else if (wasFull) close(); };
+    addEventListener('keydown', key, true);
+    document.addEventListener('fullscreenchange', full);
+    document.body.append(D);
+    const x = h('button', { class: 'btn', title: 'Закрыть (Esc)', 'aria-label': 'Закрыть', onclick: close }, ph('x'));
+    if (record) bar.append(h('span', { class: 'note' }, 'Записываю видео. Не сворачивайте вкладку'), num, x);
+    else {
+        bar.append(h('button', { class: 'btn', title: 'Назад', 'aria-label': 'Назад', onclick: () => { play = false; go(n - 1); t0 = -1e9; } }, ph('caret-left')), num, h('button', { class: 'btn', title: 'Дальше', 'aria-label': 'Дальше', onclick: next }, ph('caret-right')), auto, x);
+        c.addEventListener('click', next);
+        if (D.requestFullscreen) D.requestFullscreen().catch(() => {});
+    }
+    try { ({ layers: L, total } = await showLayers(W, H, record ? 0 : 40 * H / innerHeight)); } catch (e) { console.error(e); close(); return toast('Не получилось подготовить показ', true); }
+    if (!alive) return;
+    const chunks = [];
+    let endAt = 0;
+    if (record) {
+        const type = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(q => MediaRecorder.isTypeSupported(q));
+        showFrame(g, L, 0, 0, bg);
+        try {
+            rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 });
+            rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+            rec.onerror = () => { close(); toast('Запись видео прервалась', true); };
+            rec.onstop = () => { if (!kept) return; close(); if (chunks.length) { download(new Blob(chunks, { type: type.split(';')[0] }), fileName(type.includes('mp4') ? '.mp4' : '.webm')); toast('Видео готово'); } else toast('Не получилось записать видео', true); };
+            rec.start(1000);
+        } catch (e) { console.error(e); close(); return toast('Этот браузер не умеет записывать видео', true); }
+    }
+    go(!record && !L.some(l => !l.step) ? 1 : 0);
+    (function tick(now) {
+        if (!alive) return;
+        const t = performance.now() - t0;
+        showFrame(g, L, n, t, bg);
+        if (play && t > stepTime(L, n) + (n ? 900 : 500)) {
+            if (n < total) go(n + 1);
+            else if (!record) { play = false; sync(); }
+            else if (!endAt) endAt = performance.now() + 1200;
+        }
+        if (endAt && performance.now() > endAt && rec.state === 'recording') { endAt = Infinity; rec.stop(); }
+        requestAnimationFrame(tick);
+    })();
+}
+$('showBtn').addEventListener('click', () => openShow());
 
 // ===================== Заготовки =====================
 const TPL = [
