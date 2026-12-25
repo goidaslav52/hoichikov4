@@ -3380,7 +3380,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         box.innerHTML = '<h3>Внешний вид</h3>' + Object.entries(VIEW_OPTS).map(([k, [key, t, opts]]) => {
             const cur = ls.get(key) || '';
             return `<div class="wx-vgrp"><span>${t}</span><div>${opts.map(([v, n]) => `<button type="button" data-k="${k}" data-v="${v}"${cur === v ? ' class="on"' : ''} aria-pressed="${cur === v}">${n}</button>`).join('')}</div></div>`;
-        }).join('') + `<label class="wx-vchk"><input type="checkbox" id="wxUk"${ls.get('wiki_uk') !== '0' ? ' checked' : ''}> Показывать статьи на украинском</label>`;
+        }).join('') + (WPH ? '' : `<label class="wx-vchk"><input type="checkbox" id="wxUk"${ls.get('wiki_uk') !== '0' ? ' checked' : ''}> Показывать статьи на украинском</label>`);
         const uk = $('wxUk');
         if (uk) uk.onchange = () => { ls.set('wiki_uk', uk.checked ? '' : '0'); route(); };
     }
