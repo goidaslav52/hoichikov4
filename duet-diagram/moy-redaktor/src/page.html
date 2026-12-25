@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Редактор диаграмм</title>
+<meta name="claude:search" content="Редактор диаграмм: бесконечный холст, куда загружают картинки и блоки и соединяют их подписанными стрелками 16 видов. Стрелки держатся за объекты, есть рамки, листки, показ по шагам, сохранение в файл, PNG и видео.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#17191d);--panel:light-dark(#ffffff,#202329);--soft:light-dark(#eceef1,#2b2f37);--line:light-dark(#d5d9df,#3a3f49);--ink:light-dark(#1c2128,#e8eaee);--mute:light-dark(#5d6673,#a0a8b5);--acc:light-dark(#2557c9,#3f73e6);--red:#c8202f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;display:grid;grid-template:48px minmax(0,1fr)/68px minmax(0,1fr) 296px;grid-template-areas:"top top top" "rail stage side";height:100dvh}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:4px}
+button{padding:5px 10px;min-height:32px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+:is(button,select,input,textarea):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+#top{grid-area:top;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#name{width:210px;font-weight:600;background:none;border-color:transparent;padding:4px 8px;min-height:32px}
+#name:hover{border-color:var(--line)}
+#top .sp{flex:1}
+#top button{display:flex;align-items:center;gap:6px}
+#rail{grid-area:rail;background:var(--panel);border-right:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:3px;overflow:auto}
+#rail button{border-color:transparent;background:none;display:grid;justify-items:center;gap:2px;padding:7px 0 5px;font-size:11.5px;line-height:1.1;flex:none}
+#rail button:hover{background:var(--soft)}
+#rail button.on{background:var(--acc);color:#fff}
+#stage{grid-area:stage;position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;user-select:none;-webkit-user-select:none}
+#cv.pan{cursor:grab}#cv.cross{cursor:crosshair}
+#cv [data-id]{cursor:move}#cv.pan [data-id]{cursor:grab}#cv.cross [data-id]{cursor:crosshair}
+#zoom{position:absolute;left:10px;bottom:10px;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px}
+#zoom button{border:0;background:none;min-width:32px;padding:3px 7px}
+#zoom button:hover{background:var(--soft)}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;pointer-events:none;color:#3c4653;padding:20px}
+#empty.dk{color:#e8eaee}
+#empty h1{font-size:21px;margin:0;font-weight:600}#empty p{margin:0;max-width:430px}
+#empty div{display:flex;gap:8px;pointer-events:auto;color:var(--ink)}
+#toast{position:absolute;left:50%;top:14px;z-index:5;transform:translateX(-50%);background:#1c2128;color:#fff;padding:8px 14px;border-radius:4px;max-width:90%;pointer-events:none}
+#ed{position:absolute;z-index:3;text-align:center;padding:4px 6px;background:var(--panel);border:2px solid var(--acc);resize:none;line-height:1.22}
+#menu{position:absolute;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:4px;display:grid;box-shadow:0 6px 20px #0004}
+#menu button{border:0;background:none;text-align:left}#menu button:hover{background:var(--soft)}
+#drop{position:absolute;inset:8px;border:3px dashed var(--acc);border-radius:6px;background:#2557c922;pointer-events:none}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:4px 14px 24px}
+#side h2{font-size:14px;margin:16px 0 8px;font-weight:600}
+#side h2:first-child{margin-top:10px}
+#side p{color:var(--mute);margin:8px 0;font-size:13px}
+.row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px;align-items:center;margin:8px 0}
+.row>span{color:var(--mute);font-size:13px}
+.row output{float:right}
+.rng{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);padding:0;border:0;background:none}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--acc);margin:0}
+input[type=number]{width:70px;padding:4px 6px}
+select{width:100%;min-height:32px;padding:3px 6px}
+.seg{display:flex;flex-wrap:wrap;gap:3px}
+.seg button{flex:1 0 auto;padding:3px 7px;min-height:30px;font-size:13px}
+.on.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.sty{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.sty button,.hd button{background:#f4f5f7;color:#1c2128;padding:0 0 3px;font-size:11.5px;line-height:1.2;min-height:0}
+.sty button.dk,.hd button.dk{background:#30353e;color:#fff}
+.sty svg{width:100%;height:36px;display:block}
+.hd{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.hd button{padding:0;height:30px;overflow:hidden}.hd svg{width:100%;height:28px;display:block}
+.col{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.col button{width:20px;height:20px;min-height:0;padding:0;border-radius:3px;border:1px solid #0003}
+.col button.on{outline:2px solid var(--acc);outline-offset:1px}
+.col button.auto{width:auto;padding:0 7px;font-size:12px;background:var(--soft);border-color:var(--line)}
+.col input{width:20px;height:20px;padding:0;min-height:0;border-radius:3px;cursor:pointer}
+#side textarea{width:100%;min-height:56px;padding:6px 8px;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.chk{display:flex;gap:8px;align-items:center;margin:9px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0;font-size:13px}dt{font-weight:600}dd{margin:0;color:var(--mute)}
+dialog{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);width:min(440px,92vw);padding:18px 20px}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 10px;font-size:18px}
+#show{position:fixed;inset:0;z-index:9;background:#000;display:grid;place-items:center}
+#show canvas{max-width:100%;max-height:100%}
+#show div{position:absolute;right:12px;bottom:12px;display:flex;gap:6px;align-items:center;background:#1c2128cc;color:#fff;padding:5px;border-radius:5px;opacity:.35}
+#show div:hover{opacity:1}#show button{background:#333a45;border-color:#555;color:#fff}
+progress{width:100%;accent-color:var(--acc)}
+@media(max-width:900px){
+ body{grid-template:48px minmax(0,1fr) auto auto/minmax(0,1fr);grid-template-areas:"top" "stage" "rail" "side"}
+ #rail{flex-direction:row;border:0;border-top:1px solid var(--line);padding:4px}#rail button{min-width:54px;flex:1 0 auto}
+ #side{border:0;border-top:1px solid var(--line);max-height:34vh}
+ #name{width:80px;flex:1}#top button span{display:none}#top .sp{display:none}#top button{padding:5px 8px}
+}
+</style>
+</head>
+<body>
+<header id="top">
+  <input id="name" aria-label="Название диаграммы" spellcheck="false" maxlength="80">
+  <button id="bUndo" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg class="i" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 015 5v1"/></svg></button>
+  <button id="bRedo" title="Повторить (Ctrl+Y)" aria-label="Повторить"><svg class="i" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a5 5 0 00-5 5v1"/></svg></button>
+  <div class="sp"></div>
+  <button id="bNew" title="Новая диаграмма"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM12 11v6M9 14h6"/></svg><span>Новая</span></button>
+  <button id="bOpen" title="Открыть файл диаграммы (Ctrl+O)"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>Открыть</span></button>
+  <button id="bSave" title="Сохранить диаграмму в файл (Ctrl+S)"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg><span>Сохранить</span></button>
+  <button id="bShow" title="Показать по шагам (F5)"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Показ</span></button>
+  <button id="bPng" class="pri" title="Сохранить картинкой">PNG</button>
+</header>
+<nav id="rail" aria-label="Инструменты"></nav>
+<main id="stage">
+  <svg id="cv" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="dots" patternUnits="userSpaceOnUse" width="24" height="24"><circle cx="1.2" cy="1.2" r="1.2"/></pattern></defs><rect id="bgc" width="100%" height="100%"/><rect id="bgd" width="100%" height="100%" fill="url(#dots)"/><g id="world"><g id="scene"></g></g><g id="ui"></g></svg>
+  <div id="empty"><h1>Перетащи сюда картинки</h1><p>Или вставь из буфера через Ctrl+V. Потом потяни стрелку от одного объекта к другому.</p><div><button class="pri" id="eImg">Выбрать картинки</button><button id="eDemo">Открыть пример</button></div></div>
+  <div id="zoom"><button data-z="-" title="Отдалить" aria-label="Отдалить">−</button><button data-z="1" id="zv" title="Масштаб 100%">100%</button><button data-z="+" title="Приблизить" aria-label="Приблизить">+</button><button data-z="fit" title="Показать всё (1)">Всё</button></div>
+  <textarea id="ed" hidden aria-label="Текст"></textarea>
+  <div id="menu" hidden></div><div id="drop" hidden></div><div id="toast" role="status" hidden></div>
+</main>
+<aside id="side" aria-label="Свойства"></aside>
+<input type="file" id="fImg" accept="image/*" multiple hidden><input type="file" id="fOpen" accept=".json,application/json" hidden>
+<dialog id="dlg"></dialog>
+<div id="show" hidden><canvas></canvas><div><button data-s="-1" aria-label="Назад">Назад</button><span></span><button data-s="1" aria-label="Дальше">Дальше</button><button data-s="0">Закрыть</button></div></div>
+<script>
+'use strict';
+//@@CORE
+//@@UI
+</script>
+</body>
+</html>
