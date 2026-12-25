@@ -1,0 +1,10 @@
+{
+  "name": "duet-guide",
+  "private": true,
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0"
+  }
+}

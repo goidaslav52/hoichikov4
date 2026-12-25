@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<!-- Гайд к редактору схем /diagram/. Одна страница, ничего не загружает.
+     data-update="wait": показывает пометки «после обновления» и подсказки для старой версии редактора.
+     Когда обновление (заготовки, аккаунт, свои флаги, цвет юнитов) выйдет на сайт, удалите этот атрибут: пометки исчезнут сами. -->
+<html lang="ru" class="dark" data-update="wait">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гайд: как делать схемы | hoichikov4.org</title>
+<meta name="description" content="Как сделать схему в редакторе hoichikov4.org: структура власти, союзы и войны, карта войны с юнитами, родословная, хронология и другие. По шагам, с картинками и готовыми файлами.">
+<link rel="canonical" href="https://hoichikov4.org/diagram/guide/">
+<meta name="theme-color" content="#0c0c0c">
+<script>(function(){var t;try{t=localStorage.getItem('hoichikov4_theme')}catch(e){}if(t==='light'){document.documentElement.classList.add('light');document.documentElement.classList.remove('dark')}})()</script>
+<style>
+:root{--bg:#0c0c0c;--panel:#161616;--panel2:#262626;--hover:#323232;--line:#333;--ink:#ededed;--mute:#a3a3a3;--acc:#2557c9;--link:#84aaf8;--canvas:#161616;--dot:#8886}
+html.light{--bg:#f4f4f4;--panel:#fff;--panel2:#ededed;--hover:#dedede;--line:#d3d3d3;--ink:#1a1a1a;--mute:#5c5c5c;--link:#2557c9;--canvas:#fff;--dot:#8887}
+/*VARS*/
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:70px;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:break-word}
+a{color:var(--link)}
+h1,h2,h3,h4,p,ul,ol,figure{margin:0}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.15;text-wrap:balance}
+h2{font-size:26px;line-height:1.25;margin:64px 0 14px;padding-top:22px;border-top:1px solid var(--line)}
+h3{font-size:21px;line-height:1.3;margin:36px 0 8px}
+h4{font-size:15px;margin:24px 0 8px;color:var(--mute);font-weight:600}
+p+p{margin-top:10px}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:8px;height:56px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header .home{display:flex;flex-direction:column;line-height:1.2;margin-right:auto;color:var(--ink);text-decoration:none;font-weight:700}
+header .home small{font-weight:400;font-size:12px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--ink);font:inherit;font-size:14px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.wrap{display:grid;grid-template-columns:220px minmax(0,780px);gap:48px;justify-content:center;padding:28px 20px 80px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px;line-height:1.35}
+nav.toc a{display:block;padding:5px 10px;border-left:2px solid var(--line);color:var(--mute);text-decoration:none}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a.on{border-color:var(--link);color:var(--ink)}
+nav.toc .g a{padding-left:22px}
+.mtoc{display:none}
+.lead{margin-top:12px;font-size:18px;color:var(--mute);max-width:62ch}
+.note{margin-top:18px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:4px;font-size:15px}
+.upd{display:inline-block;padding:0 7px;border:1px solid #c8641b;border-radius:3px;color:#ec8d49;font-size:12.5px;line-height:1.5;white-space:nowrap}
+html.light .upd{color:#a04c10}
+html:not([data-update]) .upd,html:not([data-update]) .old,html[data-update] .new{display:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-top:18px}
+.card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel);color:var(--ink);text-decoration:none;padding-bottom:10px}
+.card:hover{border-color:var(--link)}
+.card .pv{display:flex;align-items:center;justify-content:center;height:112px;margin-bottom:8px;background:var(--canvas);border-bottom:1px solid var(--line);padding:4px}
+.card .pv svg{width:100%;height:100%}
+.card b,.card small{padding:0 10px;line-height:1.35}
+.card b{font-size:15px}
+.card small{color:var(--mute);font-size:12.5px;margin-top:2px}
+.tbl{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+.tbl td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl td:first-child{font-weight:600;white-space:nowrap}
+.tbl.wide td:first-child{white-space:normal;width:38%}
+kbd{padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;background:var(--panel2);font:13px/1.4 ui-monospace,Consolas,monospace;white-space:nowrap}
+.win{position:relative;margin-top:14px;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.win img,.side img,.shot img{display:block;width:100%;height:auto}
+.pin{position:absolute;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#d9a514;color:#111;font-size:13px;font-weight:700;box-shadow:0 0 0 2px #0009}
+.key{margin:12px 0 0;padding:0;list-style:none;counter-reset:k;font-size:15px}
+.key li{counter-increment:k;position:relative;padding:4px 0 4px 34px}
+.key li::before{content:counter(k);position:absolute;left:0;top:5px;width:22px;height:22px;border-radius:50%;background:#d9a514;color:#111;font-size:12.5px;font-weight:700;text-align:center;line-height:22px}
+.side{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;align-items:start;margin-top:14px}
+.side>img,.shot{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.shot{margin-top:14px}
+ul.pl{padding-left:20px;margin-top:8px}
+ul.pl li{margin:6px 0}
+.rec{border-top:1px solid var(--line);margin-top:44px;padding-top:6px}
+.rec h3{font-size:24px;margin-top:22px;display:flex;gap:12px;align-items:baseline}
+.rec h3 .n{color:var(--mute);font-weight:400;font-variant-numeric:tabular-nums}
+.when{color:var(--mute)}
+.box{margin-top:14px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.steps{list-style:none;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 22px 38px}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:26px;height:26px;border:1px solid var(--line);border-radius:50%;background:var(--panel2);font-size:13.5px;line-height:24px;text-align:center;font-weight:600}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:13px;top:30px;bottom:4px;width:1px;background:var(--line)}
+.fig{margin-top:10px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:radial-gradient(circle,var(--dot) .8px,transparent 1px) 0 0/16px 16px var(--canvas);cursor:zoom-in}
+.fig svg{display:block;width:100%;height:auto}
+.bad{padding-left:20px}
+.bad li{margin:6px 0}
+dialog{width:min(1200px,96vw);max-width:none;max-height:94vh;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--canvas);color:var(--ink)}
+dialog::backdrop{background:#000b}
+dialog .bar{position:sticky;top:0;left:0;display:flex;justify-content:flex-end;padding:8px;background:var(--panel);border-bottom:1px solid var(--line);z-index:1}
+dialog .in{overflow:auto;max-height:calc(94vh - 56px)}
+dialog .in svg{display:block;width:max(100%,var(--w));height:auto}
+footer{margin-top:60px;padding-top:18px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+@media (max-width:980px){
+ .wrap{display:block;max-width:820px;margin:0 auto;padding:20px 16px 60px}
+ nav.toc{display:none}
+ .mtoc{display:block;margin-top:18px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+ .mtoc summary{padding:11px 14px;cursor:pointer;font-weight:600}
+ .mtoc a{display:block;padding:9px 14px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px}
+}
+@media (max-width:560px){
+ header .home small{display:none}
+ .side{grid-template-columns:1fr}
+ .side>img{max-width:262px}
+ .cards{grid-template-columns:1fr 1fr}
+ .card .pv{height:88px}
+ .steps>li{padding-left:0}
+ .steps>li::before{position:static;display:block;margin-bottom:6px}
+ .steps>li:not(:last-child)::after{display:none}
+ .tbl td{display:block;padding:8px 0 0;border:0}
+ .tbl td:first-child{white-space:normal;width:auto!important}
+ .tbl td:last-child{padding:2px 0 9px;border-bottom:1px solid var(--line)}
+ .pin{width:19px;height:19px;margin:-9px 0 0 -9px;font-size:11px}
+}
+</style>
+</head>
+<body>
+<!--SYM-->
+<header><a class="home" href="https://hoichikov4.org/">hoichikov4.org<small>Гайд по схемам</small></a>
+<button type="button" class="btn" id="theme" aria-label="Сменить тему">Светлая</button>
+<a class="btn pri" href="https://hoichikov4.org/diagram/">Открыть редактор</a></header>
+<div class="wrap">
+<nav class="toc" aria-label="Оглавление"><a href="#osnovy">Основы</a><a href="#strelki">Стрелки</a><a href="#flagi">Флаги, картинки, юниты</a><a href="#shemy">Все схемы</a><div class="g"><!--TOC--></div><a href="#pokaz">Показ и видео</a><a href="#hranit">Сохранить и поделиться</a><a href="#klavishi">Горячие клавиши</a><a href="#pomosch">Если не получается</a></nav>
+<main>
+<h1>Как сделать любую схему</h1>
+<p class="lead">Сначала пять минут основ, потом 14 схем по шагам. Каждую можно собрать с нуля или скачать готовой и поменять текст.</p>
+<p class="note old"><span class="upd">после обновления</span> Так помечено то, что уже сделано, но на сайте появится со следующим обновлением редактора. Всё остальное работает сейчас.</p>
+<details class="mtoc"><summary>Оглавление</summary><a href="#osnovy">Основы</a><a href="#strelki">Стрелки</a><a href="#flagi">Флаги, картинки, юниты</a><!--TOC--><a href="#pokaz">Показ и видео</a><a href="#hranit">Сохранить и поделиться</a><a href="#klavishi">Горячие клавиши</a><a href="#pomosch">Если не получается</a></details>
+<div class="cards"><!--CARDS--></div>
+
+<h2 id="osnovy">Основы</h2>
+<p>Любая схема делается одинаково: поставили блоки, соединили стрелками, раскрасили. Быстрее всего начать с заготовки и поменять в ней текст.</p>
+<div class="win"><img src="{{img:okno}}" width="1280" height="695" alt="Окно редактора схем: слева инструменты, в середине схема, справа свойства">
+<span class="pin" style="left:4.700%;top:36%">1</span><span class="pin" style="left:16.600%;top:3.200%">2</span><span class="pin" style="left:66.600%;top:55.500%">3</span><span class="pin" style="left:88%;top:27%">4</span><span class="pin" style="left:97.500%;top:9.200%">5</span><span class="pin" style="left:84.500%;top:3.200%">6</span></div>
+<ol class="key"><li><b>Инструменты.</b> Нажмите, потом щёлкните по полотну.</li><li><b>Файл и Заготовки.</b> Новая схема, прошлые схемы и готовые образцы.</li><li><b>Синие точки</b> вокруг выделенного блока. Из них тянут стрелки.</li><li><b>Свойства.</b> Текст, цвет, форма и всё остальное для того, что выделено.</li><li><b>Слои.</b> Список всего на схеме. Здесь снимают замок и показывают скрытое.</li><li><b>Показ и Скачать.</b> Схема по шагам, картинка, видео и файл.</li></ol>
+
+<h3>Что ставит каждый инструмент</h3>
+<div class="side"><img src="{{img:blok}}" width="262" height="540" alt="Список форм блока" loading="lazy"><table class="tbl"><tbody>
+<tr><td>Блок</td><td>Выберите форму и щёлкните по полотну или растяните блок мышью. Впишите текст, Enter заканчивает, Shift+Enter переносит строку.</td></tr>
+<tr><td>Текст</td><td>Надпись без рамки: заголовок, дата, пояснение.</td></tr>
+<tr><td>Стрелка</td><td>Тянется от блока к блоку или по пустому месту.</td></tr>
+<tr><td>Картинка</td><td>Файл с компьютера. Можно перетащить его на полотно или вставить через Ctrl+V.</td></tr>
+<tr><td>Юнит</td><td>23 значка из Hearts of Iron IV.</td></tr>
+<tr><td>Флаг</td><td>Рисунок и цвета меняются в свойствах.</td></tr>
+<tr><td>Рамка</td><td>Обводит группу: союз, регион, этап. Тяните её за край, и содержимое поедет вместе с ней.</td></tr>
+<tr><td>Карандаш</td><td>Линия от руки: граница, фронт, обводка.</td></tr>
+<tr><td>Удар</td><td>Широкая стрелка наступления.</td></tr>
+</tbody></table></div>
+
+<h3>Как двигать схему и блоки</h3>
+<ul class="pl">
+<li><b>Всю схему:</b> зажмите правую кнопку мыши и ведите. Колесо меняет масштаб, клавиша <kbd>0</kbd> показывает всё сразу.</li>
+<li><b>Блок:</b> просто тащите. Розовые линии подсказывают, когда он встал ровно с соседями. С зажатым <kbd>Ctrl</kbd> блок не прилипает.</li>
+<li><b>Несколько сразу:</b> обведите их мышью по пустому месту или щёлкайте с зажатым <kbd>Shift</kbd>. В свойствах появятся «По верху», «По левому краю» и «Равные промежутки».</li>
+<li><b>Копия:</b> <kbd>Ctrl</kbd>+<kbd>D</kbd> или перетаскивание с зажатым <kbd>Alt</kbd>. Стрелки между скопированными блоками копируются тоже.</li>
+<li><b>Ошиблись:</b> <kbd>Ctrl</kbd>+<kbd>Z</kbd>, до 150 шагов назад.</li></ul>
+
+<h2 id="strelki">Стрелки</h2>
+<p>Щёлкните по блоку, потяните синюю точку к другому блоку и отпустите, когда он подсветится. Стрелка останется выделенной, и справа откроются её свойства.</p>
+<div class="side"><img src="{{img:strelka}}" width="262" height="650" alt="Свойства стрелки" loading="lazy"><div><table class="tbl"><tbody>
+<tr><td>Подпись</td><td>Текст на линии. Его можно взять мышью и сдвинуть вдоль стрелки.</td></tr>
+<tr><td>Значки</td><td>Слева направо: Прямая, Изогнутая, Ломаная, Широкая (это «Удар») и Развернуть.</td></tr>
+<tr><td>Начало, Конец</td><td>Наконечники: Стрелка, Галочка, Круг, Ромб, Черта или Нет.</td></tr>
+<tr><td>Выходит, Входит</td><td>С какой стороны блока идёт линия. «Сама» выбирает редактор.</td></tr>
+<tr><td>Штрих</td><td>Сплошная, Пунктир, Точки.</td></tr>
+</tbody></table>
+<ul class="pl"><li><b>Белые точки</b> на концах переставляют стрелку на другой блок.</li><li><b>Жёлтая точка</b> в середине изгибает её.</li><li>Новая стрелка повторяет вид прошлой. Настройте одну и проводите остальные.</li>
+<li><span class="upd">после обновления</span> Галочки <b>Не привязывать</b>: начало, конец, середину. Отмеченная точка стоит на месте и ни к чему не цепляется. То же самое один раз: тяните конец с зажатым <kbd>Ctrl</kbd>.</li></ul></div></div>
+
+<h2 id="flagi">Флаги, картинки, юниты</h2>
+<ul class="pl">
+<li><b>Флаг.</b> «Рисунок» задаёт полосы или крест, квадратики меняют цвета, «+» и «−» меняют число полос.</li>
+<li><span class="upd">после обновления</span> <b>Свой флаг.</b> Новый флаг белый. «Загрузить свой флаг» ставит картинку целиком. Или соберите его: «Стороны» 2:3, «Полосы» 1:2:1, а «Герб» ляжет сверху.</li>
+<li><b>Портрет.</b> Вставьте картинку и выберите «Вид»: Круг. Чтобы фото было внутри блока, выделите блок и нажмите «Картинка: Вставить».</li>
+<li><b>Карта.</b> Растяните её и сразу закрепите замком в свойствах. Снять замок можно на вкладке «Слои».</li>
+<li><span class="upd">после обновления</span> <b>Юниты</b> можно отразить и перекрасить: «Отразить» и «Цвет значка или картинки».</li></ul>
+<div class="shot"><img src="{{img:yunity}}" width="722" height="476" alt="Окно с юнитами Hearts of Iron IV" loading="lazy"></div>
+
+<h2 id="shemy">Все схемы по шагам</h2>
+<p>Розовый пунктир на картинках показывает, куда вели мышь. Нажмите на картинку, чтобы увеличить её.</p>
+<!--RECIPES-->
+
+<h2 id="pokaz">Показ по шагам и видео</h2>
+<p>Кнопка <b>Показ</b> открывает схему на весь экран, и элементы появляются по одному. Это удобно для ролика или рассказа в чате.</p>
+<div class="shot"><img src="{{img:pokaz}}" width="1000" height="736" alt="Показ схемы: появились три блока из девяти, внизу кнопки" loading="lazy"></div>
+<ol class="steps" style="margin-top:18px">
+<li><div class="t">Нажмите <b>Показ</b>, ничего не настраивая. Редактор сам расставит порядок по расположению блоков.</div></li>
+<li><div class="t">Чтобы задать свой порядок, щёлкните по пустому месту и нажмите <b>Расставить шаги</b>. Потом меняйте номера: выделите элемент и впишите число в поле <b>Шаг</b>.</div></li>
+<li><div class="t">Одинаковый номер у нескольких элементов покажет их вместе. Пустое поле значит «видно сразу». Стрелка не появится раньше блоков, которые соединяет.</div></li>
+<li><div class="t">Листайте щелчком, пробелом или стрелками <kbd>←</kbd> <kbd>→</kbd>. Кнопка ▷ листает сама, <kbd>Esc</kbd> закрывает.</div></li>
+<li><div class="t">Для ролика нажмите <b>Скачать</b> → <b>Видео показа по шагам</b>. Получится файл 1920×1080. Пока идёт запись, не сворачивайте вкладку.</div></li></ol>
+<p>Видео пишется в MP4 или WebM, это решает браузер. Звука в нём нет. Чтобы наложить схему на свой ролик, поставьте зелёный <b>Фон схемы</b> (щёлкните по пустому месту) и уберите его в монтаже.</p>
+
+<h2 id="hranit">Сохранить и поделиться</h2>
+<div class="side"><img src="{{img:skachat}}" width="250" height="300" alt="Меню «Скачать»" loading="lazy"><ul class="pl" style="margin-top:0">
+<li><b>Сохраняется само</b> в этом браузере. Прошлые схемы: <b>Файл</b> → <b>Мои схемы</b>.</li>
+<li><b>Перенести на другое устройство:</b> <b>Скачать</b> → <b>Файл схемы (открыть потом)</b>. На новом месте: <b>Файл</b> → <b>Открыть файл схемы</b>. Картинки лежат внутри файла.</li>
+<li><b>В чат:</b> «Картинка PNG» или «Скопировать как картинку» и Ctrl+V.</li>
+<li><b>Для печати и монтажа:</b> «PNG большого размера» или «Вектор SVG». «Прозрачный фон» убирает подложку.</li>
+<li><b>Только часть схемы:</b> выделите её, нажмите правую кнопку мыши и выберите «Скачать выделенное (PNG)».</li>
+<li><span class="upd">после обновления</span> <b>В аккаунт.</b> Войдите и нажмите кнопку наверху. Схема будет открываться с любого устройства, а правки сохраняться сами.</li>
+<li><span class="upd">после обновления</span> <b>Поделиться</b> → <b>Открыть всем.</b> Появятся ссылка и код вида <code>[[diagram:номер]]</code>. Вставьте код в статью вики, и схема будет видна прямо в ней.</li></ul></div>
+
+<h2 id="klavishi">Горячие клавиши</h2>
+<table class="tbl"><tbody>
+<tr><td><kbd>R</kbd> <kbd>T</kbd> <kbd>A</kbd></td><td>блок прошлой формы, текст, стрелка</td></tr>
+<tr><td><kbd>F</kbd> <kbd>G</kbd> <kbd>I</kbd></td><td>флаг, рамка, картинка</td></tr>
+<tr><td><kbd>P</kbd> <kbd>W</kbd></td><td>карандаш, удар</td></tr>
+<tr><td><kbd>V</kbd> <kbd>H</kbd></td><td>выбор, рука</td></tr>
+<tr><td>Двойной щелчок</td><td>по пустому месту ставит блок, по блоку или стрелке открывает текст</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>новый блок, сразу соединённый стрелкой</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>изменить текст выделенного. <kbd>Shift</kbd>+<kbd>Enter</kbd> переносит строку</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>отменить, вернуть</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd></td><td>копировать, вставить (и картинку из буфера), дублировать</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>выделить всё</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>сгруппировать. С <kbd>Shift</kbd> разгруппировать</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>слой ниже, слой выше</td></tr>
+<tr><td>Клавиши со стрелками</td><td>сдвинуть на 1, с <kbd>Shift</kbd> на 10</td></tr>
+<tr><td><kbd>0</kbd> <kbd>+</kbd> <kbd>−</kbd></td><td>показать всё, ближе, дальше</td></tr>
+<tr><td><kbd>Delete</kbd>, <kbd>Esc</kbd></td><td>удалить, снять выделение</td></tr>
+</tbody></table>
+
+<h2 id="pomosch">Если не получается</h2>
+<table class="tbl wide"><tbody>
+<tr><td>Тяну блок, а схема стоит</td><td>Включён другой инструмент. Нажмите «Выбор» или <kbd>V</kbd>.</td></tr>
+<tr><td>Нет синих точек</td><td>Выделен не один блок. Щёлкните по пустому месту, потом по нужному. У рамок точек нет.</td></tr>
+<tr><td>Двигаю один блок, а едут все</td><td>Они остались выделенными или сгруппированы. Щёлкните по пустому месту. Если не помогло, нажмите «Разгруппировать».</td></tr>
+<tr><td>Элемент не выделяется</td><td>Он закреплён или скрыт. Откройте «Слои» и нажмите на замок или глаз.</td></tr>
+<tr><td>Блок закрыло другим</td><td>Выделите верхний и нажмите «На задний план» или <kbd>[</kbd>.</td></tr>
+<tr><td>Схема потерялась за краем</td><td>Нажмите <kbd>0</kbd>.</td></tr>
+<tr><td>Блок не встаёт точно</td><td>Держите <kbd>Ctrl</kbd> при перетаскивании или двигайте клавишами со стрелками.</td></tr>
+<tr><td>Текст не влезает</td><td>Растяните блок за угол или уменьшите «Размер» в разделе «Шрифт».</td></tr>
+<tr><td>Открылась не та схема</td><td><b>Файл</b> → <b>Мои схемы</b>. Заготовка всегда открывается новой схемой, прошлая не пропадает.</td></tr>
+<tr><td>Схемы нет на другом устройстве</td><td>Она лежит в том браузере, где сделана. Перенесите её файлом.</td></tr>
+<tr><td>Видео не записывается</td><td>Откройте редактор в свежем Chrome или Edge и не переключайте вкладку до конца записи.</td></tr>
+<tr><td>Рисую с телефона</td><td>Один палец двигает полотно, два меняют масштаб. Нижнюю панель листайте вбок, а цвета и текст открывает кнопка «Свойства». Большую схему удобнее собирать на компьютере.</td></tr>
+</tbody></table>
+<footer>Все схемы в гайде собраны в самом редакторе. Страны, партии и даты придуманы для примера.</footer>
+</main></div>
+<dialog id="big" aria-label="Схема крупно"><div class="bar"><button type="button" class="btn" id="bigX">Закрыть</button></div><div class="in"></div></dialog>
+<script>
+(function(){
+'use strict';
+var FILES=/*FILES*/;
+var root=document.documentElement,$=function(q,r){return Array.prototype.slice.call((r||document).querySelectorAll(q))};
+var tb=document.getElementById('theme');
+function label(){tb.textContent=root.classList.contains('light')?'Тёмная':'Светлая'}
+label();
+tb.addEventListener('click',function(){var l=root.classList.toggle('light');root.classList.toggle('dark',!l);try{localStorage.setItem('hoichikov4_theme',l?'light':'dark')}catch(e){}label()});
+// Карточки сверху показывают последний шаг каждой схемы
+$('[data-prev]').forEach(function(c){var s=$('#'+c.dataset.prev+' .fig svg');if(s.length){var k=s[s.length-1].cloneNode(true);k.setAttribute('aria-hidden','true');k.removeAttribute('role');c.querySelector('.pv').append(k)}});
+// Готовая схема сохраняется файлом; фон берётся по теме страницы
+$('[data-file]').forEach(function(b){b.addEventListener('click',function(){
+ var f=JSON.parse(JSON.stringify(FILES[b.dataset.file]));f.bg=root.classList.contains('light')?'#ffffff':'#161616';
+ var u=URL.createObjectURL(new Blob([JSON.stringify(f)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=f.name+'.json';document.body.append(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},20000);
+})});
+var big=document.getElementById('big'),inn=big.querySelector('.in');
+function zoom(f){inn.replaceChildren(f.querySelector('svg').cloneNode(true));big.showModal();inn.scrollLeft=0;inn.scrollTop=0}
+$('.fig').forEach(function(f){f.addEventListener('click',function(){zoom(f)});f.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();zoom(f)}})});
+document.getElementById('bigX').addEventListener('click',function(){big.close()});
+big.addEventListener('click',function(e){if(e.target===big)big.close()});
+$('.mtoc a').forEach(function(a){a.addEventListener('click',function(){a.closest('details').open=false})});
+// Где читаем: подсветка в оглавлении
+var links=$('nav.toc a'),marks=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}),wait=0;
+function spot(){wait=0;var k=0;marks.forEach(function(m,i){if(m&&m.getBoundingClientRect().top<140)k=i});links.forEach(function(a,i){a.classList.toggle('on',i===k)})}
+addEventListener('scroll',function(){if(!wait)wait=requestAnimationFrame(spot)},{passive:true});spot();
+})();
+</script>
+</body></html>
