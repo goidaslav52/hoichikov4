@@ -738,13 +738,10 @@ function addItem(i) { if (i.shape === 'frame') doc.items.unshift(i); else doc.it
 const ptrs = new Map();
 let pinch = null, lastTap = null, space = false;
 cv.addEventListener('mousedown', e => e.preventDefault());
-cv.addEventListener('contextmenu', e => {
-    e.preventDefault();
-    if (isTouch) return;
-    const t = e.target.closest('[data-id]');
-    if (t && !sel.has(t.dataset.id)) select(withGroup(t.dataset.id));
-    ctxMenu(e.clientX, e.clientY);
-});
+// Правая кнопка: зажать и вести — двигать полотно, просто нажать — меню (его открывает pointerEnd).
+// Браузерное меню гасим и на полотне, и там, где кнопку отпустили после перетаскивания.
+let rightUp = 0;
+document.addEventListener('contextmenu', e => { if (cv.contains(e.target) || performance.now() - rightUp < 400) e.preventDefault(); });
 cv.addEventListener('pointerdown', ev => {
     closeMenu();
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
@@ -752,9 +749,10 @@ cv.addEventListener('pointerdown', ev => {
     ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* указатель уже отпущен */ }
     if (ptrs.size === 2) { cancelDrag(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; return; }
-    if (ptrs.size > 2 || (ev.button === 2)) return;
+    if (ptrs.size > 2) return;
     const p = toWorld(ev), T = ev.target, base = { sx: ev.clientX, sy: ev.clientY, p, snap: snapNow };
     if (ev.button === 1 || space || tool === 'pan') { drag = { ...base, type: 'pan', vx: view.x, vy: view.y }; cv.style.cursor = 'grabbing'; return; }
+    if (ev.button === 2) { const t = T.closest('[data-id]'); drag = { ...base, type: 'maybe', then: 'pan', right: true, hit: t && t.dataset.id, vx: view.x, vy: view.y }; return; }
     const H = T.closest('[data-h]'), E = T.closest('[data-end]'), B = T.closest('[data-bend]'), N = T.closest('[data-new]'), I = T.closest('[data-id]');
     if (tool === 'arrow' || tool === 'fat') { const n = topNodeAt(p); drag = { ...base, type: 'maybe', then: 'newedge', from: n ? { id: n.id } : { x: snapG(p.x), y: snapG(p.y) }, fat: tool === 'fat' }; return; }
     if (tool === 'pen') { drag = { ...base, type: 'pen', pts: [p.x, p.y] }; return; }
@@ -830,6 +828,7 @@ cv.addEventListener('pointermove', ev => {
     if (d.type === 'maybe') {
         if (Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < (ev.pointerType === 'touch' ? 9 : 4)) return;
         d.type = d.then; d.tap = null;
+        if (d.type === 'pan') cv.style.cursor = 'grabbing';
         if (d.type === 'move') startMove(d, ev);
         if (d.type === 'bend') { const m = edgeGeom(byId(d.id)).mid; d.off = m ? { x: m.x - d.p.x, y: m.y - d.p.y } : { x: 0, y: 0 }; }
         if (d.type === 'newedge') { const e = newEdge(d.from, { x: p.x, y: p.y }, d.fat ? { mode: 'fat', stroke: '#b3261e', sw: 4, hB: 'none' } : lastEdgeStyle()); addItem(e); select([e.id], true); d.id = e.id; d.which = 'b'; }
@@ -912,6 +911,13 @@ function pointerEnd(ev) {
     cv.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
     if (!d) return;
     if (ev.type === 'pointercancel') { drag = d; return cancelDrag(); }
+    if (d.right) {
+        rightUp = performance.now();
+        if (d.type === 'maybe') {
+            if (d.hit && !sel.has(d.hit)) select(withGroup(d.hit)); else if (!d.hit) select([]);
+            return ctxMenu(ev.clientX, ev.clientY);
+        }
+    }
     if (d.type === 'maybe') {
         if (d.then === 'place') {
             const shape = tool === 'node' ? toolShape : tool, [w, H] = DEF[shape], n = newNode(shape, snapG(d.p.x - (shape === 'text' ? 0 : w / 2)), snapG(d.p.y - H / 2), w, H);
@@ -1363,7 +1369,7 @@ async function openMine() {
     } catch (e) { box.append(h('p', { class: 'note' }, 'Браузер не даёт хранить схемы (например, в приватном окне). Сохраняйте их файлом: «Файл», затем «Скачать файл схемы».')); }
 }
 function openHelp() {
-    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо, пробел', 'масштаб, перемещение по полотну'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
+    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
     dialog('Как пользоваться', 600).append(h('table', { class: 'keys' }, h('tbody', {}, ...K.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))))));
 }
 
