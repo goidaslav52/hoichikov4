@@ -45,6 +45,7 @@ add('/wiki/', { changefreq: 'daily', priority: '0.9' });
 add('/forum/', { changefreq: 'daily', priority: '0.8' });
 add('/parlament', { changefreq: 'monthly', priority: '0.7' });
 add('/editor/', { changefreq: 'monthly', priority: '0.7' });
+add('/diagram/', { changefreq: 'monthly', priority: '0.7' });
 add('/about/', { changefreq: 'monthly', priority: '0.5' });
 add('/contact', { changefreq: 'yearly', priority: '0.4' });
 add('/register/', { priority: '0.3' });
