@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Редактор схем — hoichikov4.org</title>
+    <meta name="description" content="Бесплатный редактор схем: союзы и войны, структура власти, родословные, хронология. Блоки, стрелки с подписями, свои картинки и флаги, экспорт в PNG и SVG.">
+    <meta name="theme-color" content="#0c0c0c">
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="hoichikov4.org">
+    <meta property="og:title" content="Редактор схем — hoichikov4.org">
+    <meta property="og:description" content="Блоки, стрелки с подписями, свои картинки и флаги, готовые заготовки, экспорт в PNG и SVG.">
+    <meta property="og:url" content="https://hoichikov4.org/diagram/">
+    <link rel="canonical" href="https://hoichikov4.org/diagram/">
+    <meta property="og:image" content="https://hoichikov4.org/og.png?v=2">
+    <meta name="twitter:card" content="summary_large_image">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
+    <script src="/js/tw.js?v=1"></script>
+    <style>
+        :root{--bg:#0c0c0c;--panel:#161616;--panel2:#262626;--hover:#323232;--line:#333;--ink:#ededed;--mute:#9c9c9c;--acc:#2557c9;--sel:#5b8df5}
+        html.light{--bg:#f4f4f4;--panel:#fff;--panel2:#ededed;--hover:#dedede;--line:#d3d3d3;--ink:#1a1a1a;--mute:#5c5c5c;--sel:#2557c9}
+        html,body{height:100%}
+        body{margin:0;display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial,sans-serif}
+        #app{flex:1;min-height:0;display:grid;grid-template:auto minmax(0,1fr)/60px minmax(0,1fr) 272px;grid-template-areas:"top top top" "tools stage side";font-size:13px}
+        #app button,#app input,#app select,#app textarea,.dlg button,.dlg input{font:inherit;color:var(--ink)}
+        .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);cursor:pointer;white-space:nowrap}
+        .btn:hover{background:var(--hover)}
+        .btn:disabled{opacity:.4;cursor:default}
+        .btn i{font-size:16px}
+        .btn.on,.btn.pri{background:var(--acc)!important;border-color:var(--acc);color:#fff!important}
+        .btn.ghost{background:none;border-color:transparent}
+        .btn.ghost:hover{background:var(--panel2)}
+        .btn:focus-visible,.tool:focus-visible,.sw:focus-visible,#app input:focus-visible,#app select:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+        #top{grid-area:top;display:flex;align-items:center;gap:5px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+        #top>*{flex:none}
+        #top .sep{width:1px;height:20px;background:var(--line);margin:0 3px}
+        #docName{width:190px;height:32px;padding:0 8px;background:none;border:1px solid transparent;border-radius:4px;font-weight:600}
+        #docName:hover,#docName:focus{border-color:var(--line);background:var(--panel2)}
+        #saved{color:var(--mute);font-size:12px;margin-left:auto;padding:0 6px}
+        #tools{grid-area:tools;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:none}
+        .tool{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:47px;border-radius:4px;font-size:10px!important;line-height:1;cursor:pointer}
+        .tool:hover{background:var(--panel2)}
+        .tool.on{background:var(--acc);color:#fff!important}
+        .tool svg{width:22px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+        .tool i{font-size:19px}
+        #stage{grid-area:stage;position:relative;overflow:hidden}
+        #cv{position:absolute;inset:0;width:100%;height:100%;max-width:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none}
+        #cv.checker{background:repeating-conic-gradient(var(--panel2) 0 25%,var(--panel) 0 50%) 0 0/20px 20px}
+        #edit{position:absolute;display:none;resize:none;overflow:hidden;padding:2px;border:0;outline:2px solid var(--sel);border-radius:2px;line-height:1.25;text-align:center}
+        #hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);max-width:92%;padding:6px 11px;border-radius:4px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:12.5px;text-align:center;pointer-events:none}
+        #hint:empty{display:none}
+        #side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+        .tabs{display:flex;border-bottom:1px solid var(--line)}
+        .tabs button{flex:1;height:38px;cursor:pointer;color:var(--mute)!important}
+        .tabs button.on{color:var(--ink)!important;box-shadow:inset 0 -2px var(--sel)}
+        #sideClose{display:none;flex:none;width:44px}
+        #panel{flex:1;overflow-y:auto;padding:12px}
+        #panel h3{margin:14px 0 6px;font-size:12px;font-weight:600;color:var(--mute)}
+        #panel h3:first-child{margin-top:0}
+        .row{display:flex;align-items:center;gap:6px;margin:6px 0;min-height:32px;flex-wrap:wrap}
+        .row>label:not(.sw){width:82px;flex:none;color:var(--mute);font-size:12.5px}
+        .row>input[type=range]{flex:1;min-width:0;accent-color:var(--sel)}
+        .row select,.fld{flex:1;min-width:0;height:32px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:var(--panel2)}
+        .row select option{background:var(--panel2);color:var(--ink)}
+        textarea.fld{width:100%;height:68px;padding:6px 8px;resize:vertical}
+        .val{width:30px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+        .sws{display:flex;flex-wrap:wrap;gap:4px}
+        .sw{position:relative;width:24px;height:24px;border-radius:3px;border:1px solid #8886;cursor:pointer;overflow:hidden;font-size:9px!important;display:flex;align-items:center;justify-content:center}
+        .sw.on{outline:2px solid var(--sel);outline-offset:1px}
+        .sw input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
+        .sw.none{background:linear-gradient(to top right,transparent 46%,#d33 46% 54%,transparent 54%)}
+        .sw.more{background:conic-gradient(#c33,#ca3,#3a5,#29c,#63c,#c33)}
+        .lay{display:flex;align-items:center;gap:2px;border-radius:3px;padding-left:8px}
+        .lay:hover{background:var(--panel2)}
+        .lay.on{background:color-mix(in srgb,var(--sel) 28%,transparent)}
+        .lay .nm{flex:1;min-width:0;height:32px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+        .lay .ib{width:28px;height:32px;cursor:pointer;color:var(--mute)!important}
+        .lay.off .nm{opacity:.45}
+        .note{color:var(--mute);font-size:12.5px;line-height:1.5}
+        .menu{position:fixed;z-index:60;min-width:200px;padding:4px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;box-shadow:0 4px 14px #0005;font-size:13px}
+        .menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:0 10px;border-radius:3px;cursor:pointer;text-align:left}
+        .menu button:hover{background:var(--panel2)}
+        .menu svg{width:22px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+        .menu i{font-size:16px;color:var(--mute)}
+        .menu kbd{margin-left:auto;color:var(--mute);font:11.5px inherit}
+        .menu hr{margin:4px 0;border-color:var(--line)}
+        .dlg{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:14px;background:#0009;font-size:13.5px;color:var(--ink)}
+        .dlg .box{width:min(var(--w,680px),100%);max-height:88dvh;overflow-y:auto;padding:16px 18px 18px;background:var(--panel);border:1px solid var(--line);border-radius:5px}
+        .dlg .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+        .dlg h2{font-size:17px;font-weight:700}
+        .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+        .card{border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel2);text-align:left}
+        button.card{cursor:pointer;display:flex;flex-direction:column}
+        button.card:hover,.card:hover{border-color:var(--sel)}
+        .card .pv{display:flex;align-items:center;justify-content:center;width:100%;height:112px;background:var(--bg);overflow:hidden;cursor:pointer}
+        .card .pv svg,.card .pv img{width:100%;height:100%;object-fit:contain}
+        .card .cp{padding:8px 10px}
+        .card .cp b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .card .cp span{color:var(--mute);font-size:12px}
+        .units{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+        .units button{padding:6px 4px;border:1px solid var(--line);border-radius:4px;background:#d9d3c4;color:#222!important;font-size:11px!important;cursor:pointer}
+        .units img{height:44px;margin:0 auto 3px;object-fit:contain}
+        .keys td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+        .keys td:first-child{white-space:nowrap;font-weight:600}
+        #propBtn{display:none}
+        @media (max-width:860px){
+            #app{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"top" "stage" "tools"}
+            #tools{flex-direction:row;border-right:0;border-top:1px solid var(--line);overflow-x:auto;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+            .tool{width:58px}
+            #side{display:none;position:fixed;left:0;right:0;bottom:0;height:min(54dvh,430px);z-index:45;border-left:0;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0004}
+            #side.open{display:flex}
+            #sideClose{display:block}
+            #propBtn{display:inline-flex;position:absolute;right:10px;top:10px}
+            #docName{flex:1 1 60px!important;width:60px;min-width:60px}
+            #top{gap:3px;padding:5px 6px}
+            #top .lb,#top .sep,#zoomIn,#zoomOut,#zoomVal,#saved{display:none}
+            #top .btn{padding:0 7px}
+            .btn{height:36px;min-width:36px}
+            .sw{width:30px;height:30px}
+            #app input,#app select,#app textarea{font-size:16px}
+        }
+    </style>
+</head>
+<body>
+    <script src="/js/site.js?v=17" data-page="diagram" data-subtitle="Редактор схем"></script>
+    <h1 class="sr-only">Редактор схем: блоки, стрелки, картинки</h1>
+    <main id="app">
+        <div id="top">
+            <button type="button" class="btn" id="fileBtn" title="Файл" aria-label="Файл"><i class="ph ph-folder-open"></i><span class="lb">Файл</span><i class="ph ph-caret-down" style="font-size:11px"></i></button>
+            <button type="button" class="btn" id="tplBtn" title="Заготовки" aria-label="Заготовки"><i class="ph ph-squares-four"></i><span class="lb">Заготовки</span></button>
+            <input id="docName" maxlength="80" aria-label="Название схемы" spellcheck="false">
+            <span class="sep"></span>
+            <button type="button" class="btn ghost" id="undoBtn" title="Отменить (Ctrl+Z)" aria-label="Отменить"><i class="ph ph-arrow-u-up-left"></i></button>
+            <button type="button" class="btn ghost" id="redoBtn" title="Повторить (Ctrl+Y)" aria-label="Повторить"><i class="ph ph-arrow-u-up-right"></i></button>
+            <span class="sep"></span>
+            <button type="button" class="btn ghost" id="zoomOut" title="Отдалить" aria-label="Отдалить"><i class="ph ph-minus"></i></button>
+            <button type="button" class="btn ghost" id="zoomVal" title="Масштаб 100%" style="width:56px">100%</button>
+            <button type="button" class="btn ghost" id="zoomIn" title="Приблизить" aria-label="Приблизить"><i class="ph ph-plus"></i></button>
+            <button type="button" class="btn ghost" id="fitBtn" title="Показать всё (0)" aria-label="Показать всё"><i class="ph ph-corners-out"></i></button>
+            <button type="button" class="btn ghost" id="gridBtn" title="Сетка и привязка к ней" aria-label="Сетка"><i class="ph ph-grid-four"></i></button>
+            <button type="button" class="btn ghost" id="helpBtn" title="Подсказки" aria-label="Подсказки"><i class="ph ph-question"></i></button>
+            <span id="saved" role="status"></span>
+            <button type="button" class="btn pri" id="expBtn" title="Скачать" aria-label="Скачать"><i class="ph ph-download-simple"></i><span class="lb">Скачать</span></button>
+        </div>
+        <div id="tools" role="toolbar" aria-label="Инструменты"></div>
+        <div id="stage">
+            <svg id="cv" tabindex="-1" aria-label="Полотно схемы">
+                <defs><pattern id="gridP" patternUnits="userSpaceOnUse"><circle r="1" fill="#888" fill-opacity=".55"/></pattern></defs>
+                <rect id="gridR" width="100%" height="100%" fill="url(#gridP)"/>
+                <g id="world"></g><g id="ui"></g>
+            </svg>
+            <textarea id="edit" spellcheck="false" aria-label="Текст элемента"></textarea>
+            <button type="button" class="btn" id="propBtn"><i class="ph ph-sliders-horizontal"></i>Свойства</button>
+            <div id="hint"></div>
+        </div>
+        <aside id="side" aria-label="Свойства и слои">
+            <div class="tabs"><button type="button" data-tab="props" class="on">Свойства</button><button type="button" data-tab="layers">Слои</button><button type="button" id="sideClose" aria-label="Закрыть"><i class="ph ph-x"></i></button></div>
+            <div id="panel"></div>
+        </aside>
+    </main>
+    <input type="file" id="imgFile" accept="image/*" multiple hidden>
+    <input type="file" id="docFile" accept=".json,application/json" hidden>
+    <script src="/diagram/diagram.js?v=1"></script>
+    <script src="/js/auth.js?v=13"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@
     const NAV = [
         { id: 'home', href: '/', label: 'Главная', icon: 'ph-house' },
         { id: 'parlament', href: '/parlament', label: 'Парламент', icon: 'ph-chart-pie-slice' },
+        { id: 'diagram', href: '/diagram/', label: 'Схемы', icon: 'ph-flow-arrow' },
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
         { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
@@ -120,7 +121,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     const ICON_BTN = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center';
 
     const desktopLinks = NAV.map(n =>
-        `<a href="${n.href}"${cur(n)} class="px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
+        `<a href="${n.href}"${cur(n)} class="px-2.5 xl:px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
     const mobileLinks = NAV.map(n =>
         `<a href="${n.href}"${cur(n)} style="--i:${NAV.indexOf(n)}" class="mn-item px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${n.id === page ? ACTIVE : IDLE}"><i class="ph ${n.icon} text-base"></i>${n.label}</a>`).join('');
 
@@ -145,7 +146,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
       </a>
       <div id="notifSlot" class="relative hidden"></div>
       <div id="authSlot"></div>
-      <nav class="hidden lg:flex items-center gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
+      <nav class="hidden lg:flex items-center gap-1.5 xl:gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
       <button type="button" id="navToggle" class="lg:hidden ${ICON_BTN}" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileNav">
         <i class="ph ph-list text-xl"></i>
       </button>
