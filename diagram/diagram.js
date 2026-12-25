@@ -1,7 +1,9 @@
-// Редактор схем /diagram/. Без сборки и без сервера: схемы лежат в IndexedDB браузера.
+// Редактор схем /diagram/. Без сборки. Схемы лежат в IndexedDB браузера; по желанию ещё и в аккаунте (раздел «Аккаунт и галерея»).
 // Схема: { v, name, bg, items: [...] } (порядок items = порядок слоёв), картинки отдельно: images = { id: dataURL }.
-//   блок:    { id, t:'node', shape, x, y, w, h, text, fill, stroke, sw, dash, color, fs, font, bo, it, al, op, img, fit, stripes, dir, g, lock, hid }
+//   блок:    { id, t:'node', shape, x, y, w, h, text, fill, stroke, sw, dash, color, fs, font, bo, it, al, op, img, flip, tint, fit, stripes, dir, g, lock, hid }, flip — картинка отражена, tint — её цвет
+//   флаг:    ещё sr (ширина полос, [1,2,1]), dir:'img' — img во весь флаг, иначе img — герб: as (размер), ax, ay (центр, доли сторон)
 //   стрелка: { id, t:'edge', a, b, mode, bend, k, hA, hB, text, lt, stroke, sw, dash, color, fs, bo, it, op }, a/b = { id, side } или { x, y }
+//            fa, fb — начало и конец не цепляются к блокам; m: { x, y } — середина стоит на месте, а не едет за концами (вместо bend и k)
 //   st у любого элемента: на каком шаге показа появляется (нет — сразу)
 //   от руки: { id, t:'pen', pts:[x,y,…], hB, stroke, sw, dash, op }
 (function () {
@@ -50,6 +52,7 @@ const DASH = { solid: 'Сплошная', dash: 'Пунктир', dot: 'Точк
 
 let doc = { v: 1, name: 'Новая схема', bg: '#ffffff', items: [] };
 let images = {}, blobs = {}, docId = null, docRev = 0;
+let cloud = null, cloudTimer = 0, cloudChain = Promise.resolve();
 let sel = new Set(), view = { x: 0, y: 0, z: 1 }, tool = 'select', toolShape = 'round', tab = 'props';
 let grid = store.get('diagram_grid') !== '0', drag = null, hover = null, editing = null, guides = [];
 let hist = [], redoList = [], snapNow = '';
@@ -70,7 +73,7 @@ function newNode(shape, x, y, w, hh, text, o) {
     return Object.assign({ id: uid(), t: 'node', shape, x, y, w, h: hh, text: text || '', fill: 'auto', stroke: 'auto', sw: 1.5, dash: 'solid', color: 'auto', fs: 16, font: 'sans', bo: false, it: false, al: 'c', op: 1 },
         shape === 'text' ? { fill: 'none', stroke: 'none', auto: true, al: 'l', fs: 20 } : null,
         shape === 'image' ? { fill: 'none', stroke: 'none', fit: 'contain' } : null,
-        shape === 'flag' ? { stripes: ['#ffffff', '#2557c9', '#b3261e'], dir: 'h' } : null,
+        shape === 'flag' ? { stripes: ['#ffffff'], dir: 'h' } : null,
         shape === 'frame' ? { fill: 'none', dash: 'dash', al: 'l', bo: true } : null, o);
 }
 const newEdge = (a, b, o) => Object.assign({ id: uid(), t: 'edge', a, b, mode: 'straight', hA: 'none', hB: 'arrow', text: '', lt: .5, stroke: 'auto', sw: 2, dash: 'solid', color: 'auto', fs: 14, font: 'sans', bo: false, it: false, op: 1 }, o);
@@ -92,11 +95,16 @@ function cleanItem(r) {
     if (r.t === 'node') {
         const n = Object.assign(base, text, { t: 'node', shape: one(r.shape, Object.keys(SHAPES), 'rect'), x: num(r.x, -P, P, 0), y: num(r.y, -P, P, 0), w: num(r.w, 8, 20000, 120), h: num(r.h, 8, 20000, 60), fill: col(r.fill, 'auto'), al: one(r.al, ['l', 'c', 'r'], 'c') });
         if (ID(r.img)) n.img = r.img;
+        if (r.flip) n.flip = true;
+        if (/^#/.test(col(r.tint, ''))) n.tint = r.tint;
         if (n.shape === 'image') n.fit = one(r.fit, ['contain', 'cover', 'circle'], 'contain');
         if (n.shape === 'flag') {
             n.stripes = (Array.isArray(r.stripes) ? r.stripes : []).slice(0, 5).map(c => col(c, '#ffffff')).map(c => c[0] === '#' ? c : '#ffffff');
-            if (n.stripes.length < 2) n.stripes = ['#ffffff', '#2557c9', '#b3261e'];
-            n.dir = one(r.dir, ['h', 'v', 'cross'], 'h');
+            if (!n.stripes.length) n.stripes = ['#ffffff'];
+            n.dir = one(r.dir, ['h', 'v', 'cross', 'img'], 'h');
+            if (n.dir === 'cross' && n.stripes.length < 2) n.stripes.push('#2557c9');
+            if (Array.isArray(r.sr) && r.sr.length === n.stripes.length) n.sr = r.sr.map(v => num(v, .1, 100, 1));
+            if (n.img && n.dir !== 'img') { n.as = num(r.as, .1, 1, .5); n.ax = num(r.ax, 0, 1, .5); n.ay = num(r.ay, 0, 1, .5); }
         }
         if (r.auto) n.auto = true;
         return n;
@@ -109,6 +117,9 @@ function cleanItem(r) {
         const e = Object.assign(base, text, { t: 'edge', a: end(r.a), b: end(r.b), mode: one(r.mode, ['straight', 'curve', 'elbow', 'fat'], 'straight'), hA: one(r.hA, Object.keys(HEADS), 'none'), hB: one(r.hB, Object.keys(HEADS), 'arrow'), lt: num(r.lt, .02, .98, .5) });
         if (r.bend && Number.isFinite(+r.bend.t) && Number.isFinite(+r.bend.d)) e.bend = { t: clamp(+r.bend.t, -5, 5), d: clamp(+r.bend.d, -5, 5) };
         if (r.k != null) e.k = num(r.k, -3, 4, .5);
+        if (r.fa && !e.a.id) e.fa = true;
+        if (r.fb && !e.b.id) e.fb = true;
+        if (r.m && Number.isFinite(+r.m.x) && Number.isFinite(+r.m.y)) e.m = { x: num(r.m.x, -P, P, 0), y: num(r.m.y, -P, P, 0) };
         return e;
     }
     if (r.t === 'pen' && Array.isArray(r.pts) && r.pts.length >= 4) {
@@ -175,7 +186,7 @@ function textBox(n) {
 // Картинка внутри обычного блока стоит сверху, текст под ней
 function innerParts(n) {
     const b = textBox(n);
-    if (!n.img || n.shape === 'image' || n.shape === 'frame' || n.shape === 'text') return { box: b };
+    if (!n.img || captioned(n) || n.shape === 'frame' || n.shape === 'text') return { box: b };
     const th = n.text ? wrap(n, b.w).length * n.fs * LH : 0;
     const ih = Math.max(10, b.h - th - (th ? 4 : 0));
     return { pic: { x: b.x, y: b.y, w: b.w, h: ih }, box: { x: b.x, y: b.y + ih + 4, w: b.w, h: th } };
@@ -237,6 +248,12 @@ function boundary(n, ox, oy, dx, dy) {
         if (u >= -1e-6 && u <= 1 + 1e-6 && t > best) best = t;
     }
     if (best < 0) return { x: ox, y: oy };
+    if (captioned(n) && n.text && dy > 0) { // стрелка обходит подпись под картинкой или флагом
+        const t = textBox(n), L = wrap(n, t.w), hw = textWidth(n, L) / 2 + 5, bot = n.y + t.y + L.length * n.fs * LH + 3, cx = n.x + n.w / 2;
+        const tb = (bot - oy) / dy, ts = dx ? (cx + Math.sign(dx) * hw - ox) / dx : Infinity, ys = oy + dy * ts;
+        if (Math.abs(ox + dx * tb - cx) <= hw) best = Math.max(best, tb);
+        else if (ys > n.y + n.h && ys < bot) best = Math.max(best, ts);
+    }
     best += (n.stroke === 'none' ? 0 : n.sw / 2) + 1;
     return { x: ox + dx * best, y: oy + dy * best };
 }
@@ -279,6 +296,13 @@ function bendPoint(ca, cb, bend) {
     const dx = cb.x - ca.x, dy = cb.y - ca.y;
     return { x: ca.x + dx * bend.t - dy * bend.d, y: ca.y + dy * bend.t + dx * bend.d };
 }
+// Сдвиг для нескольких изогнутых или ломаных стрелок между одними блоками, чтобы не ложились друг на друга
+function spread(e, A, B) {
+    if (!A || !B || e.bend || e.m) return 0;
+    const same = doc.items.filter(i => i.t === 'edge' && i.mode === e.mode && !i.bend && !i.m && !i.hid && ((i.a.id === A.id && i.b.id === B.id && i.a.side === e.a.side && i.b.side === e.b.side) || (i.a.id === B.id && i.b.id === A.id && i.a.side === e.b.side && i.b.side === e.a.side)));
+    return same.length < 2 ? 0 : (same.indexOf(e) - (same.length - 1) / 2) * Math.min(26, Math.min(A.w, A.h, B.w, B.h) / (same.length + .5));
+}
+const slide = (p, side, o) => SIDE[side][0] ? { x: p.x, y: p.y + o } : { x: p.x + o, y: p.y };
 // Полная линия стрелки: точки, середина для «ручки» изгиба
 function edgeGeom(e) {
     const A = e.a.id && byId(e.a.id), B = e.b.id && byId(e.b.id);
@@ -287,11 +311,12 @@ function edgeGeom(e) {
     const from = (N, c, side, tx, ty) => side || (N ? boundary(N, c.x, c.y, tx - c.x, ty - c.y) : { x: c.x, y: c.y });
     if (e.mode === 'elbow') {
         const [x, y] = autoSides(A, B, ca, cb), a = e.a.side || x, b = e.b.side || y;
-        const r = elbow(A ? anchor(A, a) : e.a, SIDE[a], B ? anchor(B, b) : e.b, SIDE[b], e.k);
+        const o = spread(e, A, B), p1 = A ? slide(anchor(A, a), a, o) : e.a, p2 = B ? slide(anchor(B, b), b, o) : e.b, ax = SIDE[a][0] ? 'x' : 'y';
+        const r = elbow(p1, SIDE[a], p2, SIDE[b], e.m && Math.abs(p2[ax] - p1[ax]) > 4 ? clamp((e.m[ax] - p1[ax]) / (p2[ax] - p1[ax]), -3, 4) : e.k);
         return { pts: roundCorners(r.pts, 9), mid: r.mid, axis: r.axis, ends: [r.pts[0], r.pts[r.pts.length - 1]] };
     }
-    if (e.bend) {
-        const M = bendPoint(sa || ca, sb || cb, e.bend);
+    if (e.bend || e.m) {
+        const M = e.m || bendPoint(sa || ca, sb || cb, e.bend);
         let C = { x: 2 * M.x - (ca.x + cb.x) / 2, y: 2 * M.y - (ca.y + cb.y) / 2 };
         const pa = from(A, ca, sa, C.x, C.y), pb = from(B, cb, sb, C.x, C.y);
         C = { x: 2 * M.x - (pa.x + pb.x) / 2, y: 2 * M.y - (pa.y + pb.y) / 2 };
@@ -301,13 +326,13 @@ function edgeGeom(e) {
     }
     if (e.mode === 'curve') {
         const [x, y] = autoSides(A, B, ca, cb), a = SIDE[e.a.side || x], b = SIDE[e.b.side || y];
-        const pa = A ? anchor(A, e.a.side || x) : e.a, pb = B ? anchor(B, e.b.side || y) : e.b, L = Math.max(30, Math.hypot(pb.x - pa.x, pb.y - pa.y) * .42);
+        const o = spread(e, A, B), pa = A ? slide(anchor(A, e.a.side || x), e.a.side || x, o) : e.a, pb = B ? slide(anchor(B, e.b.side || y), e.b.side || y, o) : e.b, L = Math.max(30, Math.hypot(pb.x - pa.x, pb.y - pa.y) * .42);
         const p1 = { x: pa.x + a[0] * L, y: pa.y + a[1] * L }, p2 = { x: pb.x + b[0] * L, y: pb.y + b[1] * L }, pts = [];
         for (let k = 0; k <= 48; k++) { const t = k / 48, m = 1 - t, q = (u, v, w, z) => m * m * m * u + 3 * m * m * t * v + 3 * m * t * t * w + t * t * t * z; pts.push({ x: q(pa.x, p1.x, p2.x, pb.x), y: q(pa.y, p1.y, p2.y, pb.y) }); }
         return { pts, mid: pts[24] };
     }
     if (A && B && !sa && !sb) { // несколько прямых стрелок между одними блоками не накладываем друг на друга
-        const same = doc.items.filter(i => i.t === 'edge' && i.mode === e.mode && !i.bend && !i.a.side && !i.b.side && ((i.a.id === A.id && i.b.id === B.id) || (i.a.id === B.id && i.b.id === A.id)));
+        const same = doc.items.filter(i => i.t === 'edge' && i.mode === e.mode && !i.bend && !i.m && !i.a.side && !i.b.side && ((i.a.id === A.id && i.b.id === B.id) || (i.a.id === B.id && i.b.id === A.id)));
         if (same.length > 1) {
             const f = A.id < B.id ? 1 : -1, L = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1, gap = Math.min(e.mode === 'fat' ? 40 : 26, Math.min(A.w, A.h, B.w, B.h) / same.length);
             const o = (same.indexOf(e) - (same.length - 1) / 2) * gap * f, nx = -(cb.y - ca.y) / L * o, ny = (cb.x - ca.x) / L * o;
@@ -316,6 +341,31 @@ function edgeGeom(e) {
     }
     const ta = sb || cb, tb = sa || ca, pa = from(A, ca, sa, ta.x, ta.y), pb = from(B, cb, sb, tb.x, tb.y);
     return { pts: [pa, pb], mid: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 } };
+}
+// Изгиб относительно концов, при котором линия пройдёт через точку p
+function bendAt(e, p) {
+    const end = q => q.id ? (q.side ? anchor(byId(q.id), q.side) : center(byId(q.id))) : q, A = end(e.a), B = end(e.b);
+    const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1;
+    return { t: clamp(((p.x - A.x) * dx + (p.y - A.y) * dy) / L2, -5, 5), d: clamp(((p.y - A.y) * dx - (p.x - A.x) * dy) / L2, -5, 5), L: Math.sqrt(L2) };
+}
+const elbowAt = (g, p) => { const [a, b] = g.ends, k = g.axis; return k && Math.abs(b[k] - a[k]) > 4 ? (p[k] - a[k]) / (b[k] - a[k]) : null; };
+// Отвязать (on) или снова привязать начало 'a', конец 'b' или середину 'm'. Линия при этом не меняется
+function freeEnd(e, k, on) {
+    const g = edgeGeom(e), mid = g.mid;
+    if (k === 'm') {
+        if (on && !e.m) { const P = g.pts, L = lengths(P), q = mid || at(P, L, L[L.length - 1] / 2); e.m = { x: f1(q.x), y: f1(q.y) }; delete e.bend; delete e.k; }
+        else if (!on && e.m) {
+            if (e.mode === 'elbow') { const v = elbowAt(g, e.m); if (v != null) e.k = clamp(v, .04, .96); } else { const { t, d } = bendAt(e, e.m); e.bend = { t, d }; }
+            delete e.m;
+        }
+        return;
+    }
+    if (!on) { delete e['f' + k]; return; }
+    e['f' + k] = true;
+    if (!e[k].id) return;
+    const q = g.pts[k === 'a' ? 0 : g.pts.length - 1];
+    e[k] = { x: f1(q.x), y: f1(q.y) };
+    if (e.bend && mid) { const { t, d } = bendAt(e, mid); e.bend = { t, d }; }
 }
 function lengths(P) { const L = [0]; for (let k = 1; k < P.length; k++) L.push(L[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y)); return L; }
 function at(P, L, d) {
@@ -345,7 +395,13 @@ function drawNode(n, ctx) {
     const pic = (r, fit, clip) => {
         const src = ctx.img(n.img);
         if (!src) { g.append(s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, fill: '#8884', stroke: '#888', 'stroke-dasharray': '4 4' })); return; }
-        g.append(s('image', { x: r.x, y: r.y, width: r.w, height: r.h, href: src, preserveAspectRatio: fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice', 'clip-path': clip }));
+        let filter = null;
+        if (n.tint && n.shape !== 'flag') { // светлота картинки остаётся, цвет заменяется, как у юнитов в /editor/
+            const id = ctx.pre + 't' + n.id, c = n.tint.length < 6 ? n.tint.slice(1).split('').map(q => q + q) : n.tint.slice(1).match(/../g);
+            g.append(s('filter', { id, 'color-interpolation-filters': 'sRGB' }, s('feColorMatrix', { type: 'matrix', values: c.map(q => { const v = parseInt(q, 16) / 255; return [.299, .587, .114].map(z => (z * v * 1.15).toFixed(4)).join(' ') + ` 0 ${(v * .15).toFixed(4)}`; }).join(' ') + ' 0 0 0 1 0' })));
+            filter = `url(#${id})`;
+        }
+        g.append(s('image', { filter, transform: n.flip && n.shape !== 'flag' ? `translate(${2 * r.x + r.w} 0) scale(-1 1)` : null, x: r.x, y: r.y, width: r.w, height: r.h, href: src, preserveAspectRatio: fit === 'contain' ? 'xMidYMid meet' : fit === 'fill' ? 'none' : 'xMidYMid slice', 'clip-path': clip }));
     };
     if (n.shape === 'image') {
         if (fill !== 'none') g.append(s('rect', { width: W, height: H, fill }));
@@ -361,11 +417,21 @@ function drawNode(n, ctx) {
         textBg = bg;
     } else if (n.shape === 'flag') {
         const c = n.stripes, q = c.length;
-        if (n.dir === 'cross') {
+        if (n.dir === 'img') pic({ x: 0, y: 0, w: W, h: H }, 'fill');
+        else if (n.dir === 'cross') {
             const t = H * .2, vx = W * .32;
             g.append(s('rect', { width: W, height: H, fill: c[0] }), s('path', { d: `M0 ${H / 2}H${W}M${vx} 0V${H}`, stroke: c[1], 'stroke-width': t * 1.3 }));
             if (c[2]) g.append(s('path', { d: `M0 ${H / 2}H${W}M${vx} 0V${H}`, stroke: c[2], 'stroke-width': t * .6 }));
-        } else c.forEach((col, k) => g.append(s('rect', n.dir === 'h' ? { y: f1(H * k / q), width: W, height: f1(H / q + (k < q - 1 ? .5 : 0)), fill: col } : { x: f1(W * k / q), width: f1(W / q + (k < q - 1 ? .5 : 0)), height: H, fill: col })));
+        } else {
+            const sr = n.sr || c.map(() => 1), sum = sr.reduce((x, y) => x + y, 0), T = n.dir === 'h' ? H : W;
+            let from = 0;
+            c.forEach((col, k) => {
+                const p = f1(T * from / sum), z = f1(T * sr[k] / sum + (k < q - 1 ? .5 : 0));
+                g.append(s('rect', n.dir === 'h' ? { y: p, width: W, height: z, fill: col } : { x: p, width: z, height: H, fill: col }));
+                from += sr[k];
+            });
+        }
+        if (n.img && n.dir !== 'img') { const w = W * n.as, hh = H * n.as; pic({ x: f1(W * n.ax - w / 2), y: f1(H * n.ay - hh / 2), w: f1(w), h: f1(hh) }, 'contain'); }
         g.append(s('rect', Object.assign({ width: W, height: H, fill: 'none' }, st)));
         textBg = bg;
     } else if (n.shape === 'frame') {
@@ -426,13 +492,22 @@ function drawLine(e, P, ctx) {
     if (ctx.hit) g.append(s('path', { d: toD(P), fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(e.mode === 'fat' ? fatW(e) : 0, e.sw + (isTouch ? 26 : 14)) }));
     if (e.t === 'edge' && e.text) {
         const b = labelBox(e, P, L), t = s('g', { 'data-label': 1 });
-        if (e.mode !== 'fat') t.append(s('rect', { x: f1(b.x), y: f1(b.y), width: f1(b.w), height: f1(b.h), rx: 3, fill: ctx.bg, 'fill-opacity': ctx.clear ? 0 : 1 }));
+        if (e.mode !== 'fat') t.append(s('rect', { x: f1(b.x), y: f1(b.y), width: f1(b.w), height: f1(b.h), rx: 3, fill: labelBg({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, ctx.bg), 'fill-opacity': ctx.clear ? 0 : 1 }));
         else t.append(s('rect', { x: f1(b.x), y: f1(b.y), width: f1(b.w), height: f1(b.h), fill: 'transparent' }));
         const c = e.mode === 'fat' ? ink(e.color, color) : ink(e.color, ctx.bg), halo = e.mode === 'fat' ? color : contrast(c);
         t.append(drawText(e, b.lines, f1(b.x + b.w / 2), b.y + 2, 'middle', c, ctx.clear || e.mode === 'fat' ? { stroke: halo, 'stroke-width': 3, 'stroke-linejoin': 'round', 'paint-order': 'stroke' } : null));
         g.append(t);
     }
     return g;
+}
+// Цвет под подписью: если она лежит на рамке, смешиваем фон с её заливкой
+function labelBg(p, bg) {
+    const hex = c => (c.length < 6 ? c.slice(1, 4).split('').map(x => x + x) : [c.slice(1, 3), c.slice(3, 5), c.slice(5, 7)]).map(x => parseInt(x, 16));
+    for (const n of doc.items) if (n.shape === 'frame' && !n.hid && p.x > n.x && p.y > n.y && p.x < n.x + n.w && p.y < n.y + n.h) {
+        const f = n.fill === 'auto' ? (lum(bg) > .22 ? '#ffffff' : '#262626') : n.fill === 'none' ? (n.stroke === 'none' ? '#888888' : n.stroke === 'auto' ? (lum(bg) > .22 ? '#4a4a4a' : '#a8a8a8') : n.stroke) : n.fill, k = (n.fill === 'none' ? .06 : .22) * n.op, a = hex(bg), b = hex(f);
+        bg = '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('');
+    }
+    return bg;
 }
 function labelBox(e, P, L) {
     const p = at(P, L, L[L.length - 1] * e.lt), lines = wrap(e, 240), w = textWidth(e, lines) + 10, H = lines.length * e.fs * LH + 4;
@@ -488,7 +563,7 @@ function paint() {
         } else {
             geom = geomOf(i);
             const { a, b, pts, g, ...rest } = i;
-            key = bg + doc.bg + JSON.stringify(rest) + toD(geom.pts);
+            key = bg + doc.bg + JSON.stringify(rest) + toD(geom.pts) + (i.t === 'edge' && i.text ? labelBg(at(geom.pts, lengths(geom.pts), lengths(geom.pts).pop() * i.lt), bg) : '');
         }
         let c = cache.get(i.id);
         if (!c || c.key !== key) {
@@ -553,7 +628,7 @@ function paintUi() {
     if (src && src.t === 'node' && !src.lock && src.shape !== 'frame') {
         const o = isTouch ? 38 : 20, c = center(src);
         [['l', X(src.x) - o, Y(c.y)], ['r', X(src.x + src.w) + o, Y(c.y)], ['t', X(c.x), Y(src.y) - o], ['b', X(c.x), Y(src.y + src.h) + o]].forEach(([k, x, y]) => {
-            const g = s('g', { 'data-new': src.id, style: 'cursor:crosshair' }, s('title', {}), s('circle', { cx: x, cy: y, r: isTouch ? 17 : 11, fill: 'transparent' }), s('circle', { cx: x, cy: y, r: isTouch ? 8 : 6, fill: A }),
+            const g = s('g', { 'data-new': src.id, 'data-side': k, style: 'cursor:crosshair' }, s('title', {}), s('circle', { cx: x, cy: y, r: isTouch ? 17 : 11, fill: 'transparent' }), s('circle', { cx: x, cy: y, r: isTouch ? 8 : 6, fill: A }),
                 s('path', { d: { l: `M${x + 2} ${y - 2.5}l-3 2.5 3 2.5`, r: `M${x - 2} ${y - 2.5}l3 2.5-3 2.5`, t: `M${x - 2.5} ${y + 2}l2.5-3 2.5 3`, b: `M${x - 2.5} ${y - 2}l2.5 3 2.5-3` }[k], fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }));
             g.firstChild.textContent = 'Потяните, чтобы провести стрелку';
             out.push(g);
@@ -617,19 +692,23 @@ function scheduleSave() {
     $('saved').textContent = 'Сохраняю…';
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 700);
+    if (!cloud) return;
+    cloud.dirty = true; cloud.seq++;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(cloudPush, 4000);
 }
 function save() {
     clearTimeout(saveTimer);
     if (!dirty) return saveChain;
     dirty = false;
-    const id = docId, rec = { id, name: doc.name, updated: Date.now(), data: JSON.parse(JSON.stringify(doc)) };
+    const id = docId, rec = { id, name: doc.name, updated: Date.now(), data: JSON.parse(JSON.stringify(doc)), cloud: packCloud(cloud) };
     const pics = images, known = savedImgs;
     saveChain = saveChain.then(async () => {
         const d = await db(), tx = d.transaction(['docs', 'images'], 'readwrite'), docs = tx.objectStore('docs'), fin = done(tx);
         const old = await wait(docs.get(id));
         let nid = id;
         // Ту же схему изменили в другой вкладке: не затираем, а сохраняем копией
-        if (docId === id && old && old.rev !== docRev) { nid = uid(); rec.id = nid; rec.name = rec.data.name = (rec.name + ' (копия)').slice(0, 80); known.clear(); }
+        if (docId === id && old && old.rev !== docRev) { nid = uid(); rec.id = nid; rec.name = rec.data.name = (rec.name + ' (копия)').slice(0, 80); rec.cloud = undefined; known.clear(); }
         rec.rev = Math.random();
         docs.put(rec);
         const used = new Set(rec.data.items.map(i => i.img).filter(Boolean));
@@ -638,10 +717,10 @@ function save() {
         used.forEach(k => known.add(k));
         if (docId === id) {
             docRev = rec.rev;
-            if (nid !== id) { docId = nid; doc.name = rec.name; syncTop(); toast('Схема открыта и в другой вкладке. Эта версия сохранена копией'); }
+            if (nid !== id) { cloud = null; docId = nid; doc.name = rec.name; syncTop(); toast('Схема открыта и в другой вкладке. Эта версия сохранена копией'); }
             store.set('diagram_last', docId);
         }
-        if (!dirty) $('saved').textContent = 'Сохранено в браузере';
+        status();
     }).catch(e => {
         console.error(e);
         dirty = true;
@@ -650,22 +729,27 @@ function save() {
     });
     return saveChain;
 }
-function setDoc(d, imgs, id, rev, known) {
+function setDoc(d, imgs, id, rev, known, cl) {
     endEdit();
+    if (cloud && cloud !== cl && cloud.dirty) cloudPush();
+    clearTimeout(cloudTimer);
+    cloud = cl || null;
+    if (/[?&]d=/.test(location.search)) history.replaceState(null, '', location.pathname);
     Object.values(blobs).forEach(u => URL.revokeObjectURL(u));
     doc = d; images = imgs; blobs = {}; docId = id; docRev = rev; savedImgs = known;
     sel.clear(); hist = []; redoList = []; hover = null; snapNow = snap();
     cache.forEach(c => c.el.remove()); cache.clear();
-    setTool('select'); syncTop(); renderPanel(); fit();
+    setTool('select'); syncTop(); renderPanel(); fit(); status();
 }
 async function openDoc(id) {
     const d = await db(), tx = d.transaction(['docs', 'images']), rec = await wait(tx.objectStore('docs').get(id));
     if (!rec) return false;
     const data = cleanDoc(rec.data), imgs = {}, st = tx.objectStore('images');
     for (const k of new Set(data.items.map(i => i.img).filter(Boolean))) { const v = await wait(st.get(id + '/' + k)); if (okImage(v)) imgs[k] = v; }
-    setDoc(data, imgs, id, rec.rev, new Set(Object.keys(imgs)));
+    setDoc(data, imgs, id, rec.rev, new Set(Object.keys(imgs)), rec.cloud && newCloud(rec.cloud));
     store.set('diagram_last', id);
-    $('saved').textContent = 'Сохранено в браузере';
+    status();
+    checkCloud();
     return true;
 }
 async function newDoc(data, imgs) {
@@ -714,27 +798,35 @@ function setTool(t) {
 }
 function pickTool(id, btn) {
     endEdit();
-    if (id === 'image') return $('imgFile').click();
+    if (id === 'image') { imgFor = null; return $('imgFile').click(); }
     if (id === 'units') return openUnits();
     if (id === 'node') return menu(btn, BLOCKS.map(k => [null, SHAPES[k], () => { toolShape = k; setTool('node'); }, null, ico(SHAPE_ICON[k])]));
     setTool(id);
 }
 const DEF = { rect: [160, 70], round: [160, 70], pill: [160, 54], ellipse: [160, 90], diamond: [170, 110], hex: [170, 80], para: [170, 70], tri: [150, 130], star: [160, 150], shield: [120, 140], banner: [220, 60], flag: [120, 80], frame: [320, 220], text: [40, 25] };
 
-function topNodeAt(p, not) {
+// Большая картинка обычно карта: стрелку цепляем только к её краю, иначе по карте нельзя рисовать
+const isMap = n => n.shape === 'image' && n.w >= 400 && n.h >= 250;
+function topNodeAt(p, not, forEdge) {
     const m = 6 / view.z;
     for (let k = doc.items.length - 1; k >= 0; k--) {
         const n = doc.items[k];
         if (n.t !== 'node' || n.hid || n.lock || n.id === not) continue;
         const inn = p.x > n.x - m && p.y > n.y - m && p.x < n.x + n.w + m && p.y < n.y + n.h + m;
         if (!inn) continue;
-        if (n.shape === 'frame' && Math.min(p.x - n.x, p.y - n.y, n.x + n.w - p.x, n.y + n.h - p.y) > 9 / view.z) continue;
+        if ((n.shape === 'frame' || (forEdge && isMap(n))) && Math.min(p.x - n.x, p.y - n.y, n.x + n.w - p.x, n.y + n.h - p.y) > 9 / view.z) continue;
         return n;
     }
     return null;
 }
 function withGroup(id) { const i = byId(id); return i && i.g ? doc.items.filter(q => q.g === i.g).map(q => q.id) : [id]; }
-function addItem(i) { if (i.shape === 'frame') doc.items.unshift(i); else doc.items.push(i); return i; }
+function addItem(i) {
+    if (i.shape !== 'frame') { doc.items.push(i); return i; }
+    let k = doc.items.length - 1; // рамка ложится под блоки, но поверх карты, на которой её рисуют
+    while (k >= 0 && !(doc.items[k].t === 'node' && isMap(doc.items[k]) && i.x >= doc.items[k].x && i.y >= doc.items[k].y && i.x <= doc.items[k].x + doc.items[k].w && i.y <= doc.items[k].y + doc.items[k].h)) k--;
+    doc.items.splice(k + 1, 0, i);
+    return i;
+}
 
 // ===================== Мышь и пальцы =====================
 const ptrs = new Map();
@@ -756,11 +848,11 @@ cv.addEventListener('pointerdown', ev => {
     if (ev.button === 1 || space || tool === 'pan') { drag = { ...base, type: 'pan', vx: view.x, vy: view.y }; cv.style.cursor = 'grabbing'; return; }
     if (ev.button === 2) { const t = T.closest('[data-id]'); drag = { ...base, type: 'maybe', then: 'pan', right: true, hit: t && t.dataset.id, vx: view.x, vy: view.y }; return; }
     const H = T.closest('[data-h]'), E = T.closest('[data-end]'), B = T.closest('[data-bend]'), N = T.closest('[data-new]'), I = T.closest('[data-id]');
-    if (tool === 'arrow' || tool === 'fat') { const n = topNodeAt(p); drag = { ...base, type: 'maybe', then: 'newedge', from: n ? { id: n.id } : { x: snapG(p.x), y: snapG(p.y) }, fat: tool === 'fat' }; return; }
+    if (tool === 'arrow' || tool === 'fat') { const n = topNodeAt(p, null, true); drag = { ...base, type: 'maybe', then: 'newedge', from: n ? { id: n.id } : { x: snapG(p.x), y: snapG(p.y) }, fat: tool === 'fat' }; return; }
     if (tool === 'pen') { drag = { ...base, type: 'pen', pts: [p.x, p.y] }; return; }
     if (tool === 'brush') { if (I) paintStyle(byId(I.dataset.id)); else setTool('select'); return; }
     if (tool !== 'select') { drag = { ...base, type: 'maybe', then: 'place' }; return; }
-    if (N) { drag = { ...base, type: 'maybe', then: 'newedge', from: { id: N.dataset.new } }; return; }
+    if (N) { drag = { ...base, type: 'maybe', then: 'newedge', from: { id: N.dataset.new }, side: N.dataset.side }; return; }
     const one = selected()[0];
     if (H) { drag = { ...base, type: 'maybe', then: 'resize', k: H.dataset.h, o: { ...one }, tap: one.id }; return; }
     if (E) { drag = { ...base, type: 'maybe', then: 'end', which: E.dataset.end, id: one.id }; return; }
@@ -807,7 +899,10 @@ function snapMove(d, dx, dy, free) {
 function shiftItem(i, o, dx, dy) {
     if (i.t === 'node') { i.x = o.x + dx; i.y = o.y + dy; }
     else if (i.t === 'pen') i.pts = o.pts.map((v, k) => f1(v + (k % 2 ? dy : dx)));
-    else ['a', 'b'].forEach(k => { if (!o[k].id) i[k] = { x: o[k].x + dx, y: o[k].y + dy }; });
+    else {
+        ['a', 'b'].forEach(k => { if (!o[k].id) i[k] = { x: o[k].x + dx, y: o[k].y + dy }; });
+        if (o.m) i.m = { x: o.m.x + dx, y: o.m.y + dy };
+    }
 }
 cv.addEventListener('pointermove', ev => {
     if (ptrs.has(ev.pointerId)) ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -853,19 +948,19 @@ cv.addEventListener('pointermove', ev => {
         const n = byId(d.id), x = snapG(d.p.x), y = snapG(d.p.y), x2 = snapG(p.x), y2 = snapG(p.y);
         n.x = Math.min(x, x2); n.y = Math.min(y, y2); n.w = Math.max(20, Math.abs(x2 - x)); n.h = Math.max(20, Math.abs(y2 - y));
     } else if (d.type === 'newedge' || d.type === 'end') {
-        const e = byId(d.id), other = d.which === 'a' ? e.b : e.a, n = topNodeAt(p, other.id);
+        const e = byId(d.id), other = d.which === 'a' ? e.b : e.a, loose = e['f' + d.which] || ev.ctrlKey || ev.metaKey, n = loose ? null : topNodeAt(p, other.id, true);
         d.target = n ? n.id : null;
-        let q = { x: snapG(p.x), y: snapG(p.y) };
+        let q = loose ? { x: f1(p.x), y: f1(p.y) } : { x: snapG(p.x), y: snapG(p.y) };
         if (ev.shiftKey && !n) { const o = other.id ? center(byId(other.id)) : other, a = Math.round(Math.atan2(p.y - o.y, p.x - o.x) / (Math.PI / 12)) * Math.PI / 12, L = Math.hypot(p.x - o.x, p.y - o.y); q = { x: o.x + Math.cos(a) * L, y: o.y + Math.sin(a) * L }; }
         e[d.which] = n ? { id: n.id } : q;
     } else if (d.type === 'bend') {
         const e = byId(d.id), g = edgeGeom(e);
         p.x += d.off.x; p.y += d.off.y;
-        if (e.mode === 'elbow') { if (g.axis) { const [a, b] = g.ends, k = g.axis; if (Math.abs(b[k] - a[k]) > 4) e.k = clamp((p[k] - a[k]) / (b[k] - a[k]), .04, .96); } }
+        if (e.m) e.m = { x: f1(p.x), y: f1(p.y) };
+        else if (e.mode === 'elbow') { const v = elbowAt(g, p); if (v != null) e.k = clamp(v, .04, .96); }
         else {
-            const A = e.a.id ? (e.a.side ? anchor(byId(e.a.id), e.a.side) : center(byId(e.a.id))) : e.a, B = e.b.id ? (e.b.side ? anchor(byId(e.b.id), e.b.side) : center(byId(e.b.id))) : e.b;
-            const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1, t = ((p.x - A.x) * dx + (p.y - A.y) * dy) / L2, k = ((p.y - A.y) * dx - (p.x - A.x) * dy) / L2;
-            if (Math.abs(k) * Math.sqrt(L2) < 7 / view.z && Math.abs(t - .5) < .3) delete e.bend; else e.bend = { t: clamp(t, -5, 5), d: clamp(k, -5, 5) };
+            const { t, d: k, L } = bendAt(e, p);
+            if (Math.abs(k) * L < 7 / view.z && Math.abs(t - .5) < .3) delete e.bend; else e.bend = { t, d: k };
         }
     } else if (d.type === 'label') {
         const e = byId(d.id), P = edgeGeom(e).pts, L = lengths(P), T = L[L.length - 1];
@@ -889,7 +984,7 @@ function resize(d, p, ev) {
     if (k.includes('e')) x2 = Math.max(snapG(x2 + p.x - d.p.x), x + min);
     if (k.includes('n')) y = Math.min(snapG(y + p.y - d.p.y), y2 - min);
     if (k.includes('s')) y2 = Math.max(snapG(y2 + p.y - d.p.y), y + min);
-    const keep = (n.shape === 'image') !== ev.shiftKey && k.length === 2;
+    const keep = captioned(n) !== ev.shiftKey && k.length === 2;
     if (keep) {
         const q = Math.max((x2 - x) / o.w, (y2 - y) / o.h), w = o.w * q, H = o.h * q;
         if (k.includes('w')) x = x2 - w; else x2 = x + w;
@@ -927,7 +1022,7 @@ function pointerEnd(ev) {
             addItem(n); finishPlace(n);
             return;
         }
-        if (d.then === 'newedge' && tool === 'select') return addLinked(d.from.id);
+        if (d.then === 'newedge' && tool === 'select') return addLinked(d.from.id, d.side);
         if (d.empty) { if (sel.size && !d.add.length) select([]); }
         const now = performance.now(), dbl = lastTap && now - lastTap.t < 380 && Math.hypot(d.sx - lastTap.x, d.sy - lastTap.y) < 14;
         lastTap = dbl ? null : { t: now, x: d.sx, y: d.sy };
@@ -970,13 +1065,14 @@ function finishPlace(n) {
     if (n.shape !== 'flag') startEdit(n);
 }
 // Новый блок рядом, сразу соединённый стрелкой (Tab или нажатие на точку)
-function addLinked(id) {
+function addLinked(id, side = 'r') {
     const n = byId(id);
     if (!n || n.t !== 'node') return;
     const shape = ['image', 'text', 'flag', 'frame'].includes(n.shape) ? 'round' : n.shape, w = shape === n.shape ? n.w : 160, H = shape === n.shape ? n.h : 70;
-    let y = n.y + n.h / 2 - H / 2;
-    const x = n.x + n.w + 90, busy = () => doc.items.some(i => i.t === 'node' && i.shape !== 'frame' && !i.lock && i.x < x + w && i.x + i.w > x && i.y < y + H + 10 && i.y + i.h > y - 10);
-    for (let k = 0; k < 60 && busy(); k++) y += H + 24;
+    const hor = side === 'l' || side === 'r';
+    let y = hor ? n.y + n.h / 2 - H / 2 : side === 'b' ? n.y + n.h + 80 : n.y - 80 - H, x = hor ? (side === 'r' ? n.x + n.w + 90 : n.x - 90 - w) : n.x + n.w / 2 - w / 2;
+    const busy = () => doc.items.some(i => i.t === 'node' && i.shape !== 'frame' && !i.lock && i.x < x + w && i.x + i.w > x && i.y < y + H + 10 && i.y + i.h > y - 10);
+    for (let k = 0; k < 60 && busy(); k++) if (hor) y += H + 24; else x += w + 24;
     const m = newNode(shape, x, y, w, H, '', { fill: n.shape === shape ? n.fill : 'auto', stroke: n.shape === shape ? n.stroke : 'auto', sw: n.sw, dash: n.dash, color: n.color, fs: n.fs, font: n.font, bo: n.bo });
     doc.items.push(m, newEdge({ id: n.id }, { id: m.id }, lastEdgeStyle()));
     finishPlace(m);
@@ -1066,6 +1162,7 @@ function cloneItems(list, off) {
                 else if (map[c[k].id]) c[k].id = map[c[k].id];
                 else { const p = P ? P[k === 'a' ? 0 : P.length - 1] : { x: 0, y: 0 }; c[k] = { x: p.x + off, y: p.y + off }; }
             });
+            if (c.m) c.m = { x: c.m.x + off, y: c.m.y + off };
         } else shiftItem(c, i, off, off);
         return c;
     });
@@ -1104,6 +1201,7 @@ function paintStyle(i) {
     if (!i || !brush || i.id === brush.id) return;
     const text = ['color', 'fs', 'font', 'bo', 'it'], line = ['stroke', 'sw', 'dash', 'op'];
     const keys = i.t !== brush.t ? ['stroke', 'dash', 'op', ...(i.t !== 'pen' && brush.t !== 'pen' ? ['color', 'font'] : [])] : i.t === 'node' ? ['fill', 'al', ...line, ...text] : i.t === 'edge' ? ['mode', 'hA', 'hB', ...line, ...text] : ['hB', ...line];
+    if (i.t === 'node' && i.img && brush.img && brush.tint) keys.push('tint');
     keys.forEach(k => { if (brush[k] != null) i[k] = brush[k]; });
     if (i.t !== 'node' && i.stroke === 'none') i.stroke = 'auto';
     if (i.t === 'edge' && i.mode === 'elbow') delete i.bend;
@@ -1191,21 +1289,27 @@ document.addEventListener('paste', async e => {
 });
 
 // ===================== Картинки =====================
+const asData = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 async function readImage(file) {
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file), MAX = isTouch ? 2400 : 4000;
     try {
         const im = new Image();
         im.src = url;
         await im.decode();
-        const W = im.naturalWidth || 600, H = im.naturalHeight || 400, k = Math.min(1, 1800 / Math.max(W, H)), c = document.createElement('canvas');
+        const W = im.naturalWidth || 600, H = im.naturalHeight || 400, k = Math.min(1, MAX / Math.max(W, H)), c = document.createElement('canvas');
+        if (k === 1 && file.size < 6e6 && file.type !== 'image/jpeg') { const same = await asData(file); if (okImage(same)) return { d: same, w: W, h: H }; } // не пережимаем: карты и флаги остаются чёткими. JPEG пережимаем всегда: в снимках бывает место съёмки
         c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        let d = c.toDataURL('image/webp', .9);
-        if (!d.startsWith('data:image/webp') && file.type === 'image/jpeg') d = c.toDataURL('image/jpeg', .9);
+        let d = c.toDataURL('image/webp', .94);
+        if (!d.startsWith('data:image/webp') && file.type === 'image/jpeg') d = c.toDataURL('image/jpeg', .94);
         return { d, w: c.width, h: c.height };
     } finally { URL.revokeObjectURL(url); }
 }
-let imgFor = null; // блок, внутрь которого выбирают картинку
+let imgFor = null, imgWhole = false; // блок, внутрь которого выбирают картинку; imgWhole — картинка на весь флаг, а не герб
+function setFlagImage(n, id, r) {
+    n.img = id;
+    if (imgWhole) { n.dir = 'img'; n.h = Math.max(12, Math.round(n.w * r.h / r.w)); delete n.as; delete n.ax; delete n.ay; } else if (n.as == null) Object.assign(n, { as: .5, ax: .5, ay: .5 });
+}
 async function addFiles(files, pos) {
     const target = imgFor && byId(imgFor), added = [], where = docId;
     imgFor = null;
@@ -1215,6 +1319,7 @@ async function addFiles(files, pos) {
             const r = await readImage(f), id = uid();
             if (docId !== where) return;
             images[id] = r.d;
+            if (target && target.shape === 'flag') { setFlagImage(target, id, r); break; }
             if (target) { target.img = id; if (target.shape !== 'image') { target.h = Math.max(target.h, 120); fitText(target); } break; }
             const k = Math.min(1, 320 / Math.max(r.w, r.h), 1), n = newNode('image', snapG(p.x - r.w * k / 2), snapG(p.y - r.h * k / 2), r.w * k, r.h * k, '', { img: id });
             addItem(n); added.push(n.id);
@@ -1278,6 +1383,30 @@ function choice(label, value, opts, set) {
     return h('div', { class: 'row' }, h('label', {}, label), h('select', { 'aria-label': label, onchange: e => { set(e.target.value); commit(); } }, ...Object.entries(opts).map(([k, n]) => h('option', { value: k, selected: k === value }, n))));
 }
 const ib = (icon, title, f, on) => h('button', { class: 'btn' + (on ? ' on' : ''), title, 'aria-label': title, onclick: f }, ph(icon));
+const FLAG_RATIOS = ['1:1', '3:4', '2:3', '5:8', '3:5', '10:19', '1:2'];
+function flagPanel(n) {
+    const load = whole => () => { imgFor = n.id; imgWhole = whole; $('imgFile').click(); };
+    const nums = v => (v.replace(/,/g, '.').match(/\d+(\.\d+)?/g) || []).map(Number).filter(q => q > 0);
+    const field = (label, value, hint, set) => h('input', { class: 'fld', value, title: hint, 'aria-label': label, spellcheck: false, onchange: e => { if (!set(nums(e.target.value))) toast(hint, true); commit(); renderPanel(); } });
+    const own = n.dir === 'img', q = n.h / n.w, fits = FLAG_RATIOS.find(r => { const [a, b] = r.split(':'); return Math.abs(a / b - q) < .006; });
+    const ratio = v => { n.h = clamp(n.w * v[0] / v[1], 12, 20000); };
+    const stripes = f => { f(); delete n.sr; commit(); };
+    const out = [h('h3', {}, 'Флаг'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: load(true) }, ph('upload-simple'), own ? 'Заменить картинку' : 'Загрузить свой флаг'), own && h('button', { class: 'btn', onclick: () => { n.dir = 'h'; delete n.img; commit(); } }, 'Собрать из полос')),
+        h('div', { class: 'row' }, h('label', { title: 'Высота к ширине' }, 'Стороны'),
+            h('select', { 'aria-label': 'Соотношение сторон', onchange: e => { if (e.target.value) ratio(e.target.value.split(':').map(Number)); commit(); } }, ...[...(fits ? [] : [['', 'Своё']]), ...FLAG_RATIOS.map(r => [r, r])].map(([k, t]) => h('option', { value: k, selected: k === (fits || '') }, t))),
+            field('Своё соотношение сторон', fits || '1:' + +(1 / q).toFixed(2), 'Высота и ширина, например 2:3', v => v.length === 2 && v[0] / v[1] >= .05 && v[0] / v[1] <= 20 && (ratio(v), true)))];
+    if (own) return out;
+    out.push(choice('Рисунок', n.dir, { h: 'Горизонтальный', v: 'Вертикальный', cross: 'Крест' }, v => { n.dir = v; if (v === 'cross' && n.stripes.length < 2) { n.stripes.push('#2557c9'); delete n.sr; } }),
+        h('div', { class: 'row' }, h('label', {}, n.stripes.length > 1 ? 'Цвета' : 'Цвет'),
+            ...n.stripes.map((c, k) => h('label', { class: 'sw', style: 'background:' + c, title: 'Цвет ' + (k + 1) }, h('input', { type: 'color', value: c, 'aria-label': 'Цвет ' + (k + 1), oninput: e => { n.stripes[k] = e.target.value; e.target.parentNode.style.background = e.target.value; render(); }, onchange: () => commit() }))),
+            n.stripes.length < 5 && n.dir !== 'cross' && h('button', { class: 'sw', title: 'Добавить полосу', 'aria-label': 'Добавить полосу', onclick: () => stripes(() => n.stripes.push(['#2557c9', '#d9a514', '#2e7d4f', '#1f1f1f'][n.stripes.length - 1])) }, '+'),
+            n.stripes.length > (n.dir === 'cross' ? 2 : 1) && h('button', { class: 'sw', title: 'Убрать полосу', 'aria-label': 'Убрать полосу', onclick: () => stripes(() => n.stripes.pop()) }, '−')));
+    if (n.dir !== 'cross' && n.stripes.length > 1) out.push(h('div', { class: 'row' }, h('label', {}, 'Полосы'), field('Ширина полос', (n.sr || n.stripes.map(() => 1)).join(':'), `Ширина полос по порядку, чисел: ${n.stripes.length}. Например ${n.stripes.map((_, k) => k === 1 ? 2 : 1).join(':')}`, v => v.length === n.stripes.length && (n.sr = v.map(x => clamp(x, .1, 100)), true))));
+    out.push(h('div', { class: 'row' }, h('label', {}, 'Герб'), h('button', { class: 'btn', onclick: load(false) }, n.img ? 'Заменить' : 'Загрузить'), n.img && h('button', { class: 'btn', onclick: () => { ['img', 'as', 'ax', 'ay'].forEach(k => delete n[k]); commit(); } }, 'Убрать')));
+    if (n.img) out.push(...[['as', 'Размер герба', 10], ['ax', 'По ширине', 0], ['ay', 'По высоте', 0]].map(([k, t, min]) => range(t, Math.round(n[k] * 100), min, 100, 1, v => { n[k] = v / 100; }, v => v + '%')));
+    return out;
+}
 function propsPanel() {
     const L = selected();
     if (!L.length) return [
@@ -1285,7 +1414,7 @@ function propsPanel() {
         doc.items.length > 0 && h('h3', {}, 'Показ по шагам'),
         doc.items.length > 0 && h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { autoSteps().forEach((v, i) => { if (v) i.st = v; else delete i.st; }); commit(); toast('Шаги расставлены. Номер меняется в свойствах элемента'); } }, 'Расставить шаги'), doc.items.some(i => i.st) && h('button', { class: 'btn', onclick: () => { doc.items.forEach(i => delete i.st); commit(); } }, 'Сбросить')),
         h('p', { class: 'note', style: 'margin-top:14px' }, 'Нажмите на элемент, чтобы изменить его. Двойной щелчок по полотну ставит блок, двойной щелчок по блоку или стрелке меняет текст.'),
-        h('p', { class: 'note', style: 'margin-top:10px' }, 'Схема сама сохраняется в этом браузере. Чтобы перенести её на другое устройство, скачайте файл схемы.')
+        h('p', { class: 'note', style: 'margin-top:10px' }, 'Схема сама сохраняется в этом браузере. Чтобы открывать её с других устройств, нажмите «В аккаунт» наверху или скачайте файл схемы.')
     ].filter(Boolean);
     const one = L.length === 1 ? L[0] : null, nodes = L.filter(i => i.t === 'node'), lines = L.filter(i => i.t !== 'node'), edges = L.filter(i => i.t === 'edge'), texts = L.filter(i => i.t !== 'pen');
     const F = L[0], out = [], all = (list, k) => v => list.forEach(i => { i[k] = v; if (k === 'fs' || k === 'font' || k === 'bo' || k === 'it') fitText(i); });
@@ -1298,15 +1427,14 @@ function propsPanel() {
         out.push(h('div', { class: 'row' }, h('label', {}, 'Картинка'), h('button', { class: 'btn', onclick: () => { imgFor = one.id; $('imgFile').click(); } }, one.img ? 'Заменить' : 'Вставить'), one.img && one.shape !== 'image' && h('button', { class: 'btn', onclick: () => { delete one.img; commit(); } }, 'Убрать')));
         if (one.shape === 'image') out.push(choice('Вид', one.fit, { contain: 'Целиком', cover: 'Заполнить', circle: 'Круг' }, v => { one.fit = v; }));
     }
-    if (one && one.shape === 'flag') {
-        out.push(choice('Рисунок', one.dir, { h: 'Горизонтальные полосы', v: 'Вертикальные полосы', cross: 'Крест' }, v => { one.dir = v; }), h('div', { class: 'row' }, h('label', {}, 'Цвета'),
-            ...one.stripes.map((c, k) => h('label', { class: 'sw', style: 'background:' + c, title: 'Цвет ' + (k + 1) }, h('input', { type: 'color', value: c, 'aria-label': 'Цвет ' + (k + 1), oninput: e => { one.stripes[k] = e.target.value; e.target.parentNode.style.background = e.target.value; render(); }, onchange: () => commit() }))),
-            one.stripes.length < 5 && one.dir !== 'cross' && h('button', { class: 'sw', title: 'Добавить полосу', onclick: () => { one.stripes.push('#1f1f1f'); commit(); } }, '+'), one.stripes.length > 2 && h('button', { class: 'sw', title: 'Убрать полосу', onclick: () => { one.stripes.pop(); commit(); } }, '−')));
-    }
+    const pics = nodes.filter(n => n.img && n.shape !== 'flag');
+    if (pics.length && pics.length === nodes.length) out.push(h('div', { class: 'row' }, h('label', {}, 'Поворот'), h('button', { class: 'btn' + (pics.every(n => n.flip) ? ' on' : ''), onclick: () => { pics.forEach(n => { if (n.flip) delete n.flip; else n.flip = true; }); commit(); } }, ph('flip-horizontal'), 'Отразить')),
+        h('h3', {}, 'Цвет значка или картинки'), swatches(pics[0].tint || 'none', v => pics.forEach(n => { if (v === 'none') delete n.tint; else n.tint = v; }), ['none']));
+    if (one && one.shape === 'flag') out.push(...flagPanel(one));
     if (nodes.length) out.push(h('h3', {}, 'Заливка'), swatches(nodes[0].fill, all(nodes, 'fill'), ['auto', 'none']));
     if (edges.length) {
-        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'fat') e.sw = Math.max(e.sw, 3); }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
-            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
+        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'straight') delete e.m; if (k === 'fat') e.sw = Math.max(e.sw, 3); }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
+            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; const { fa, fb } = e; delete e.fa; delete e.fb; if (fb) e.fa = true; if (fa) e.fb = true; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
         if (edges.some(e => e.mode !== 'fat')) out.push(choice('Начало', edges[0].hA, HEADS, v => { all(edges, 'hA')(v); edgeStyle.hA = v; }));
     }
     const thin = lines.filter(e => e.mode !== 'fat');
@@ -1315,6 +1443,8 @@ function propsPanel() {
         const S = { '': 'Сама', l: 'Слева', r: 'Справа', t: 'Сверху', b: 'Снизу' };
         [['a', 'Выходит'], ['b', 'Входит']].forEach(([k, n]) => { if (one[k].id) out.push(choice(n, one[k].side || '', S, v => { if (v) one[k].side = v; else delete one[k].side; })); });
     }
+    if (edges.length) out.push(h('h3', {}, 'Не привязывать'), h('div', { class: 'row' }, ...[['a', 'начало', e => e.fa], ['b', 'конец', e => e.fb], ['m', 'середину', e => e.m]].map(([k, n, is]) =>
+        h('label', { class: 'ck', title: 'Точка стоит там, где её поставили, и ни к чему не цепляется' }, h('input', { type: 'checkbox', checked: edges.every(is), onchange: ev => { edges.forEach(e => freeEnd(e, k, ev.target.checked)); commit(); } }), n))));
     const remember = (k, v) => { if (lines.length && lines.every(i => i.t === 'pen')) penStyle[k] = v; else if (edges.length && edges.every(e => e.mode !== 'fat')) edgeStyle[k] = v; };
     out.push(h('h3', {}, lines.length ? 'Линия' : 'Контур'), swatches(F.stroke, v => { all(L, 'stroke')(v); if (v !== 'none') remember('stroke', v); }, nodes.length ? ['auto', 'none'] : ['auto']));
     out.push(range('Толщина', F.sw, nodes.length ? 0 : 1, 16, .5, v => { all(L, 'sw')(v); remember('sw', v); }));
@@ -1364,31 +1494,52 @@ function dialog(title, w) {
 const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 async function openMine() {
     await save();
-    const box = dialog('Мои схемы');
-    try {
-        const d = await db(), list = (await wait(d.transaction('docs').objectStore('docs').getAll())).sort((a, b) => b.updated - a.updated), g = h('div', { class: 'cards' });
-        if (!list.length) return box.append(h('p', { class: 'note' }, 'Пока пусто. Нарисуйте что-нибудь, и схема появится здесь.'));
-        box.append(h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Схемы хранятся только в этом браузере.'), g);
-        list.forEach(r => {
-            const go = async () => { box.parentNode.remove(); if (r.id !== docId) { await save(); await openDoc(r.id); } };
-            const n = r.data.items.length, pv = h('div', { class: 'pv', onclick: go }), data = cleanDoc(r.data);
-            pv.append(preview(data));
-            let sure = false;
-            g.append(h('div', { class: 'card' }, pv, h('div', { class: 'cp' }, h('b', { title: r.name }, r.name), h('span', {}, new Date(r.updated).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ', ' + n + ' ' + plural(n, 'элемент', 'элемента', 'элементов')),
-                h('div', { class: 'row' }, h('button', { class: 'btn', onclick: go }, r.id === docId ? 'Открыта' : 'Открыть'), h('button', { class: 'btn', title: 'Удалить', 'aria-label': 'Удалить схему', onclick: async e => {
-                    if (!sure) { sure = true; e.currentTarget.textContent = 'Точно удалить?'; return; }
-                    const tx = d.transaction(['docs', 'images'], 'readwrite');
-                    tx.objectStore('docs').delete(r.id);
-                    tx.objectStore('images').delete(IDBKeyRange.bound(r.id + '/', r.id + '/\uffff'));
-                    await done(tx);
-                    if (r.id === docId) { dirty = false; clearTimeout(saveTimer); setDoc(blank(), {}, uid(), undefined, new Set()); $('saved').textContent = ''; }
-                    openMine();
-                } }, ph('trash'))))));
+    const box = dialog('Мои схемы'), g = h('div', { class: 'cards' }), note = h('p', { class: 'note', style: 'margin-bottom:12px' });
+    let d = null, list = [], far = [];
+    try { d = await db(); list = await wait(d.transaction('docs').objectStore('docs').getAll()); } catch (e) { note.append('Браузер не даёт хранить схемы (например, в приватном окне). Сохраняйте их в аккаунт или файлом. '); }
+    if (me()) {
+        try { far = await rpc('mine'); } catch (e) { note.append(e.message + '. '); }
+    } else note.append('Схемы хранятся в этом браузере. ', h('button', { style: 'text-decoration:underline;cursor:pointer', onclick: () => login(openMine) }, 'Войдите'), ', чтобы открывать их с любого устройства.');
+    if (!box.isConnected) return;
+    const own = r => !!r.cloud && !!me() && r.cloud.owner === me().username, here = new Set(list.filter(own).map(r => r.cloud.id));
+    const all = [...list.map(r => ({ r, t: r.updated })), ...far.filter(f => !here.has(f.id)).map(f => ({ f, t: +new Date(f.updated_at) }))].sort((a, b) => b.t - a.t);
+    if (!all.length) note.append(' Пока пусто. Нарисуйте что-нибудь, и схема появится здесь.');
+    box.append(note, g);
+    const card = (pv, name, info, where, label, go, ask, del) => {
+        let sure = false;
+        g.append(h('div', { class: 'card' }, pv, h('div', { class: 'cp' }, h('b', { title: name }, name), h('span', {}, info, h('br'), where),
+            h('div', { class: 'row' }, h('button', { class: 'btn', onclick: go }, label), h('button', { class: 'btn', title: 'Удалить', 'aria-label': 'Удалить схему', onclick: async e => {
+                if (!sure) { sure = true; e.currentTarget.textContent = ask; return; }
+                try { await del(); } catch (err) { toast(err.message, true); }
+                openMine();
+            } }, ph('trash'))))));
+    };
+    all.forEach(({ r, f, t }) => {
+        if (f) {
+            const go = async () => { box.parentNode.remove(); try { await openCloud(f.id); } catch (e) { toast(e.message, true); } };
+            return card(thumbView(f.thumb, '', go), f.title, day(t) + ', ' + count(f.items), f.is_public ? 'В аккаунте, открыта всем' : 'В аккаунте', 'Открыть', go, 'Точно удалить?', () => rpc('delete', { p_id: f.id }));
+        }
+        const go = async () => { box.parentNode.remove(); if (r.id !== docId) { await save(); await openDoc(r.id); } };
+        const pv = h('div', { class: 'pv', onclick: go }), mine = own(r), meta = mine && far.find(q => q.id === r.cloud.id), data = cleanDoc(r.data), pics = [...new Set(data.items.map(i => i.img).filter(Boolean))];
+        pv.append(preview(data));
+        if (pics.length) (async () => {
+            const st = d.transaction('images').objectStore('images'), got = await Promise.all(pics.map(k => wait(st.get(r.id + '/' + k)))), m = {};
+            pics.forEach((k, j) => { if (okImage(got[j])) m[k] = got[j]; });
+            pv.replaceChildren(preview(data, m));
+        })().catch(() => {});
+        card(pv, r.name, day(t) + ', ' + count(r.data.items.length), !mine ? 'Только в этом браузере' : (meta ? meta.is_public : r.cloud.pub) ? 'В аккаунте, открыта всем' : 'В аккаунте', r.id === docId ? 'Открыта' : 'Открыть', go, mine ? 'Удалить и из аккаунта?' : 'Точно удалить?', async () => {
+            if (mine) { await cloudChain; if (!far.length || meta) await rpc('delete', { p_id: r.cloud.id }); }
+            if (r.id === docId) { if (cloud) cloud.gone = true; cloud = null; }
+            const tx = d.transaction(['docs', 'images'], 'readwrite');
+            tx.objectStore('docs').delete(r.id);
+            tx.objectStore('images').delete(IDBKeyRange.bound(r.id + '/', r.id + '/\uffff'));
+            await done(tx);
+            if (r.id === docId) { dirty = false; clearTimeout(saveTimer); setDoc(blank(), {}, uid(), undefined, new Set()); $('saved').textContent = ''; }
         });
-    } catch (e) { box.append(h('p', { class: 'note' }, 'Браузер не даёт хранить схемы (например, в приватном окне). Сохраняйте их файлом: «Файл», затем «Скачать файл схемы».')); }
+    });
 }
 function openHelp() {
-    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
+    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['В аккаунт', 'схема откроется с любого устройства и будет сохраняться сама. После этого кнопка «Поделиться» даёт ссылку, галерею и код для вики'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
     dialog('Как пользоваться', 600).append(h('table', { class: 'keys' }, h('tbody', {}, ...K.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))))));
 }
 
@@ -1407,7 +1558,7 @@ function buildSvg(d, imgs, o) {
         return { svg, w, h: H };
     } finally { doc = keep; }
 }
-function preview(d) { const { svg } = buildSvg(d, {}, { pad: 16 }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
+function preview(d, imgs) { const { svg } = buildSvg(d, imgs || {}, { pad: 16 }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
 const fileName = ext => (doc.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'схема') + ext;
 function download(blob, name) { const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); }
 let clearBg = false;
@@ -1455,7 +1606,7 @@ $('expBtn').addEventListener('click', e => menu(e.currentTarget, [
     window.ClipboardItem && ['clipboard', 'Скопировать как картинку', async () => { if (empty()) return; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2) })]); toast('Картинка скопирована'); } catch (err) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }],
     window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && ['film-strip', 'Видео показа по шагам', () => openShow(true)],
     [clearBg ? 'check-square' : 'square', 'Прозрачный фон', () => { clearBg = !clearBg; toast(clearBg ? 'Скачивание без фона включено' : 'Скачивание с фоном'); }], '-', ['file-arrow-down', 'Файл схемы (открыть потом)', () => { if (!empty()) saveFile(); }]]));
-$('fileBtn').addEventListener('click', e => menu(e.currentTarget, [['file-plus', 'Новая схема', () => newDoc(blank())], ['folder-open', 'Мои схемы', openMine], '-', ['copy', 'Сделать копию схемы', () => newDoc({ ...JSON.parse(JSON.stringify(doc)), name: (doc.name + ' (копия)').slice(0, 80) }, { ...images })], ['file-arrow-up', 'Открыть файл схемы', () => $('docFile').click()], ['file-arrow-down', 'Скачать файл схемы', () => { if (!empty()) saveFile(); }]]));
+$('fileBtn').addEventListener('click', e => menu(e.currentTarget, [['file-plus', 'Новая схема', () => newDoc(blank())], ['folder-open', 'Мои схемы', openMine], ['images', 'Галерея схем', openGallery], [synced() ? 'share-network' : 'cloud-arrow-up', synced() ? 'Поделиться' : 'Сохранить в аккаунт', toAccount], '-', ['copy', 'Сделать копию схемы', () => newDoc({ ...JSON.parse(JSON.stringify(doc)), name: (doc.name + ' (копия)').slice(0, 80) }, { ...images })], ['file-arrow-up', 'Открыть файл схемы', () => $('docFile').click()], ['file-arrow-down', 'Скачать файл схемы', () => { if (!empty()) saveFile(); }], ...(narrow.matches ? ['-', ['question', 'Подсказки', openHelp]] : [])]));
 $('tplBtn').addEventListener('click', openTemplates);
 $('undoBtn').addEventListener('click', undo);
 $('redoBtn').addEventListener('click', redo);
@@ -1468,6 +1619,286 @@ $('gridBtn').addEventListener('click', () => { grid = !grid; store.set('diagram_
 $('docName').addEventListener('input', e => { doc.name = e.target.value.slice(0, 80); scheduleSave(); });
 $('docName').addEventListener('change', e => { doc.name = e.target.value.trim() || 'Без названия'; scheduleSave(); syncTop(); });
 $('docName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
+// ===================== Аккаунт и галерея =====================
+// cloud — связь открытой схемы с аккаунтом: { id, rev, owner, pub, dirty }, хранится в записи схемы в IndexedDB.
+// Пока связь есть, каждая правка сама уходит в аккаунт. rev — версия на сервере: по ней видна правка с другого устройства.
+const me = () => window.Auth && Auth.me;
+const synced = () => !!cloud && !!me() && cloud.owner === me().username;
+const linkOf = id => location.origin + '/diagram/?d=' + id;
+const newCloud = o => ({ id: null, rev: null, pub: false, dirty: false, seq: 0, ...o });
+const packCloud = c => c && c.id ? { id: c.id, rev: c.rev, owner: c.owner, pub: c.pub, dirty: c.dirty } : undefined;
+// Половинки эмодзи (от обрезки текста) и нулевой символ база не принимает
+const wellFormed = t => t.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]|\u0000/g, '');
+async function rpc(name, args) {
+    try { return await Auth.rpc('diagram_' + name, { p_token: Auth.token, ...args }); } catch (e) {
+        if (e instanceof TypeError) throw new Error('Нет связи с сервером');
+        if (/schema cache/i.test(e.message)) throw new Error('Аккаунт и галерея схем ещё не включены на сервере');
+        throw e;
+    }
+}
+function status() {
+    const on = synced(), b = $('cloudBtn'), t = on ? 'Поделиться' : 'В аккаунт';
+    if (!dirty) $('saved').textContent = !on ? 'Сохранено в браузере' : cloud.conflict ? 'Есть другая версия' : cloud.err ? 'В аккаунт не сохранилось' : cloud.dirty ? 'Сохраняю в аккаунт…' : 'Сохранено в аккаунте';
+    b.title = on ? 'Галерея, ссылка и вставка в вики' : 'Сохранить в аккаунт';
+    b.setAttribute('aria-label', b.title);
+    b.replaceChildren(ph(on ? 'share-network' : 'cloud-arrow-up'), h('span', { class: 'lb' }, t));
+}
+function persistCloud(lid, c) {
+    return (saveChain = saveChain.then(async () => {
+        const d = await db(), tx = d.transaction('docs', 'readwrite'), st = tx.objectStore('docs'), fin = done(tx), rec = await wait(st.get(lid));
+        if (rec) { rec.cloud = packCloud(c); st.put(rec); }
+        await fin;
+    }).catch(e => console.error(e)));
+}
+function unlink(c, lid) {
+    c.gone = true;
+    if (cloud === c) { cloud = null; status(); }
+    return persistCloud(lid, null);
+}
+const loadImg = async src => { const im = new Image(); im.src = src; await im.decode(); return im; };
+// Для аккаунта картинки всегда пережимаем: база маленькая, а вместе с пикселями в файле могут прийти место съёмки и другие сведения
+async function shrinkImage(d) {
+    const im = await loadImg(d), W = im.naturalWidth || 600, H = im.naturalHeight || 400;
+    for (const m of [2400, 1800, 1400, 1000, 700, 450]) {
+        const k = Math.min(1, m / Math.max(W, H)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        let r = c.toDataURL('image/webp', .82);
+        if (!r.startsWith('data:image/webp') && d.startsWith('data:image/jpeg')) r = c.toDataURL('image/jpeg', .82);
+        if (r.length <= 650000) return r;
+    }
+    throw new Error('Картинка слишком большая для аккаунта');
+}
+async function makeThumb(p) {
+    const url = URL.createObjectURL(new Blob([p.text], { type: 'image/svg+xml' }));
+    try {
+        const im = await loadImg(url), k = Math.min(480 / p.w, 320 / p.h, 2), c = document.createElement('canvas'), g = c.getContext('2d');
+        if (p.pics) await new Promise(q => setTimeout(q, 250)); // Safari, как в pngBlob
+        c.width = Math.max(1, Math.round(p.w * k)); c.height = Math.max(1, Math.round(p.h * k));
+        g.fillStyle = p.bg; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(im, 0, 0, c.width, c.height);
+        for (const q of [.8, .5, .25]) {
+            let r = c.toDataURL('image/webp', q);
+            if (!r.startsWith('data:image/webp')) r = c.toDataURL('image/jpeg', q);
+            if (r.length <= 60000) return r;
+        }
+        return null;
+    } finally { URL.revokeObjectURL(url); }
+}
+// Снимок схемы берём сразу, до первого await: дальше могут открыть другую
+function cloudPush(force) {
+    clearTimeout(cloudTimer);
+    const c = cloud;
+    if (!synced() || c.gone || (c.conflict && !force)) return cloudChain;
+    c.conflict = false;
+    const r = buildSvg(doc, images, { pad: 16 });
+    const j = {
+        c, force, lid: docId, seq: c.seq, imgs: images, name: wellFormed(doc.name),
+        data: { v: 1, bg: doc.bg, items: JSON.parse(JSON.stringify(doc.items)).map(i => i.text ? { ...i, text: wellFormed(i.text) } : i) },
+        pic: { text: new XMLSerializer().serializeToString(r.svg), w: r.w, h: r.h, bg: bgColor(), pics: !!r.svg.querySelector('image') }
+    };
+    status();
+    return (cloudChain = cloudChain.then(() => pushJob(j)));
+}
+async function pushJob(j) {
+    const c = j.c;
+    if (c.gone) return;
+    try {
+        const thumb = await makeThumb(j.pic).catch(() => null);
+        const r = await rpc('save', { p_id: c.id, p_title: j.name, p_data: j.data, p_thumb: thumb, p_rev: j.force ? null : c.rev });
+        if (r.gone) { await unlink(c, j.lid); toast('Схему удалили из аккаунта. Она осталась в этом браузере', true); return; }
+        if (r.conflict) { c.conflict = true; if (cloud === c) askConflict(); return; }
+        c.id = r.id; c.rev = r.rev;
+        await persistCloud(j.lid, c);
+        for (const k of r.missing) if (okImage(j.imgs[k])) await rpc('image_put', { p_id: c.id, p_key: k, p_data: await shrinkImage(j.imgs[k]) });
+        if (c.seq === j.seq) c.dirty = false;
+        c.err = null;
+    } catch (e) {
+        console.error(e);
+        if (!c.err) toast(e.message, true);
+        c.err = e.message;
+        if (!c.id) { c.gone = true; if (cloud === c) cloud = null; }
+    } finally {
+        if (!c.gone) await persistCloud(j.lid, c);
+        status();
+    }
+}
+async function fetchCloud(id, args) {
+    const r = await rpc('get', { p_id: id, ...args });
+    if (!r) return null;
+    const imgs = {};
+    for (const k in r.images || {}) if (/^[\w-]{1,40}$/.test(k) && okImage(r.images[k])) imgs[k] = r.images[k];
+    return { ...r, imgs, doc: cleanDoc({ ...r.data, name: r.title }) };
+}
+// Записать только что загруженное из аккаунта в браузер, не считая это правкой
+function keepLocal() { dirty = true; return save(); }
+async function takeCloud(c) {
+    const r = await fetchCloud(c.id);
+    if (cloud !== c || !r) return;
+    if (c.dirty && !c.conflict) { c.conflict = true; return askConflict(); }
+    c.dirty = false; c.conflict = false; c.err = null; c.rev = r.rev; c.pub = r.is_public;
+    setDoc(r.doc, r.imgs, docId, docRev, new Set(), c);
+    await keepLocal();
+}
+let lastCheck = 0;
+async function checkCloud() {
+    const c = cloud, lid = docId;
+    if (!synced() || !c.id || c.conflict) return;
+    lastCheck = Date.now();
+    try {
+        await cloudChain;
+        const r = await rpc('head', { p_id: c.id });
+        await cloudChain;
+        if (cloud !== c || c.gone) return;
+        if (!r || !r.mine) { await unlink(c, lid); return toast('Схемы больше нет в аккаунте. Она осталась в этом браузере', true); }
+        c.pub = r.is_public;
+        if (r.rev <= c.rev) { if (c.dirty) cloudPush(); return status(); }
+        if (c.dirty) { c.conflict = true; status(); return askConflict(); }
+        await takeCloud(c);
+        toast('Открыта свежая версия из аккаунта');
+    } catch (e) { console.error(e); }
+}
+function askConflict() {
+    const c = cloud, box = dialog('Схему изменили на другом устройстве', 460), shut = () => box.parentNode.remove();
+    status();
+    box.append(h('p', { class: 'note' }, 'В аккаунте лежит другая версия этой схемы. Какую оставить?'),
+        h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => {
+            shut();
+            if (cloud !== c) return;
+            try { await localCopy(); await takeCloud(c); toast('Открыта версия из аккаунта. Прежняя сохранена копией в этом браузере'); } catch (e) { toast(e.message, true); }
+        } }, 'Из аккаунта, эту сохранить копией')),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { shut(); if (cloud === c) cloudPush(true); } }, 'Эту, заменить версию в аккаунте')));
+}
+function localCopy() {
+    const nid = uid(), data = JSON.parse(JSON.stringify(doc)), pics = images;
+    data.name = (data.name + ' (копия)').slice(0, 80);
+    return db().then(d => {
+        const tx = d.transaction(['docs', 'images'], 'readwrite');
+        tx.objectStore('docs').put({ id: nid, name: data.name, updated: Date.now(), data, rev: Math.random() });
+        for (const k of new Set(data.items.map(i => i.img))) if (k && pics[k]) tx.objectStore('images').put(pics[k], nid + '/' + k);
+        return done(tx);
+    });
+}
+
+let afterLogin = null;
+function login(f) { afterLogin = { f, t: Date.now() }; Auth.openLogin(); }
+async function toAccount() {
+    if (empty()) return;
+    if (!me()) return login(toAccount);
+    endEdit();
+    if (synced()) return openShare();
+    const c = cloud = newCloud({ owner: me().username, dirty: true });
+    await save();
+    if (cloud !== c) return;
+    await cloudPush();
+    if (cloud === c && !c.err && !c.conflict) toast('Схема в аккаунте. Дальше она сохраняется сама');
+}
+const copyText = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('Браузер не дал скопировать', true); } };
+const copyRow = (label, text, ok) => h('div', { class: 'row' }, h('label', {}, label), h('input', { class: 'fld', readOnly: true, value: text, 'aria-label': label, onfocus: e => e.target.select() }), h('button', { class: 'btn', title: 'Скопировать', 'aria-label': 'Скопировать: ' + label, onclick: () => copyText(text, ok) }, ph('copy')));
+const wikiCode = id => `[[diagram:${id}]]`;
+function openShare() {
+    const c = cloud, lid = docId;
+    if (c.conflict) return askConflict();
+    if (!c.id) return toast('Схема ещё сохраняется в аккаунт');
+    const box = dialog('Поделиться схемой', 520);
+    const toggle = async e => {
+        e.currentTarget.disabled = true;
+        try {
+            if (!c.pub) { await cloudPush(); if (c.dirty || c.err || c.gone) throw new Error(c.err || 'Схема ещё не сохранилась, попробуйте ещё раз'); }
+            c.pub = await rpc('publish', { p_id: c.id, p_public: !c.pub });
+            await persistCloud(lid, c);
+        } catch (err) { toast(err.message, true); }
+        if (cloud === c && box.isConnected) openShare();
+    };
+    let sure = false;
+    box.append(h('p', { class: 'note', style: 'margin-bottom:10px' }, c.pub ? 'Схему видят все: в галерее, по ссылке и в статьях вики. Ваши правки сразу видны всем.' : 'Схему видите только вы, с любого устройства после входа. Чтобы дать ссылку или вставить её в вики, откройте её всем.'));
+    if (c.pub) box.append(copyRow('Ссылка', linkOf(c.id), 'Ссылка скопирована'), copyRow('Для вики', wikiCode(c.id), 'Код скопирован. Вставьте его в текст статьи'));
+    box.append(h('div', { class: 'row', style: 'margin-top:12px' },
+        h('button', { class: 'btn' + (c.pub ? '' : ' pri'), onclick: toggle }, ph(c.pub ? 'lock-simple' : 'globe'), c.pub ? 'Закрыть от всех' : 'Открыть всем'),
+        h('button', { class: 'btn', onclick: async e => {
+            if (!sure) { sure = true; e.currentTarget.textContent = 'Точно убрать? В браузере останется'; return; }
+            e.currentTarget.disabled = true;
+            try { await cloudChain; await rpc('delete', { p_id: c.id }); await unlink(c, lid); box.parentNode.remove(); toast('Схема убрана из аккаунта'); } catch (err) { toast(err.message, true); box.parentNode.remove(); }
+        } }, 'Убрать из аккаунта')));
+}
+async function localOf(id) {
+    try {
+        const d = await db(), r = (await wait(d.transaction('docs').objectStore('docs').getAll())).find(q => q.cloud && q.cloud.id === id && me() && q.cloud.owner === me().username);
+        return r && r.id;
+    } catch (e) { return null; }
+}
+// Своя схема открывается для правки, чужая — для просмотра
+async function openCloud(id) {
+    const lid = me() && await localOf(id);
+    if (lid) { if (lid !== docId) { await save(); await openDoc(lid); } return true; }
+    const r = await fetchCloud(id);
+    if (!r) { toast('Схема удалена или закрыта автором', true); return false; }
+    if (!r.mine) { viewer(r); return true; }
+    await save();
+    setDoc(r.doc, r.imgs, uid(), undefined, new Set(), newCloud({ id: r.id, rev: r.rev, owner: r.author, pub: r.is_public }));
+    await keepLocal();
+    return true;
+}
+function viewer(r) {
+    const box = dialog(r.title, 1000), { svg } = buildSvg(r.doc, r.imgs, { pad: 20 }), shut = () => box.parentNode.remove();
+    svg.removeAttribute('width'); svg.removeAttribute('height');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', r.title);
+    if (r.is_public) history.replaceState(null, '', '?d=' + r.id);
+    let sure = false;
+    box.append(h('p', { class: 'note', style: 'margin-bottom:10px' }, 'Автор: ', h('a', { href: '/forum/#user-' + encodeURIComponent(r.author), style: 'text-decoration:underline' }, r.author), ', ' + new Date(r.updated_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) + (r.is_public ? '' : '. Схема закрыта')),
+        h('div', { class: 'view' }, svg),
+        h('div', { class: 'row', style: 'margin-top:12px' },
+            h('button', { class: 'btn pri', onclick: async () => { shut(); try { if (r.mine) await openCloud(r.id); else await newDoc(r.doc, r.imgs); } catch (e) { toast(e.message, true); } } }, ph('pencil-simple'), r.mine ? 'Править' : 'Открыть копию в редакторе'),
+            r.is_public && h('button', { class: 'btn', onclick: () => copyText(linkOf(r.id), 'Ссылка скопирована') }, ph('link-simple'), 'Ссылка'),
+            r.is_public && h('button', { class: 'btn', onclick: () => copyText(wikiCode(r.id), 'Код скопирован. Вставьте его в текст статьи') }, ph('book-open'), 'Код для вики'),
+            !r.mine && Auth.isAdmin && h('button', { class: 'btn', onclick: async e => {
+                if (!sure) { sure = true; e.currentTarget.textContent = 'Точно удалить у автора?'; return; }
+                try { await rpc('delete', { p_id: r.id }); toast('Схема удалена'); openGallery(); } catch (err) { toast(err.message, true); }
+            } }, ph('trash'), 'Удалить')));
+}
+const thumbView = (t, alt, go) => h('div', { class: 'pv', onclick: go }, okImage(t) ? h('img', { src: t, alt, loading: 'lazy' }) : h('i', { class: 'ph ph-flow-arrow', style: 'font-size:28px;color:var(--mute)' }));
+const count = n => n + ' ' + plural(n, 'элемент', 'элемента', 'элементов');
+const day = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+function openGallery() {
+    const box = dialog('Галерея схем', 900), g = h('div', { class: 'cards' }), note = h('p', { class: 'note', style: 'margin:10px 0' });
+    const more = h('button', { class: 'btn', style: 'display:none', onclick: () => load() }, 'Показать ещё');
+    const q = h('input', { class: 'fld', type: 'search', maxLength: 60, placeholder: 'Название или автор', 'aria-label': 'Поиск по галерее', style: 'width:100%', oninput: () => { clearTimeout(timer); timer = setTimeout(() => load(true), 350); } });
+    let timer = 0, run = 0, off = 0, seen = new Set();
+    async function load(fresh) {
+        const my = ++run;
+        if (fresh) { off = 0; seen = new Set(); }
+        note.textContent = 'Загружаю…'; more.style.display = 'none';
+        try {
+            const L = await Auth.rpc('diagram_public', { p_search: q.value.trim() || null, p_offset: off, p_limit: 24 });
+            if (my !== run) return;
+            if (!off) g.replaceChildren();
+            off += L.length;
+            L.filter(r => !seen.has(r.id) && seen.add(r.id)).forEach(r => {
+                const go = async () => { try { const f = await fetchCloud(r.id); if (f) viewer(f); else toast('Автор закрыл или удалил эту схему', true); } catch (e) { toast(e.message, true); } };
+                g.append(h('div', { class: 'card' }, thumbView(r.thumb, r.title, go), h('div', { class: 'cp' }, h('b', { title: r.title }, r.title), h('span', {}, r.author + ', ' + count(r.items)), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: go }, 'Посмотреть')))));
+            });
+            more.style.display = L.length === 24 ? '' : 'none';
+            note.textContent = off ? '' : q.value.trim() ? 'Ничего не нашлось.' : 'Пока пусто. Сохраните свою схему в аккаунт и откройте её всем: она появится здесь первой.';
+        } catch (e) { if (my === run) note.textContent = /schema cache/i.test(e.message) ? 'Галерея ещё не включена на сервере.' : 'Не получилось загрузить галерею. Проверьте интернет.'; }
+    }
+    box.append(q, note, g, h('div', { class: 'row', style: 'justify-content:center' }, more));
+    load(true);
+}
+// /diagram/?embed=ID: только картинка схемы, для вставки в вики. Показываем то, что видят все
+async function bootEmbed(id) {
+    const host = $('embed');
+    let r = null, msg = 'Схема удалена или закрыта автором';
+    try { r = await fetchCloud(id, { p_token: '' }); } catch (e) { msg = 'Не получилось загрузить схему'; }
+    if (!r) { host.append(h('p', { class: 'note' }, msg)); if (parent !== window) parent.postMessage({ diagram: id, w: 640, h: 90 }, location.origin); return; }
+    const { svg, w, h: H } = buildSvg(r.doc, r.imgs, { pad: 16 });
+    svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', r.title);
+    host.append(h('a', { href: linkOf(id), target: '_blank', rel: 'noopener', title: `«${r.title}», автор ${r.author}. Открыть схему` }, svg));
+    if (parent !== window) parent.postMessage({ diagram: id, w, h: H }, location.origin);
+}
+$('cloudBtn').addEventListener('click', toAccount);
+$('galBtn').addEventListener('click', openGallery);
 
 // ===================== Показ по шагам и видео =====================
 // Порядок, если шаги не расставлены вручную: блоки по направлению схемы, рамки и закреплённый фон сразу
@@ -1676,14 +2107,15 @@ const TPL = [
         return I;
     }]
 ];
+let extraTpl; // ещё заготовки, файлами в формате схемы: { name, note, bg, items }
 function openTemplates() {
     const box = dialog('Заготовки', 760), g = h('div', { class: 'cards' });
     box.append(h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Заготовка откроется новой схемой. Текст, цвета и флаги можно поменять.'), g);
     g.append(h('button', { class: 'card', onclick: () => { box.parentNode.remove(); newDoc(blank()); } }, h('div', { class: 'pv' }, h('i', { class: 'ph ph-plus', style: 'font-size:28px;color:var(--mute)' })), h('div', { class: 'cp' }, h('b', {}, 'Пустая схема'), h('span', {}, 'Начать с чистого листа'))));
-    TPL.forEach(([name, note, f]) => {
-        const make = () => { const d = blank(); d.name = name; d.items = f(); d.items.forEach(fitText); return d; };
-        g.append(h('button', { class: 'card', onclick: () => { box.parentNode.remove(); newDoc(make()); } }, h('div', { class: 'pv' }, preview(make())), h('div', { class: 'cp' }, h('b', {}, name), h('span', {}, note))));
-    });
+    const add = (name, note, make) => g.append(h('button', { class: 'card', onclick: () => { box.parentNode.remove(); newDoc(make()); } }, h('div', { class: 'pv' }, preview(make())), h('div', { class: 'cp' }, h('b', {}, name), h('span', {}, note))));
+    TPL.forEach(([name, note, f]) => add(name, note, () => { const d = blank(); d.name = name; d.items = f(); d.items.forEach(fitText); return d; }));
+    extraTpl = extraTpl || fetch('/diagram/templates.json?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    extraTpl.then(L => L.forEach(q => add(q.name, q.note, () => ({ ...cleanDoc(q), bg: blank().bg })))).catch(e => { console.error(e); extraTpl = null; });
 }
 
 // ===================== Запуск =====================
@@ -1691,12 +2123,29 @@ new MutationObserver(render).observe(document.documentElement, { attributes: tru
 let first = true;
 new ResizeObserver(() => { if (first && rect().width) { first = false; fit(); } else render(); }).observe(stage);
 addEventListener('pagehide', save);
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { save(); if (cloud && cloud.dirty) cloudPush(); } else if (Date.now() - lastCheck > 20000) checkCloud();
+});
+addEventListener('online', () => { if (cloud && cloud.dirty) cloudPush(); });
 addEventListener('beforeunload', e => { if (dirty) { save(); e.preventDefault(); } });
 (async () => {
+    const q = new URLSearchParams(location.search), num = k => /^\d{1,12}$/.test(q.get(k) || '') ? +q.get(k) : 0, want = num('d');
+    if (num('embed')) return bootEmbed(num('embed'));
     setDoc(blank(), {}, uid(), undefined, new Set());
+    $('saved').textContent = '';
     const last = store.get('diagram_last');
-    try { if (last && await openDoc(last)) return; } catch (e) { console.error(e); }
-    if (!doc.items.length) openTemplates();
+    let shown = false;
+    try { shown = !!last && await openDoc(last); } catch (e) { console.error(e); }
+    await Auth.ready;
+    Auth.onChange(m => {
+        if (cloud || doc.items.length) status();
+        if (!m) return;
+        checkCloud();
+        const a = afterLogin;
+        afterLogin = null;
+        if (a && Date.now() - a.t < 180000) a.f();
+    });
+    if (want) try { shown = await openCloud(want) || shown; } catch (e) { toast(e.message, true); }
+    if (!shown && !doc.items.length && !document.querySelector('.dlg')) openTemplates();
 })();
 })();

@@ -466,6 +466,27 @@
     }
 
     // ===================== Отображение текста =====================
+    // Схема из редактора /diagram/: чужое содержимое живёт в iframe, сюда приходят только её размеры
+    function diagramFrame(id, label) {
+        const fig = document.createElement('figure'), fr = document.createElement('iframe');
+        fig.className = 'wx-diagram';
+        fr.src = '/diagram/?embed=' + id;
+        fr.title = label || 'Схема';
+        fr.loading = 'lazy';
+        fr.dataset.diagram = id;
+        fig.append(fr);
+        if (label) { const c = document.createElement('figcaption'); c.textContent = label; fig.append(c); }
+        return fig;
+    }
+    addEventListener('message', e => {
+        const d = e.data;
+        if (e.origin !== location.origin || !d || !d.diagram || !(d.w > 0) || !(d.h > 0)) return;
+        document.querySelectorAll('iframe[data-diagram]').forEach(fr => {
+            if (fr.contentWindow !== e.source) return;
+            fr.style.aspectRatio = d.w + ' / ' + d.h;
+            fr.parentNode.style.width = Math.round(Math.min(d.w, 720 * d.w / d.h)) + 'px';
+        });
+    });
     const LINK_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
     function renderLinks(root) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -490,6 +511,10 @@
                     fr.loading = 'lazy';
                     fr.className = 'wx-embed';
                     frag.append(fr);
+                    return m;
+                }
+                if ((mm = t.match(/^diagram:(\d{1,12})$/i))) {
+                    frag.append(diagramFrame(mm[1], label && label.trim()));
                     return m;
                 }
                 if ((mm = t.match(/^youtube:([\w-]{6,20})$/i))) {
@@ -960,6 +985,7 @@
         ['Текст<ref>Источник</ref>', 'сноска — список примечаний появится внизу'],
         ['{|\n! Столбец !! Столбец\n|-\n| ячейка || ячейка\n|}', 'таблица'],
         ['[[parl:12]]  [[youtube:ID]]', 'схема парламента из генератора, видео YouTube'],
+        ['[[diagram:12|Подпись]]', 'схема из редактора схем: автор должен открыть её всем'],
         ['----', 'горизонтальная линия'],
         ['#ПЕРЕНАПРАВЛЕНИЕ [[Название]]', 'перенаправление: вся статья — эта строка, читатель попадёт на «Название»'],
         ['{{другие значения|Город (значения)}}  {{основная статья|Х}}  {{см. также|А|Б}}', 'пометки над разделом, как в Википедии'],
@@ -1057,6 +1083,7 @@
             { i: 'ph-table', l: 'Таблица', t: 'Таблица', a: actTable },
             { i: 'ph-note', l: 'Сноска', t: 'Сноска (примечание внизу)', a: actRef },
             { i: 'ph-chart-pie-slice', l: 'Парламент', t: 'Схема парламента из генератора', a: actParl },
+            { i: 'ph-flow-arrow', l: 'Схема', t: 'Схема из редактора схем', a: actDiagram },
             { i: 'ph-youtube-logo', l: 'Видео', t: 'Видео YouTube', a: actYoutube },
             '|',
             { i: 'ph-text-t-slash', t: 'Убрать оформление', v: () => cmd('removeFormat') }
@@ -1131,6 +1158,29 @@
             const m = r.n.match(/(?:scheme|embed)=(\d+)/) || r.n.match(/^#?(\d{1,12})$/);
             if (!m) { toast('Нужен номер схемы или ссылка вида …/parlament?scheme=12', true); return; }
             put(`[[parl:${m[1]}]]`);
+        }
+        async function actDiagram() {
+            let mine = [];
+            if (Auth.me) try { mine = await Auth.rpc('diagram_mine', { p_token: Auth.token }); } catch (e) { console.error(e); }
+            const r = await dialog('Схема', [
+                ...(mine.length ? [{ id: 'm', label: 'Моя схема', type: 'select', value: '', options: [['', 'Выберите…'], ...mine.map(d => [d.id, d.title + (d.is_public ? '' : ' (закрыта)')])] }] : []),
+                { id: 'n', label: mine.length ? 'Или номер схемы, или ссылка на неё' : 'Номер схемы или ссылка на неё', hint: 'Схемы рисуются на странице /diagram/. Номер и ссылка есть в окне «Поделиться» и в галерее' },
+                { id: 'c', label: 'Подпись (необязательно)' }
+            ], 'Вставить');
+            if (!r || !(r.n || r.m)) return;
+            const m = r.n ? r.n.match(/[?&](?:d|embed)=(\d{1,12})/) || r.n.match(/^#?(\d{1,12})$/) : [0, r.m];
+            if (!m) { toast('Нужен номер схемы или ссылка вида …/diagram/?d=12', true); return; }
+            const own = mine.find(d => String(d.id) === String(m[1]));
+            try {
+                if (own && !own.is_public) {
+                    if (!confirm(`Схема «${own.title}» закрыта, читатели её не увидят. Открыть её всем? Она появится и в общей галерее.`)) return;
+                    await Auth.rpc('diagram_publish', { p_token: Auth.token, p_id: own.id, p_public: true });
+                } else if (!own) {
+                    const h = await Auth.rpc('diagram_head', { p_token: '', p_id: +m[1] });
+                    if (!h) { toast('Схемы с таким номером нет, или автор её не открыл', true); return; }
+                }
+            } catch (e) { toast(e.message, true); return; }
+            put(`[[diagram:${m[1]}${r.c ? '|' + r.c.replace(/[\[\]|]/g, '') : ''}]]`);
         }
         async function actYoutube() {
             const r = await dialog('Видео YouTube', [{ id: 'u', label: 'Ссылка на видео' }], 'Вставить');
@@ -3001,7 +3051,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
     }
 
     // ===================== Служебные страницы (как Служебная:… в Википедии) =====================
-    const NOT_ART_RE = /^(?:Файл|File|Изображение|Image|Картинка|Участник|u|user|Раздел|s|Категория|parl|youtube):/i;
+    const NOT_ART_RE = /^(?:Файл|File|Изображение|Image|Картинка|Участник|u|user|Раздел|s|Категория|parl|diagram|youtube):/i;
     // Куда ведут ссылки статьи: существующие статьи (out) и несуществующие названия (red)
     function linkTargets(a) {
         if (a._links) return a._links;

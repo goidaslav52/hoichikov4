@@ -132,7 +132,7 @@
 
         // ---------- База и файлы ----------
         // Номер последнего файла supabase/vN.sql в репозитории: поднимать вместе с новым vN.sql
-        const SQL_LATEST = 24;
+        const SQL_LATEST = 25;
         const DB_LIMIT = 500 * 1024 * 1024; // бесплатный тариф Supabase
         const mb = b => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + ' МБ';
         async function loadSystem() {
@@ -370,7 +370,7 @@
             set_role: '🎭 сменил роль', purge_posts: '🧹 удалил все сообщения', delete_user: '🗑️ удалил аккаунт', vote_ok: '🗳️ голосование',
             delete_post: '🗑️ удалил сообщение', report: '⚑ рассмотрел жалобу', topic_flags: '📌 закрепил/закрыл тему', topic_category: '🗂️ сменил раздел темы',
             wiki_delete: '📕 удалил статью', wiki_revert: '↩️ откатил статью', wiki_approve: '✅ принял правку', wiki_approve_part: '✅ принял часть правки', wiki_reject: '❌ отклонил правку', wiki_media_delete: '🎞️ удалил видео в вики',
-            parl_delete: '🗑️ удалил схему парламента', media_update: '🖼️ изменил медиа на главной', page_update: 'ℹ️ изменил страницу «О сайте»',
+            parl_delete: '🗑️ удалил схему парламента', diagram_delete: '🗑️ удалил схему из галереи', media_update: '🖼️ изменил медиа на главной', page_update: 'ℹ️ изменил страницу «О сайте»',
             captcha_add: '🐓 добавил картинку капчи', captcha_delete: '🐓 удалил картинку капчи',
             wiki_perm: '🔑 изменил права в вики', wiki_protect: '🔒 защита статьи', wiki_pin: '📌 закрепление статьи', wiki_section_add: '🗂️ создал раздел вики', wiki_section_edit: '🗂️ изменил раздел вики',
             wiki_section_delete: '🗂️ удалил раздел вики', wiki_template: '🪪 изменил шаблон карточки', wiki_template_delete: '🪪 удалил шаблон карточки', wiki_talk_delete: '💬 удалил сообщение в обсуждении', wiki_move: '🔀 переименовал статью'
