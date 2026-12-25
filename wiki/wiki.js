@@ -86,14 +86,14 @@
             Auth.select('wiki_media?select=*&order=sort.asc,created_at.asc').catch(() => [])
         ]);
         S.arts = {};
-        own.forEach(a => { a.sections = a.sections || []; S.arts[a.id] = a; });
+        own.forEach(a => { a.sections = (a.sections || []).filter(x => !hiddenWp(x)); S.arts[a.id] = a; });
         keepWp.forEach(a => { S.arts[a.id] = a; });
         S.wpCounts = wpCounts || {};
         // «язык:название» → статья, перенесённая из Википедии (адрес wp-<язык>-<номер>); пополняется по мере загрузки
         S.wpIdx = S.wpIdx || {};
         S.wpSecLoaded = S.wpSecLoaded || new Set();
         S.secs = {};
-        secs.forEach(s => { s.sort = Number(s.sort) || 0; s.kind = s.kind || 'articles'; S.secs[s.id] = s; });
+        secs.forEach(s => { if (hiddenWp(s.id)) return; s.sort = Number(s.sort) || 0; s.kind = s.kind || 'articles'; S.secs[s.id] = s; });
         S.media = {};
         media.forEach(m => { m.sort = Number(m.sort) || 0; (S.media[m.section_id] = S.media[m.section_id] || []).push(m); });
         S.tpls = {};
@@ -103,6 +103,11 @@
     }
 
     const isWp = id => /^wp-/.test(id || '');
+    // Переключатель в js/auth.js (WP_HIDDEN): статьи и разделы, перенесённые из Википедии, скрыты
+    const WPH = !!Auth.WP_HIDDEN;
+    const hiddenWp = id => WPH && /^(wp-|iz-vikipedii$)/.test(id || '');
+    // Адрес статьи wp-<язык>-<номер> в самой Википедии (номер — pageid)
+    const wpOrigUrl = id => { const m = String(id || '').match(/^wp-([a-z]{2,3})-(\d+)$/); return m ? `https://${m[1]}.wikipedia.org/?curid=${m[2]}` : 'https://ru.wikipedia.org/'; };
     // Адрес статьи для поисковиков: свои статьи — готовая страница /wiki/a/<id>/ (её собирает .github/scripts/sitemap.mjs),
     // перенесённые из Википедии — обычный адрес (они всё равно закрыты от индексации)
     const pageUrl = id => isWp(id) ? artUrl(id) : '/wiki/a/' + encodeURIComponent(id) + '/';
@@ -138,6 +143,20 @@
     }
     // Ссылки на Википедию: если статья уже перенесена — ведём к нам, иначе помечаем «Вики»
     function wikiLinks(root) {
+        if (WPH) {
+            // Скрытые статьи из Википедии: прямые ссылки на них ведут в саму Википедию
+            root.querySelectorAll('a[href*="a=wp-"]').forEach(a => {
+                const m = (a.getAttribute('href') || '').match(/[?&]a=(wp-[a-z]{2,3}-\d+)/);
+                if (!m) return;
+                a.setAttribute('href', wpOrigUrl(m[1]));
+                a.classList.remove('new');
+                if (!a.nextElementSibling || !a.nextElementSibling.classList.contains('wk-wiki')) {
+                    const s = document.createElement('sup');
+                    s.className = 'wk-wiki'; s.textContent = 'Вики'; s.title = 'Статья в Википедии';
+                    a.after(s);
+                }
+            });
+        }
         const miss = {};
         S.wpMiss = S.wpMiss || new Set();
         root.querySelectorAll('a[href^="https://"]').forEach(a => {
@@ -156,6 +175,7 @@
             (miss[m[1]] = miss[m[1]] || []).push([a, t, m[3] || '', s]);
         });
         // Список статей из Википедии целиком не грузим: проверяем на сервере, какие из этих уже перенесены
+        if (WPH) return;
         Object.entries(miss).forEach(([l, list]) => {
             const titles = [...new Set(list.map(x => x[1]))].filter(t => !S.wpMiss.has(l + ':' + t));
             for (let i = 0; i < titles.length; i += 40) {
@@ -1364,6 +1384,16 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         el.textContent = JSON.stringify(obj);
     }
 
+    function viewWpHidden(id) {
+        setTitle('Статья недоступна');
+        seo({ noindex: true });
+        page.innerHTML = `<h1 class="wx-h1 wx-nt">Статья недоступна</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>
+<div class="wx-note">Копии статей из Википедии сейчас скрыты. Эту статью можно прочитать в самой Википедии.</div>
+<div class="wx-row">
+  <a class="wx-btn wx-pri" href="${esc(wpOrigUrl(id))}" rel="noopener">Открыть в Википедии</a>
+  <a class="wx-btn" href="/wiki/">Главная вики</a>
+</div>`;
+    }
     function viewMissing(id) {
         setTitle('Нет статьи');
         seo({ noindex: true });
@@ -2283,7 +2313,7 @@ ${u.edits > u.recent.length ? `<p><a href="${esc(link({ p: 'contribs', user: u.u
   <label>Участник <input type="text" name="user" value="${esc(f.user)}" placeholder="любой" style="width:140px"></label>
   <label>Тип <select name="act"><option value="">все</option>${Object.entries(ACT).map(([k, v]) => `<option value="${k}"${f.act === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
   <label>Показать <select name="limit">${[50, 100, 200, 300, 500].map(n => `<option${f.limit === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-  <label><input type="checkbox" name="hidewp" value="1"${f.hidewp ? ' checked' : ''}> скрыть перенос из Википедии</label>
+  ${WPH ? '' : `<label><input type="checkbox" name="hidewp" value="1"${f.hidewp ? ' checked' : ''}> скрыть перенос из Википедии</label>`}
   <label><input type="checkbox" name="hideminor" value="1"${f.hideminor ? ' checked' : ''}> скрыть малые правки</label>
   ${me ? `<label><input type="checkbox" name="hidemine" value="1"${f.hidemine ? ' checked' : ''}> скрыть мои</label>` : ''}
   <button class="wx-btn wx-sm" type="submit">Показать</button>
@@ -2298,7 +2328,7 @@ ${u.edits > u.recent.length ? `<p><a href="${esc(link({ p: 'contribs', user: u.u
         catch (e) { rows = await Auth.rpc('wiki_recent', { p_limit: 300 }); }
         const ul = f.user.toLowerCase();
         rows = rows.filter(r => (!ul || String(r.edited_by || '').toLowerCase() === ul) && (!f.act || r.action === f.act) &&
-            !(f.hidewp && isWp(r.article_id)) && !(f.hidemine && me && r.edited_by === me.username)).slice(0, f.limit);
+            !((f.hidewp || WPH) && isWp(r.article_id)) && !(f.hidemine && me && r.edited_by === me.username)).slice(0, f.limit);
         const box = $('rcList');
         if (!box) return;
         box.classList.remove('wx-muted');
@@ -3038,7 +3068,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
         if (!me) { page.innerHTML = specialHead('Список наблюдения') + `<div class="wx-note">Войдите, чтобы следить за статьями. <button type="button" class="wx-btn wx-sm" id="wlLogin">Войти</button></div>`; $('wlLogin').onclick = () => Auth.openLogin('login'); return; }
         page.innerHTML = specialHead('Список наблюдения', 'Статьи, за которыми вы следите, и последняя правка каждой. О новых правках придёт уведомление во вкладку «Вики».') + '<div id="wlBox" class="wx-muted">Загрузка…</div>';
         let rows;
-        try { rows = await Auth.rpc('wiki_watch_list', { p_token: Auth.token }); }
+        try { rows = (await Auth.rpc('wiki_watch_list', { p_token: Auth.token })).filter(r => !hiddenWp(r.article_id)); }
         catch (e) { $('wlBox').outerHTML = v24err(e); return; }
         S.watch = new Set(rows.map(r => r.article_id));
         const box = $('wlBox');
@@ -3078,7 +3108,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
             if (mb) mb.onclick = () => page_(rows[rows.length - 1].id);
         };
         const page_ = async before => {
-            try { const got = await Auth.rpc('wiki_log', { p_action: t || null, p_before: before || null, p_limit: 100 }); rows = rows.concat(got); render(got.length >= 100); }
+            try { const got = await Auth.rpc('wiki_log', { p_action: t || null, p_before: before || null, p_limit: 100 }); rows = rows.concat(got.filter(r => !hiddenWp(r.target))); render(got.length >= 100); }
             catch (e) { box.outerHTML = v24err(e); }
         };
         await page_(null);
@@ -3108,7 +3138,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
             if (mb) mb.onclick = () => page_(rows[rows.length - 1].id);
         };
         const page_ = async before => {
-            try { const got = await Auth.rpc('wiki_contribs', { p_username: name, p_before: before || null, p_limit: 200 }); rows = rows.concat(got); render(got.length >= 200); }
+            try { const got = await Auth.rpc('wiki_contribs', { p_username: name, p_before: before || null, p_limit: 200 }); rows = rows.concat(got.filter(r => !hiddenWp(r.article_id))); render(got.length >= 200); }
             catch (e) { box.outerHTML = v24err(e); }
         };
         await page_(null);
@@ -3139,7 +3169,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
         list.forEach(a => { const ch = (a.title.trim()[0] || '#').toUpperCase(); const k = /[A-ZА-ЯЁІЇЄҐ]/.test(ch) ? ch : '0–9…'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); });
         const opt = (v, t) => `<a class="wx-btn wx-sm${f === v ? ' wx-pri' : ''}" href="${esc(link({ p: 'allpages', show: v === 'all' ? '' : v }))}">${t}</a>`;
         page.innerHTML = specialHead('Все статьи', `${list.length} ${plural(list.length, 'статья', 'статьи', 'статей')}. Курсивом — перенаправления.`) +
-            `<div class="wx-row">${opt('all', 'Все')}${opt('own', 'Свои')}${opt('wp', 'Из Википедии')}</div>` +
+            (WPH ? '' : `<div class="wx-row">${opt('all', 'Все')}${opt('own', 'Свои')}${opt('wp', 'Из Википедии')}</div>`) +
             `<p class="wx-letters">${[...groups.keys()].map((k, i) => `<a href="#L-${i}">${esc(k)}</a>`).join(' ')}</p>` +
             [...groups].map(([k, arr], i) => `<h2 class="wx-sec-h" id="L-${i}">${esc(k)}</h2><ul class="wx-cols">${arr.map(a => isRedir(a)
                 ? `<li><i><a href="${esc(link({ a: a.id, redirect: 'no' }))}">${esc(a.title)}</a></i> → ${esc(redirOf(a).target)}</li>` : artLi(a)).join('')}</ul>`).join('');
@@ -3201,7 +3231,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
         const media = Object.values(S.media).reduce((n, l) => n + l.length, 0);
         const row = (t, v) => `<tr><td>${t}</td><td style="text-align:right">${typeof v === 'number' ? v.toLocaleString('ru-RU') : v}</td></tr>`;
         page.innerHTML = specialHead('Статистика') + `<div class="wx-scroll"><table class="wx-table" style="min-width:320px"><tbody>
-${row('Свои статьи', own)}${row('Перенесено из Википедии', wp)}${row('Перенаправления', red)}${row('Разделы', Object.keys(S.secs).length)}${row('Видео в медиа-разделах', media)}${row('Шаблоны карточек', Object.keys(S.tpls).length)}
+${row('Свои статьи', own)}${WPH ? '' : row('Перенесено из Википедии', wp)}${row('Перенаправления', red)}${row('Разделы', Object.keys(S.secs).length)}${row('Видео в медиа-разделах', media)}${row('Шаблоны карточек', Object.keys(S.tpls).length)}
 ${row('Защищённые статьи', arts.filter(a => a.protected).length)}${row('Знаков текста в своих статьях', realArts().filter(a => !isWp(a.id)).reduce((n, a) => n + textLen(a), 0))}
 <tr id="stUsers"><td>Участники и правки</td><td style="text-align:right" class="wx-muted">загрузка…</td></tr></tbody></table></div>`;
         try {
@@ -3335,7 +3365,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         fs: ['wiki_fs', 'Текст', [['s', 'Мелкий'], ['', 'Обычный'], ['l', 'Крупный']]],
         w: ['wiki_w', 'Ширина', [['', 'Обычная'], ['wide', 'Во весь экран']]],
         pv: ['wiki_previews', 'Превью ссылок', [['', 'Вкл.'], ['0', 'Выкл.']]],
-        lang: ['wiki_lang', 'Статьи из Википедии', [['ru', 'Только русские'], ['en', 'Только английские'], ['', 'Все языки']]],
+        ...(WPH ? {} : { lang: ['wiki_lang', 'Статьи из Википедии', [['ru', 'Только русские'], ['en', 'Только английские'], ['', 'Все языки']]] }),
         ui: ['wiki_ui', 'Язык интерфейса', [['', 'Русский'], ['en', 'English']]]
     };
     function applyView() {
@@ -3404,6 +3434,8 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         seo({ path: pg && !pageNoindex ? '/wiki/?p=' + encodeURIComponent(pg) : location.pathname + location.search });
         try {
             if (action === 'create') await viewEditor(null, p);
+            else if (a !== null && !pg && hiddenWp(a)) viewWpHidden(a);
+            else if (s !== null && hiddenWp(s)) viewSection(s);
             else if (a !== null && !pg) {
                 if (action === 'edit') await viewEditor(S.arts[a] ? a : (findArt(a) || a), p);
                 else if (action === 'history') await viewHistory(a, p);

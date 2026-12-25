@@ -10,6 +10,9 @@
     const WP3_URL = 'https://krlvvyhjsdixprkkoyzb.supabase.co';
     const WP3_KEY = 'sb_publishable_jhEcl4qo2O1R0eoPfEwq5w_hYyajBDl';
     const WPS = [[WP2_URL, WP2_KEY], [WP3_URL, WP3_KEY]];
+    // ПЕРЕКЛЮЧАТЕЛЬ: true — статьи, перенесённые из Википедии (адреса wp-…, раздел «Из Википедии»), скрыты на всём сайте.
+    // Данные в базах не трогаются. Чтобы вернуть всё как было, поставить false (и поднять ?v= у auth.js на страницах).
+    const WP_HIDDEN = true;
     const STORAGE_KEY = 'hoichikov4_session';
     const ROLE_LABEL = { admin: 'Администратор', editor: 'Редактор', user: 'Участник', banned: 'Заблокирован' };
     const ROLE_ICON = { admin: 'ph-shield-check text-amber-400', editor: 'ph-pencil-simple-line text-emerald-400' };
@@ -40,12 +43,14 @@
 
     // select2/rpc2 читают сразу вторую и третью базы (у каждой статьи один адрес, она лежит только в одной из них)
     async function select2(path) {
+        if (WP_HIDDEN) return [];
         const parts = await Promise.all(WPS.map(([url, key], i) => fetch(`${url}/rest/v1/${path}`, { headers: { apikey: key } })
             .then(res => { if (!res.ok) throw new Error(`Ошибка загрузки (${res.status})`); return res.json(); })
             .catch(e => { if (i === 0) throw e; return []; })));
         return [].concat(...parts);
     }
     async function rpc2(name, params) {
+        if (WP_HIDDEN) return name === 'wp_counts' ? {} : 0;
         const parts = await Promise.all(WPS.map(async ([url, key], i) => {
             try {
                 const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
@@ -82,6 +87,7 @@
         return out;
     }
     async function selectWp(path) {
+        if (WP_HIDDEN) return [];
         const [b, a] = await Promise.all([paged(select2, path).catch(() => []), paged(select, path).catch(() => [])]);
         if (!b.length) return a;
         if (!('id' in b[0])) return b;
@@ -93,6 +99,7 @@
     // Поиск по статьям из Википедии: во второй базе по названию и меткам, в основной — по тексту.
     // Возвращает [{ id, title }]
     async function findWp(needle, limit) {
+        if (WP_HIDDEN) return [];
         const v = String(needle || '').replace(/["\\*%,()]/g, ' ').trim();
         if (v.length < 2) return [];
         const pat = encodeURIComponent('"*' + v + '*"');
@@ -109,7 +116,7 @@
     }
 
     const Auth = {
-        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, WP3_URL, WP3_KEY, ROLE_LABEL, rpc, rpc2, select, select2, selectWp, findWp,
+        SUPABASE_URL, SUPABASE_KEY, WP2_URL, WP2_KEY, WP3_URL, WP3_KEY, WP_HIDDEN, ROLE_LABEL, rpc, rpc2, select, select2, selectWp, findWp,
         token: store.get(),
         me: null, // { username, role }
         get isAdmin() { return !!this.me && this.me.role === 'admin'; },
