@@ -1,4 +1,4 @@
-// Собирает diagram/nato.json — условные знаки НАТО (APP-6) для окна «Юнит» в редакторе схем.
+// Собирает diagram/nato.json — условные знаки НАТО (APP-6) для окна «Юнит» в редакторе схем и для редактора анимации /editor/.
 // Рисунки берутся из библиотеки milsymbol (MIT, Måns Beckman, https://github.com/spatialillusions/milsymbol).
 // Запуск, если нужно добавить знак:  npm i --no-save milsymbol@3.0.6 && node .github/scripts/nato.mjs
 // Знак: [название, код, модификатор 1, модификатор 2]; код — набор (10 земля, 01 авиация, 30 море, 35 под водой) и 6 цифр по APP-6.
@@ -62,7 +62,7 @@ for (const k in SIDES) {
 }
 const groups = Object.entries(GROUPS).map(([name, list]) => ({
     name, units: list.map(([title, code, m1, m2]) => {
-        const u = { name: title };
+        const u = { id: [code.replace(' ', '-'), m1 || '00', m2 || '00'].join('-'), name: title }; // id хранится в проектах /editor/: не менять
         if (code.startsWith('10 ')) u.land = true; // размер части бывает только у сухопутных знаков
         for (const k in SIDES) { const q = draw(k, code, m1, m2); u[k] = [q.box, q.body.replaceAll(sides[k].fill, '{c}')]; }
         return u;

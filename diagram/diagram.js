@@ -1410,7 +1410,7 @@ async function openUnits() {
         tabs.replaceChildren(...[['hoi', 'Hearts of Iron IV'], ['nato', 'Знаки НАТО']].map(([k, t]) => h('button', { class: 'btn' + (now === k ? ' on' : ''), 'aria-pressed': String(now === k), onclick: () => { unitSet = k; store.set('diagram_units', k); show(); } }, t)));
         try {
             if (!(isNato ? nato : units)) body.replaceChildren(h('p', { class: 'note' }, 'Загружаю…'));
-            if (isNato) nato = await load('/diagram/nato.json?v=1', nato); else units = await load('/diagram/units.json', units);
+            if (isNato) nato = await load('/diagram/nato.json?v=2', nato); else units = await load('/diagram/units.json', units);
             if (unitSet !== now) return;
             if (!nato || !nato.sides[natoSet.m]) natoSet.m = 'f';
             if (nato && !nato.sizes[natoSet.z]) natoSet.z = '';
