@@ -121,6 +121,10 @@
         .keys td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
         .keys td:first-child{white-space:nowrap;font-weight:600}
         #propBtn{display:none}
+        @media (max-width:1480px){#galBtn .lb,#guideBtn .lb{display:none}}
+        @media (max-width:1340px){#top .lb{display:none}}
+        @media (max-width:1060px){#zoomIn,#zoomOut,#zoomVal{display:none}}
+        @media (min-width:861px) and (max-width:900px){#fitBtn{display:none}}
         @media (max-width:860px){
             #app{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"top" "stage" "tools"}
             #tools{flex-direction:row;border-right:0;border-top:1px solid var(--line);overflow-x:auto;padding-bottom:max(5px,env(safe-area-inset-bottom))}
@@ -131,7 +135,7 @@
             #propBtn{display:inline-flex;position:absolute;right:10px;top:10px}
             #docName{flex:1 1 60px!important;width:60px;min-width:60px}
             #top{gap:3px;padding:5px 6px}
-            #top .lb,#top .sep,#zoomIn,#zoomOut,#zoomVal,#galBtn,#helpBtn,#saved{display:none}
+            #top .lb,#top .sep,#zoomIn,#zoomOut,#zoomVal,#galBtn,#guideBtn,#helpBtn,#saved{display:none}
             #top .btn{padding:0 7px}
             .btn{height:36px;min-width:36px}
             .sw{width:30px;height:30px}
@@ -157,6 +161,7 @@
             <button type="button" class="btn ghost" id="zoomIn" title="Приблизить" aria-label="Приблизить"><i class="ph ph-plus"></i></button>
             <button type="button" class="btn ghost" id="fitBtn" title="Показать всё (0)" aria-label="Показать всё"><i class="ph ph-corners-out"></i></button>
             <button type="button" class="btn ghost" id="gridBtn" title="Сетка и привязка к ней" aria-label="Сетка"><i class="ph ph-grid-four"></i></button>
+            <a class="btn ghost" id="guideBtn" href="/diagram/guide/" target="_blank" rel="noopener" title="Гайд: как делать схемы" aria-label="Гайд"><i class="ph ph-book-open"></i><span class="lb">Гайд</span></a>
             <button type="button" class="btn ghost" id="helpBtn" title="Подсказки" aria-label="Подсказки"><i class="ph ph-question"></i></button>
             <span id="saved" role="status"></span>
             <button type="button" class="btn" id="galBtn" title="Галерея схем" aria-label="Галерея схем"><i class="ph ph-images"></i><span class="lb">Галерея</span></button>
@@ -183,6 +188,7 @@
     <input type="file" id="imgFile" accept="image/*" multiple hidden>
     <input type="file" id="docFile" accept=".json,application/json" hidden>
     <script src="/js/auth.js?v=13"></script>
-    <script src="/diagram/diagram.js?v=4"></script>
+    <script src="/diagram/tools.js?v=1"></script>
+    <script src="/diagram/diagram.js?v=5"></script>
 </body>
 </html>
