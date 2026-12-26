@@ -141,6 +141,8 @@
             .sw{width:30px;height:30px}
             #app input,#app select,#app textarea{font-size:16px}
         }
+        /* телефон: «Показ» и «Скачать» помещаются без прокрутки */
+        @media (max-width:430px){#gridBtn{display:none}#top{gap:1px}#docName{min-width:48px}#top .btn{min-width:34px;padding:0 5px}}
     </style>
 </head>
 <body>
@@ -188,7 +190,8 @@
     <input type="file" id="imgFile" accept="image/*" multiple hidden>
     <input type="file" id="docFile" accept=".json,application/json" hidden>
     <script src="/js/auth.js?v=13"></script>
-    <script src="/diagram/tools.js?v=1"></script>
-    <script src="/diagram/diagram.js?v=6"></script>
+    <script src="/diagram/tools.js?v=2"></script>
+    <script src="/diagram/looks.js?v=1"></script>
+    <script src="/diagram/diagram.js?v=7"></script>
 </body>
 </html>
