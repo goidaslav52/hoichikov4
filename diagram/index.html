@@ -19,6 +19,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
     <script src="/js/tw.js?v=1"></script>
+    <script>if (/[?&]embed=\d+/.test(location.search)) document.documentElement.classList.add('embed');</script>
     <style>
         :root{--bg:#0c0c0c;--panel:#161616;--panel2:#262626;--hover:#323232;--line:#333;--ink:#ededed;--mute:#9c9c9c;--acc:#2557c9;--sel:#5b8df5}
         html.light{--bg:#f4f4f4;--panel:#fff;--panel2:#ededed;--hover:#dedede;--line:#d3d3d3;--ink:#1a1a1a;--mute:#5c5c5c;--sel:#2557c9}
@@ -61,7 +62,9 @@
         #panel h3{margin:14px 0 6px;font-size:12px;font-weight:600;color:var(--mute)}
         #panel h3:first-child{margin-top:0}
         .row{display:flex;align-items:center;gap:6px;margin:6px 0;min-height:32px;flex-wrap:wrap}
-        .row>label:not(.sw){width:82px;flex:none;color:var(--mute);font-size:12.5px}
+        .row>label.ck{display:inline-flex;align-items:center;gap:5px;margin-right:6px;cursor:pointer}
+        .ck input{width:16px;height:16px;accent-color:var(--acc)}
+        .row>label:not(.sw):not(.ck){width:82px;flex:none;color:var(--mute);font-size:12.5px}
         .row>input[type=range]{flex:1;min-width:0;accent-color:var(--sel)}
         .row select,.fld{flex:1;min-width:0;height:32px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:var(--panel2)}
         .row select option{background:var(--panel2);color:var(--ink)}
@@ -100,6 +103,13 @@
         .card .cp{padding:8px 10px}
         .card .cp b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .card .cp span{color:var(--mute);font-size:12px}
+        .view{display:flex;justify-content:center;background:var(--bg);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+        .view svg{width:100%;height:auto;max-height:66dvh}
+        #embed{display:none}
+        html.embed body>*{display:none!important}
+        html.embed body>#embed{display:flex!important;flex:1;min-height:0;align-items:center;justify-content:center}
+        #embed a{display:block;width:100%;height:100%}
+        #embed svg{display:block}
         .units{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
         .units button{padding:6px 4px;border:1px solid var(--line);border-radius:4px;background:#d9d3c4;color:#222!important;font-size:11px!important;cursor:pointer}
         .units img{height:44px;margin:0 auto 3px;object-fit:contain}
@@ -121,7 +131,7 @@
             #propBtn{display:inline-flex;position:absolute;right:10px;top:10px}
             #docName{flex:1 1 60px!important;width:60px;min-width:60px}
             #top{gap:3px;padding:5px 6px}
-            #top .lb,#top .sep,#zoomIn,#zoomOut,#zoomVal,#saved{display:none}
+            #top .lb,#top .sep,#zoomIn,#zoomOut,#zoomVal,#galBtn,#helpBtn,#saved{display:none}
             #top .btn{padding:0 7px}
             .btn{height:36px;min-width:36px}
             .sw{width:30px;height:30px}
@@ -132,6 +142,7 @@
 <body>
     <script src="/js/site.js?v=17" data-page="diagram" data-subtitle="Редактор схем"></script>
     <h1 class="sr-only">Редактор схем: блоки, стрелки, картинки</h1>
+    <div id="embed"></div>
     <main id="app">
         <div id="top">
             <button type="button" class="btn" id="fileBtn" title="Файл" aria-label="Файл"><i class="ph ph-folder-open"></i><span class="lb">Файл</span><i class="ph ph-caret-down" style="font-size:11px"></i></button>
@@ -148,6 +159,8 @@
             <button type="button" class="btn ghost" id="gridBtn" title="Сетка и привязка к ней" aria-label="Сетка"><i class="ph ph-grid-four"></i></button>
             <button type="button" class="btn ghost" id="helpBtn" title="Подсказки" aria-label="Подсказки"><i class="ph ph-question"></i></button>
             <span id="saved" role="status"></span>
+            <button type="button" class="btn" id="galBtn" title="Галерея схем" aria-label="Галерея схем"><i class="ph ph-images"></i><span class="lb">Галерея</span></button>
+            <button type="button" class="btn" id="cloudBtn" title="Сохранить в аккаунт" aria-label="Сохранить в аккаунт"><i class="ph ph-cloud-arrow-up"></i><span class="lb">В аккаунт</span></button>
             <button type="button" class="btn" id="showBtn" title="Показ по шагам" aria-label="Показ по шагам"><i class="ph ph-play"></i><span class="lb">Показ</span></button>
             <button type="button" class="btn pri" id="expBtn" title="Скачать" aria-label="Скачать"><i class="ph ph-download-simple"></i><span class="lb">Скачать</span></button>
         </div>
@@ -169,7 +182,7 @@
     </main>
     <input type="file" id="imgFile" accept="image/*" multiple hidden>
     <input type="file" id="docFile" accept=".json,application/json" hidden>
-    <script src="/diagram/diagram.js?v=3"></script>
     <script src="/js/auth.js?v=13"></script>
+    <script src="/diagram/diagram.js?v=4"></script>
 </body>
 </html>

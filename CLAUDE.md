@@ -10,7 +10,7 @@
 - `js/voice.js` — голосовой чат на /chat/ (WebRTC, сигналинг через RPC `voice_*`, демонстрация экрана, звуки входа/выхода).
 - `js/site.js` — общая шапка: поиск (Ctrl+K), тема, чаты, уведомления, баннер обновления, push.
 - Страницы: `index.html` (главная, медиа), `wiki/`, `forum/`, `chat/`, `admin/`, `parlament.html`.
-- `diagram/` — редактор схем: `diagram.js` (SVG, без сервера; схемы и картинки в IndexedDB `hoichikov4_diagrams`, формат описан в начале файла), `units.json` — значки юнитов из `/editor/`. После правки `diagram.js` поднимать `?v=` в `diagram/index.html`.
+- `diagram/` — редактор схем: `diagram.js` (SVG, без сборки; схемы и картинки в IndexedDB `hoichikov4_diagrams`, формат описан в начале файла), `units.json` — значки юнитов из `/editor/`, `templates.json` — часть заготовок (поднимать `?v=` в `openTemplates`). Вход, галерея и сохранение в аккаунт — раздел «Аккаунт и галерея» в `diagram.js`, RPC `diagram_*` (`supabase/v25.sql`); `?d=ID` открывает схему, `?embed=ID` — вид для вставки `[[diagram:ID]]` в вики. Чужая схема недоверенная: всегда через `cleanDoc` и `okImage`. После правки `diagram.js` поднимать `?v=` в `diagram/index.html`.
 - `js/tw.js` — общий конфиг Tailwind (строгая палитра: slate → нейтральный серый, indigo/violet/purple → синий, малые скругления, без цветных свечений); подключается сразу после CDN Tailwind на каждой странице.
 - Вики: `wiki/wiki.js` (роутер `?a=статья`, `?s=раздел`, `?u=участник`, `?p=служебная`, `&action=edit|history|rights`, `&talk=1`; права дублируют серверную `wiki_can` — решает сервер),
   `wiki/markup.js` (вики-разметка ⇄ HTML, санитайзер), `wiki/wiki.css` (оформление как в Википедии, светлая/тёмная тема). Схема — `supabase/v20.sql`.
