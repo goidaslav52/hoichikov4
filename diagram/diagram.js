@@ -1362,20 +1362,64 @@ stage.addEventListener('drop', e => {
     const all = [...e.dataTransfer.files], js = all.find(f => /\.json$/i.test(f.name)), im = all.filter(f => f.type.startsWith('image/'));
     if (js) openFile(js); else if (im.length) addFiles(im, toWorld(e)); else if (all.length) toast('Сюда можно перетащить картинку или файл схемы', true);
 });
-let units;
+let units, nato, unitSet = store.get('diagram_units') || 'hoi';
+// Знаки НАТО: { m: выбранная сторона, z: размер части ('' — без него), c: цвет ('' — по стандарту) }
+const natoSet = Object.assign({ m: 'f', z: '', c: '' }, (() => { try { return JSON.parse(store.get('diagram_nato')); } catch (e) { return null; } })());
+function natoSvg(u, scale) {
+    const [box, body] = u[natoSet.m], fill = natoSet.c || nato.sides[natoSet.m].fill, z = u.land && natoSet.z && nato.sizes[natoSet.z][natoSet.m], [x, y, w, hh] = box;
+    const top = z ? Math.min(y, z.top - 3) : y, H = hh + y - top;
+    const inner = (natoSet.c && contrast(fill) === '#ffffff' ? body.replaceAll('"black"', '"white"') : body).replaceAll('{c}', fill);
+    // знак размера стоит над рамкой: белая обводка, чтобы он читался и на тёмной карте
+    const mark = z ? z.svg.replace('stroke-width="4" stroke="black"', 'stroke-width="9" stroke="white" stroke-linecap="square"') + z.svg : '';
+    return { w, h: H, src: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="${NS}" width="${w * scale}" height="${H * scale}" viewBox="${x} ${top} ${w} ${H}">${mark}${inner}</svg>`) };
+}
 async function openUnits() {
-    const box = dialog('Юниты Hearts of Iron IV', 720), g = h('div', { class: 'units' }, h('p', { class: 'note' }, 'Загружаю…'));
-    box.append(g);
-    try {
-        units = units || await fetch('/diagram/units.json').then(r => { if (!r.ok) throw 0; return r.json(); });
-        g.replaceChildren(...units.map(u => h('button', { onclick: async () => {
-            const im = new Image(); im.src = u.src; await im.decode();
-            const id = uid(), c = viewCenter(), W = 110, H = W * im.naturalHeight / im.naturalWidth;
-            images[id] = u.src;
-            const n = addItem(newNode('image', snapG(c.x - W / 2), snapG(c.y - H / 2), W, H, u.name, { img: id, fs: 14 }));
-            box.parentNode.remove(); setTool('select'); sel = new Set([n.id]); commit();
-        } }, h('img', { src: u.src, alt: '' }), u.name)));
-    } catch (e) { g.replaceChildren(h('p', { class: 'note' }, 'Не получилось загрузить значки. Проверьте интернет и откройте окно ещё раз.')); }
+    const box = dialog('Юниты', 760), tabs = h('div', { class: 'row', style: 'margin:0 0 12px' }), body = h('div');
+    box.append(tabs, body);
+    const load = async (url, had) => had || fetch(url).then(r => { if (!r.ok) throw 0; return r.json(); });
+    const place = (src, W, H, name) => {
+        const id = uid(), c = viewCenter();
+        images[id] = src;
+        const n = addItem(newNode('image', snapG(c.x - W / 2), snapG(c.y - H / 2), W, H, name, { img: id, fs: 14 }));
+        box.parentNode.remove(); setTool('select'); sel = new Set([n.id]); commit();
+    };
+    const hoi = () => [h('div', { class: 'units' }, ...units.map(u => h('button', { onclick: async () => {
+        const im = new Image(); im.src = u.src; await im.decode();
+        place(u.src, 110, 110 * im.naturalHeight / im.naturalWidth, u.name);
+    } }, h('img', { src: u.src, alt: '' }), u.name)))];
+    const addNato = async u => {
+        const v = natoSvg(u, 2.5), im = new Image(), c = document.createElement('canvas'), k = 110 / 158; // 158 — ширина рамки своих: стороны и размеры частей остаются в одном масштабе
+        try {
+            im.src = v.src; await im.decode();
+            c.width = Math.round(v.w * 2.5); c.height = Math.round(v.h * 2.5);
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            place(c.toDataURL('image/png'), v.w * k, v.h * k, u.name); // PNG: SVG внутри схем не принимаем (okImage и сервер)
+        } catch (e) { toast('Не получилось поставить значок', true); }
+    };
+    const natoView = () => {
+        const set = o => { Object.assign(natoSet, o); store.set('diagram_nato', JSON.stringify(natoSet)); show(); };
+        return [
+            h('div', { class: 'row', style: 'margin-top:0' }, h('label', {}, 'Сторона'), ...Object.entries(nato.sides).map(([k, q]) => h('button', { class: 'btn' + (natoSet.m === k ? ' on' : ''), 'aria-pressed': String(natoSet.m === k), onclick: () => set({ m: k }) }, h('i', { style: `width:12px;height:12px;border:1px solid #000;background:${q.fill}` }), q.name))),
+            h('div', { class: 'row' }, h('label', {}, 'Размер'), h('select', { class: 'fld', style: 'color:var(--ink)', 'aria-label': 'Размер части', onchange: e => set({ z: e.target.value }) }, h('option', { value: '' }, 'Не показывать'), ...Object.entries(nato.sizes).map(([k, q]) => h('option', { value: k, selected: natoSet.z === k }, q.name)))),
+            h('div', { class: 'row' }, h('label', {}, 'Цвет'), h('button', { class: 'btn' + (natoSet.c ? '' : ' on'), onclick: () => set({ c: '' }) }, 'По стандарту'), h('div', { class: 'sws', style: 'flex:1' }, ...COLORS.map(c => h('button', { class: 'sw' + (natoSet.c === c ? ' on' : ''), style: `background:${c}`, title: c, 'aria-label': 'Цвет ' + c, onclick: () => set({ c }) })))),
+            ...nato.groups.flatMap(g => [h('h3', {}, g.name), h('div', { class: 'units' }, ...g.units.map(u => h('button', { onclick: () => addNato(u) }, h('img', { src: natoSvg(u, 1).src, alt: '' }), u.name)))])
+        ];
+    };
+    const show = async () => {
+        const top = box.scrollTop, now = unitSet, isNato = now === 'nato';
+        tabs.replaceChildren(...[['hoi', 'Hearts of Iron IV'], ['nato', 'Знаки НАТО']].map(([k, t]) => h('button', { class: 'btn' + (now === k ? ' on' : ''), 'aria-pressed': String(now === k), onclick: () => { unitSet = k; store.set('diagram_units', k); show(); } }, t)));
+        try {
+            if (!(isNato ? nato : units)) body.replaceChildren(h('p', { class: 'note' }, 'Загружаю…'));
+            if (isNato) nato = await load('/diagram/nato.json?v=1', nato); else units = await load('/diagram/units.json', units);
+            if (unitSet !== now) return;
+            if (!nato || !nato.sides[natoSet.m]) natoSet.m = 'f';
+            if (nato && !nato.sizes[natoSet.z]) natoSet.z = '';
+            if (!COLORS.includes(natoSet.c)) natoSet.c = '';
+            body.replaceChildren(...(isNato ? natoView() : hoi()));
+            box.scrollTop = top;
+        } catch (e) { if (unitSet === now) body.replaceChildren(h('p', { class: 'note' }, 'Не получилось загрузить значки. Проверьте интернет и откройте окно ещё раз.')); }
+    };
+    show();
 }
 
 // ===================== Панель свойств =====================
