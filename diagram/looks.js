@@ -36,7 +36,7 @@ const KINDS = [
 ];
 
 // ===================== Проверка данных из файла =====================
-const short = v => [...(typeof v === 'string' ? v : '').slice(0, 200)].slice(0, 40).join(''); // не режем смайлик пополам
+const short = v => [...(typeof v === 'string' ? v : '').slice(0, 200)].slice(0, 40).join('').replace(/[\ud800-\udfff]|\0/gu, ''); // половинки эмодзи база не принимает
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 const ID = v => typeof v === 'string' && /^[\w-]{1,40}$/.test(v);
 const hex = v => typeof v === 'string' && HEX.test(v);
