@@ -6,6 +6,7 @@
 //            fa, fb — начало и конец не цепляются к блокам; m: { x, y } — середина стоит на месте, а не едет за концами (вместо bend и k)
 //   st у любого элемента: на каком шаге показа появляется (нет — сразу)
 //            lm: 'along' — подпись по изгибу. У блока va — текст к верху или низу, fix — размер блока не зависит от текста (tools.js)
+//            Виды линий, обводка, значки, виды связей и условные знаки — в looks.js, поля описаны там
 //   от руки: { id, t:'pen', pts:[x,y,…], hB, stroke, sw, dash, op }
 (function () {
 'use strict';
@@ -46,12 +47,16 @@ const ph = n => h('i', { class: 'ph ph-' + n });
 const TL = window.DiagramTools(() => ({
     s, h, ph, ib, store, toast, uid, narrow, stage, toolsEl: $('tools'), doc: () => doc, images: () => images, view: () => view, busy: () => !!editing || (drag && drag.type !== 'maybe'), X, Y,
     BLOCKS, COLORS, FONTS, LH, act, byId, selected, select, commit, render, newNode, addItem, setTool, cleanItem, cleanDoc, okImage, fitText, wrap, textWidth, textBox, polyPts, toD, bounds, center, shiftItem, edgeGeom, autoSides, at, fatW, headTrim, ink, contrast, bgColor,
-    drawNode, preview, dialog, download, empty, endEdit, newDoc, openTemplates, viewCenter, snapG, db, wait, done
+    drawNode, preview, dialog, download, empty, endEdit, newDoc, openTemplates, viewCenter, snapG, db, wait, done, wide: LK.wide, reach: LK.reach, makeBase: LK.makeBase, lum, exportPng, svgText, pngBlob, openShow, saveFile, fileName, plural
+}));
+// Виды стрелок и связей, условные знаки, подложка — в looks.js
+const LK = window.DiagramLooks(() => ({
+    s, h, ib, toast, uid, dialog, choice, range, swatches, plural, doc: () => doc, edgeStyle, penStyle, HEADS, LH, select, commit, render, newNode, addItem, wrap, textWidth, bounds, dashOf, lum, ink, contrast, bgColor, drawLine, drawText, labelBox, fit
 }));
 
 // ===================== Состояние =====================
 const FONTS = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Courier New", monospace' };
-const SHAPES = { rect: 'Прямоугольник', round: 'Скруглённый', pill: 'Капсула', ellipse: 'Овал', diamond: 'Ромб', hex: 'Шестиугольник', para: 'Параллелограмм', tri: 'Треугольник', star: 'Звезда', shield: 'Щит', banner: 'Лента', text: 'Текст', image: 'Картинка', flag: 'Флаг', frame: 'Рамка', ...window.DiagramTools.SHAPES };
+const SHAPES = { rect: 'Прямоугольник', round: 'Скруглённый', pill: 'Капсула', ellipse: 'Овал', diamond: 'Ромб', hex: 'Шестиугольник', para: 'Параллелограмм', tri: 'Треугольник', star: 'Звезда', shield: 'Щит', banner: 'Лента', text: 'Текст', image: 'Картинка', flag: 'Флаг', frame: 'Рамка', ...window.DiagramTools.SHAPES, legend: 'Условные знаки' };
 const BLOCKS = ['rect', 'round', 'pill', 'ellipse', 'diamond', 'hex', 'para', 'tri', 'star', 'shield', 'banner'];
 const HEADS = { none: 'Нет', arrow: 'Стрелка', open: 'Галочка', circle: 'Круг', diamond: 'Ромб', bar: 'Черта' };
 const COLORS = ['#ffffff', '#c9c9c9', '#6e6e6e', '#1f1f1f', '#2557c9', '#2b8a9e', '#2e7d4f', '#d9a514', '#c8641b', '#b3261e', '#8c3b6b', '#6b4a2f'];
@@ -114,7 +119,7 @@ function cleanItem(r) {
             if (n.img && n.dir !== 'img') { n.as = num(r.as, .1, 1, .5); n.ax = num(r.ax, 0, 1, .5); n.ay = num(r.ay, 0, 1, .5); }
         }
         if (r.auto) n.auto = true;
-        return Object.assign(n, TL.clean(r));
+        return Object.assign(n, TL.clean(r), n.shape === 'legend' ? LK.cleanLegend(r) : null);
     }
     if (r.t === 'edge') {
         const end = p => {
@@ -127,12 +132,12 @@ function cleanItem(r) {
         if (r.fa && !e.a.id) e.fa = true;
         if (r.fb && !e.b.id) e.fb = true;
         if (r.m && Number.isFinite(+r.m.x) && Number.isFinite(+r.m.y)) e.m = { x: num(r.m.x, -P, P, 0), y: num(r.m.y, -P, P, 0) };
-        return Object.assign(e, TL.clean(r));
+        return Object.assign(e, TL.clean(r), LK.cleanLine(r, true));
     }
     if (r.t === 'pen' && Array.isArray(r.pts) && r.pts.length >= 4) {
         const pts = r.pts.slice(0, 8000).map(v => num(v, -P, P, 0));
         if (pts.length % 2) pts.pop();
-        return Object.assign(base, { t: 'pen', pts, hB: one(r.hB, Object.keys(HEADS), 'none') });
+        return Object.assign(base, { t: 'pen', pts, hB: one(r.hB, Object.keys(HEADS), 'none') }, LK.cleanLine(r));
     }
     return null;
 }
@@ -141,7 +146,7 @@ function cleanDoc(r) {
     const items = (Array.isArray(r.items) ? r.items : []).slice(0, 5000).map(cleanItem).filter(i => i && !seen.has(i.id) && seen.add(i.id));
     const nodes = new Set(items.filter(i => i.t === 'node').map(i => i.id));
     return {
-        v: 1, name: String(r.name || 'Без названия').slice(0, 80), bg: /^(none|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(r.bg) ? r.bg : '#ffffff',
+        ...LK.cleanDoc(r, items), v: 1, name: String(r.name || 'Без названия').slice(0, 80), bg: /^(none|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(r.bg) ? r.bg : '#ffffff',
         items: items.filter(i => i.t !== 'edge' || ((!i.a.id || nodes.has(i.a.id)) && (!i.b.id || nodes.has(i.b.id))))
     };
 }
@@ -179,6 +184,7 @@ function textBox(n) {
     if (own) return own;
     switch (n.shape) {
         case 'text': return { x: 2, y: 0, w: w - 4, h: H };
+        case 'legend': return { x: 13, y: 8, w: w - 26, h: n.fs * LH };
         case 'frame': return { x: 10, y: 7, w: w - 20, h: n.fs * LH };
         case 'image': case 'flag': return { x: -40, y: H + 5, w: w + 80, h: n.fs * LH };
         case 'ellipse': return { x: w * .13, y: H * .1, w: w * .74, h: H * .8 };
@@ -211,7 +217,7 @@ function fitText(n) {
         n.h = Math.max(n.fs * LH, wrap(n, n.w - 4 + .5).length * n.fs * LH);
         return;
     }
-    if (captioned(n) || n.shape === 'frame') return;
+    if (captioned(n) || n.shape === 'frame' || n.shape === 'legend') return;
     if (n.fix) return TL.shrink(n);
     if (!n.text) return;
     for (let k = 0; k < 40; k++) {
@@ -398,6 +404,7 @@ const penPts = p => { const o = []; for (let k = 0; k < p.pts.length; k += 2) o.
 
 // ===================== Рисование элементов (общее для экрана и экспорта) =====================
 function drawNode(n, ctx) {
+    if (n.shape === 'legend') return LK.drawLegend(n, ctx);
     const bg = ctx.bg, g = s('g', { opacity: n.op < 1 ? n.op : null }), W = n.w, H = n.h;
     const fill = n.fill === 'auto' ? (lum(bg) > .22 ? '#ffffff' : '#262626') : n.fill;
     const stroke = n.stroke === 'auto' ? (lum(bg) > .22 ? '#4a4a4a' : '#a8a8a8') : n.stroke;
@@ -486,7 +493,7 @@ const headTrim = (type, sw) => ({ none: 0, arrow: headLen(sw) * .75, open: sw / 
 const fatW = e => 8 + e.sw * 5;
 function drawLine(e, P, ctx) {
     const g = s('g', { opacity: e.op < 1 ? e.op : null }), L = lengths(P), T = L[L.length - 1], color = ink(e.stroke === 'none' ? 'auto' : e.stroke, ctx.bg);
-    if (e.mode === 'fat') {
+    if (LK.body(e, P, color, ctx, g)) { /* свой вид из looks.js */ } else if (e.mode === 'fat') {
         const w = fatW(e), hl = Math.min(w * 1.5, T * .5), N = 28, lft = [], rgt = [];
         for (let k = 0; k <= N; k++) {
             const d = (T - hl) * k / N, p = at(P, L, d), q0 = at(P, L, d - 2), q1 = at(P, L, d + 2), m = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1;
@@ -502,8 +509,11 @@ function drawLine(e, P, ctx) {
         if (hA) g.append(hA);
         if (hB) g.append(hB);
     }
-    if (ctx.hit) g.append(s('path', { d: toD(P), fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(e.mode === 'fat' ? fatW(e) : 0, e.sw + (isTouch ? 26 : 14)) }));
-    if (e.t === 'edge' && e.text && e.lm === 'along') g.append(TL.drawAlong(e, P, L, color, ctx, labelBg(at(P, L, T * e.lt), ctx.bg)));
+    LK.rim(e, g);
+    if (ctx.hit) g.append(s('path', { d: toD(P), fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(e.mode === 'fat' ? fatW(e) : LK.reach(e, 0) * 1.4, e.sw + (isTouch ? 26 : 14)) }));
+    if (e.mark) g.append(LK.mark(e, P));
+    if (e.t === 'edge' && e.text && (e.lm === 'plate' || e.lm === 'halo')) g.append(LK.label(e, P, L, color, ctx));
+    else if (e.t === 'edge' && e.text && e.lm === 'along') g.append(TL.drawAlong(e, P, L, color, ctx, labelBg(at(P, L, T * e.lt), ctx.bg)));
     else if (e.t === 'edge' && e.text) {
         const b = labelBox(e, P, L), t = s('g', { 'data-label': 1 });
         if (e.mode !== 'fat') t.append(s('rect', { x: f1(b.x), y: f1(b.y), width: f1(b.w), height: f1(b.h), rx: 3, fill: labelBg({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, ctx.bg), 'fill-opacity': ctx.clear ? 0 : 1 }));
@@ -526,7 +536,7 @@ function labelBg(p, bg) {
 function labelBox(e, P, L) {
     if (e.lm === 'along') return TL.alongBox(e, P, L);
     const p = at(P, L, L[L.length - 1] * e.lt), lines = wrap(e, 240), w = textWidth(e, lines) + 10, H = lines.length * e.fs * LH + 4;
-    return { x: p.x - w / 2, y: p.y - H / 2, w, h: H, lines };
+    return LK.labelBox(e, { x: p.x - w / 2, y: p.y - H / 2, w, h: H, lines });
 }
 const geomOf = i => i.t === 'pen' ? { pts: penPts(i) } : edgeGeom(i);
 function boxOf(i, forExport) {
@@ -536,7 +546,7 @@ function boxOf(i, forExport) {
         if (forExport && i.text && captioned(i)) { const t = textBox(i), L = wrap(i, t.w), w = textWidth(i, L) / 2; b.y2 = Math.max(b.y2, i.y + t.y + L.length * i.fs * LH); const c = i.x + i.w / 2; b.x = Math.min(b.x, c - w); b.x2 = Math.max(b.x2, c + w); }
         return b;
     }
-    const P = geomOf(i).pts, q = forExport ? (i.mode === 'fat' ? fatW(i) : headLen(i.sw) * .6) : 0;
+    const P = geomOf(i).pts, q = forExport ? LK.reach(i, i.mode === 'fat' ? fatW(i) : headLen(i.sw) * .6) : 0;
     const b = { x: Infinity, y: Infinity, x2: -Infinity, y2: -Infinity };
     P.forEach(p => { b.x = Math.min(b.x, p.x - q); b.y = Math.min(b.y, p.y - q); b.x2 = Math.max(b.x2, p.x + q); b.y2 = Math.max(b.y2, p.y + q); });
     if (forExport && i.text) { const l = labelBox(i, P, lengths(P)); b.x = Math.min(b.x, l.x); b.y = Math.min(b.y, l.y); b.x2 = Math.max(b.x2, l.x + l.w); b.y2 = Math.max(b.y2, l.y + l.h); }
@@ -624,7 +634,7 @@ function paintUi() {
     const busy = drag && drag.type !== 'maybe';
     if (hover && !busy && tool !== 'pan') { const n = byId(hover); if (n && !sel.has(n.id) && n.t === 'node' && !n.lock) box(n, 1); }
     if (one && !editing && !one.lock && !one.hid && (!busy || drag.type === 'resize')) {
-        if (one.t === 'node') HANDLES.forEach(([k, a, b]) => {
+        if (one.t === 'node' && one.shape !== 'legend') HANDLES.forEach(([k, a, b]) => {
             const big = isTouch ? 110 : 44, ox = isTouch ? (a * 2 - 1) * 12 : 0, oy = isTouch ? (b * 2 - 1) * 12 : 0;
             if ((one.shape === 'text' && a === .5) || ((a === .5 && one.w * view.z < big) || (b === .5 && one.h * view.z < big))) return;
             out.push(s('g', { 'data-h': k, style: `cursor:${{ nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' }[k]}-resize` },
@@ -657,8 +667,9 @@ function paintUi() {
 }
 
 // ===================== История и сохранение =====================
-const snap = () => JSON.stringify({ bg: doc.bg, items: doc.items });
+const snap = () => JSON.stringify({ bg: doc.bg, items: doc.items, kinds: doc.kinds });
 function commit(noPanel) {
+    LK.sync();
     const now = snap();
     if (now !== snapNow) {
         hist.push(snapNow);
@@ -678,6 +689,7 @@ function travel(from, to) {
     snapNow = from.pop();
     const d = JSON.parse(snapNow);
     doc.bg = d.bg; doc.items = d.items;
+    if (d.kinds) doc.kinds = d.kinds; else delete doc.kinds;
     sel = new Set([...sel].filter(byId));
     hover = null;
     scheduleSave(); syncTop(); render(); renderPanel();
@@ -998,7 +1010,7 @@ cv.addEventListener('pointermove', ev => {
     render();
 });
 let penStyle = {}, edgeStyle = {};
-const lastEdgeStyle = () => ({ ...edgeStyle });
+const lastEdgeStyle = () => LK.fresh({ ...edgeStyle });
 function resize(d, p, ev) {
     const n = byId(d.o.id), o = d.o, k = d.k, min = 12;
     let x = o.x, y = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
@@ -1231,6 +1243,7 @@ function paintStyle(i) {
     if (i.fix) i.fix = brush.fix || i.fs;
     if (i.t !== 'node' && i.stroke === 'none') i.stroke = 'auto';
     if (i.t === 'edge' && i.mode === 'elbow') delete i.bend;
+    if (i.t !== 'node' && brush.t === i.t) LK.copyStyle(brush, i);
     fitText(i);
     commit();
 }
@@ -1401,9 +1414,11 @@ function swatches(value, set, extra) {
         ...COLORS.map(c => h('button', { class: 'sw' + (value === c ? ' on' : ''), style: 'background:' + c, title: c, 'aria-label': 'Цвет ' + c, onclick: () => pick(c) })),
         h('label', { class: 'sw more' + (!any && value ? ' on' : ''), title: 'Другой цвет' }, h('input', { type: 'color', 'aria-label': 'Другой цвет', value: /^#[0-9a-f]{6}$/i.test(value) ? value : '#2557c9', oninput: e => { set(e.target.value); render(); }, onchange: () => commit() })));
 }
-function range(label, value, min, max, step, set, fmt) {
-    const v = h('span', { class: 'val' }, fmt ? fmt(value) : String(value));
-    return h('div', { class: 'row' }, h('label', {}, label), h('input', { type: 'range', min, max, step, value, 'aria-label': label, oninput: e => { set(+e.target.value); v.textContent = fmt ? fmt(+e.target.value) : e.target.value; render(); }, onchange: () => commit(true) }), v);
+function range(label, value, min, max, step, set, fmt, hard = max) { // hard — сколько можно вписать числом, если больше, чем у ползунка
+    const num = TL.number(label, value, min, hard, step, set, v => { bar.value = v; }), unit = fmt && fmt(0).replace(/^0/, '');
+    const bar = h('input', { type: 'range', min, max, step, value, 'aria-label': label, oninput: e => { set(+e.target.value); num.value = e.target.value; render(); }, onchange: () => commit(true) });
+    num.addEventListener('input', () => { if (num.value !== '') bar.value = num.value; });
+    return h('div', { class: 'row' }, h('label', {}, label), bar, num, unit && h('span', { class: 'note' }, unit));
 }
 function choice(label, value, opts, set) {
     return h('div', { class: 'row' }, h('label', {}, label), h('select', { 'aria-label': label, onchange: e => { set(e.target.value); commit(); } }, ...Object.entries(opts).map(([k, n]) => h('option', { value: k, selected: k === value }, n))));
@@ -1439,6 +1454,7 @@ function propsPanel() {
         h('h3', {}, 'Фон схемы'), swatches(doc.bg, v => { doc.bg = v; }, ['none']),
         doc.items.length > 0 && h('h3', {}, 'Показ по шагам'),
         doc.items.length > 0 && h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { autoSteps().forEach((v, i) => { if (v) i.st = v; else delete i.st; }); commit(); toast('Шаги расставлены. Номер меняется в свойствах элемента'); } }, 'Расставить шаги'), doc.items.some(i => i.st) && h('button', { class: 'btn', onclick: () => { doc.items.forEach(i => delete i.st); commit(); } }, 'Сбросить')),
+        ...LK.basePanel(),
         h('p', { class: 'note', style: 'margin-top:14px' }, 'Нажмите на элемент, чтобы изменить его. Двойной щелчок по полотну ставит блок, двойной щелчок по блоку или стрелке меняет текст.'),
         h('p', { class: 'note', style: 'margin-top:10px' }, 'Схема сама сохраняется в этом браузере. Чтобы открывать её с других устройств, нажмите «В аккаунт» наверху или скачайте файл схемы.')
     ].filter(Boolean);
@@ -1451,16 +1467,18 @@ function propsPanel() {
     if (nodes.length && nodes.every(n => TL.forms().includes(n.shape))) out.push(choice('Форма', nodes[0].shape, Object.fromEntries(TL.forms().map(k => [k, SHAPES[k]])), v => nodes.forEach(n => { n.shape = v; fitText(n); })));
     if (one && one.t === 'node' && !['flag', 'frame', 'text'].includes(one.shape)) {
         out.push(h('div', { class: 'row' }, h('label', {}, 'Картинка'), h('button', { class: 'btn', onclick: () => { imgFor = one.id; $('imgFile').click(); } }, one.img ? 'Заменить' : 'Вставить'), one.img && one.shape !== 'image' && h('button', { class: 'btn', onclick: () => { delete one.img; commit(); } }, 'Убрать')));
-        if (one.shape === 'image') out.push(choice('Вид', one.fit, { contain: 'Целиком', cover: 'Заполнить', circle: 'Круг' }, v => { one.fit = v; }));
+        if (one.shape === 'image') out.push(h('button', { class: 'btn', title: 'Растянуть, убрать вниз и закрепить: дальше рисовать по этой картинке, как по карте', onclick: () => LK.makeBase(one) }, 'Сделать подложкой'), choice('Вид', one.fit, { contain: 'Целиком', cover: 'Заполнить', circle: 'Круг' }, v => { one.fit = v; }));
     }
     const pics = nodes.filter(n => n.img && n.shape !== 'flag');
     if (pics.length && pics.length === nodes.length) out.push(h('div', { class: 'row' }, h('label', {}, 'Поворот'), h('button', { class: 'btn' + (pics.every(n => n.flip) ? ' on' : ''), onclick: () => { pics.forEach(n => { if (n.flip) delete n.flip; else n.flip = true; }); commit(); } }, ph('flip-horizontal'), 'Отразить')),
         h('h3', {}, 'Цвет значка или картинки'), swatches(pics[0].tint || 'none', v => pics.forEach(n => { if (v === 'none') delete n.tint; else n.tint = v; }), ['none']));
     if (one && one.shape === 'flag') out.push(...flagPanel(one));
+    if (nodes.length) out.push(...TL.sizePanel(nodes));
     if (nodes.length) out.push(h('h3', {}, 'Заливка'), swatches(nodes[0].fill, all(nodes, 'fill'), ['auto', 'none']));
+    if (edges.length && edges.length === L.length) out.push(...LK.kindPanel(edges));
     if (edges.length) {
-        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'straight') delete e.m; if (k === 'fat') e.sw = Math.max(e.sw, 3); }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
-            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; const { fa, fb } = e; delete e.fa; delete e.fb; if (fb) e.fa = true; if (fa) e.fb = true; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
+        out.push(h('h3', {}, 'Стрелка'), h('div', { class: 'row' }, ...[['straight', 'line-segment', 'Прямая'], ['curve', 'bezier-curve', 'Изогнутая'], ['elbow', 'steps', 'Ломаная'], ['fat', 'arrow-fat-up', 'Широкая, наступление']].map(([k, ic, t]) => ib(ic, t, () => { edges.forEach(e => { e.mode = k; if (k === 'straight' || k === 'elbow') delete e.bend; if (k === 'straight') delete e.m; if (k === 'fat') { e.sw = Math.max(e.sw, 3); delete e.look; } }); if (k !== 'fat') edgeStyle.mode = k; commit(); }, edges.every(e => e.mode === k))),
+            ib('swap', 'Развернуть', () => { edges.forEach(e => { [e.a, e.b] = [e.b, e.a]; if (e.mt != null) e.mt = 1 - e.mt; const { fa, fb } = e; delete e.fa; delete e.fb; if (fb) e.fa = true; if (fa) e.fb = true; e.lt = 1 - e.lt; if (e.bend) e.bend = { t: 1 - e.bend.t, d: -e.bend.d }; if (e.k != null) e.k = 1 - e.k; }); commit(); })));
         if (edges.some(e => e.mode !== 'fat')) out.push(choice('Начало', edges[0].hA, HEADS, v => { all(edges, 'hA')(v); edgeStyle.hA = v; }));
     }
     const thin = lines.filter(e => e.mode !== 'fat');
@@ -1473,16 +1491,16 @@ function propsPanel() {
         h('label', { class: 'ck', title: 'Точка стоит там, где её поставили, и ни к чему не цепляется' }, h('input', { type: 'checkbox', checked: edges.every(is), onchange: ev => { edges.forEach(e => freeEnd(e, k, ev.target.checked)); commit(); } }), n))));
     const remember = (k, v) => { if (lines.length && lines.every(i => i.t === 'pen')) penStyle[k] = v; else if (edges.length && edges.every(e => e.mode !== 'fat')) edgeStyle[k] = v; };
     out.push(h('h3', {}, lines.length ? 'Линия' : 'Контур'), swatches(F.stroke, v => { all(L, 'stroke')(v); if (v !== 'none') remember('stroke', v); }, nodes.length ? ['auto', 'none'] : ['auto']));
-    out.push(range('Толщина', F.sw, nodes.length ? 0 : 1, 16, .5, v => { all(L, 'sw')(v); remember('sw', v); }));
-    if (!L.every(i => i.mode === 'fat')) out.push(choice('Штрих', F.dash, DASH, v => { all(L, 'dash')(v); remember('dash', v); }));
+    out.push(range('Толщина', F.sw, nodes.length ? 0 : 1, 16, .5, v => { all(L, 'sw')(v); remember('sw', v); }, null, 40));
+    if (lines.length === L.length) out.push(...LK.lookPanel(lines, edges));
+    else if (!L.every(i => i.mode === 'fat')) out.push(choice('Штрих', F.dash, DASH, v => { all(L, 'dash')(v); remember('dash', v); }));
     if (texts.length) {
         const T = texts[0], tg = k => () => { all(texts, k)(!T[k]); commit(); };
-        out.push(h('h3', {}, 'Шрифт'), range('Размер', T.fs, 8, 96, 1, all(texts, 'fs')), h('div', { class: 'row' },
+        out.push(h('h3', {}, 'Шрифт'), range('Размер', T.fix || T.fs, 8, 96, 1, TL.fontSize(texts, all(texts, 'fs')), null, 200), h('div', { class: 'row' },
             h('select', { 'aria-label': 'Шрифт', onchange: e => { all(texts, 'font')(e.target.value); commit(); } }, ...[['sans', 'Обычный'], ['serif', 'С засечками'], ['mono', 'Печатный']].map(([k, n]) => h('option', { value: k, selected: T.font === k }, n))),
             ib('text-b', 'Жирный', tg('bo'), T.bo), ib('text-italic', 'Курсив', tg('it'), T.it)));
-        if (nodes.length) out.push(h('div', { class: 'row' }, ...[['l', 'text-align-left', 'Влево'], ['c', 'text-align-center', 'По центру'], ['r', 'text-align-right', 'Вправо']].map(([k, ic, t]) => ib(ic, t, () => { all(nodes, 'al')(k); commit(); }, nodes[0].al === k))), ...TL.panel(nodes));
         out.push(swatches(T.color, all(texts, 'color'), ['auto']));
-        if (edges.length && !nodes.length) out.push(...TL.edgePanel(edges));
+        if (nodes.length) out.push(h('div', { class: 'row' }, ...[['l', 'text-align-left', 'Влево'], ['c', 'text-align-center', 'По центру'], ['r', 'text-align-right', 'Вправо']].map(([k, ic, t]) => ib(ic, t, () => { all(nodes, 'al')(k); commit(); }, nodes[0].al === k))), ...TL.panel(nodes));
     }
     out.push(h('h3', {}, 'Прозрачность'), range('Видимость', Math.round(F.op * 100), 5, 100, 5, v => all(L, 'op')(v / 100), v => v + '%'));
     out.push(h('h3', {}, 'Показ по шагам'), h('div', { class: 'row' }, h('label', {}, 'Шаг'), h('input', { class: 'fld', type: 'number', min: 0, max: 999, value: F.st || '', placeholder: 'сразу', 'aria-label': 'Шаг показа', onchange: e => { const v = clamp(Math.round(+e.target.value) || 0, 0, 999); L.forEach(i => { if (v) i.st = v; else delete i.st; }); commit(); } })));
@@ -1508,7 +1526,7 @@ function menu(btn, items) { const r = (btn || $('tools')).getBoundingClientRect(
 document.addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
 function ctxMenu(x, y) {
     if (!sel.size) return menuAt(x, y, [['selection-all', 'Выделить всё', act.all, 'Ctrl+A'], ['corners-out', 'Показать всё', fit, '0']]);
-    menuAt(x, y, [['copy', 'Дублировать', act.dup, 'Ctrl+D'], sel.size > 1 && ['link-simple', 'Сгруппировать', act.group, 'Ctrl+G'], selected().some(i => i.g) && ['link-break', 'Разгруппировать', act.ungroup], '-', ['arrow-line-up', 'На передний план', act.front], ['arrow-line-down', 'На задний план', act.back], ['lock-simple', 'Закрепить', act.lock], '-', ['download-simple', 'Скачать выделенное (PNG)', () => exportPng(2, true)], ['trash', 'Удалить', act.del, 'Del']]);
+    menuAt(x, y, [['copy', 'Дублировать', act.dup, 'Ctrl+D'], sel.size > 1 && ['link-simple', 'Сгруппировать', act.group, 'Ctrl+G'], selected().some(i => i.g) && ['link-break', 'Разгруппировать', act.ungroup], '-', ['arrow-line-up', 'На передний план', act.front], ['arrow-line-down', 'На задний план', act.back], ['lock-simple', 'Закрепить', act.lock], sel.size === 1 && selected()[0].shape === 'image' && ['map-trifold', 'Сделать подложкой', () => LK.makeBase(selected()[0])], '-', ['download-simple', 'Скачать выделенное (PNG)', () => TL.openDownload(true)], ['trash', 'Удалить', act.del, 'Del']]);
 }
 function dialog(title, w) {
     const D = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onpointerdown: e => { if (e.target === D) D.remove(); } });
@@ -1566,7 +1584,7 @@ async function openMine() {
     });
 }
 function openHelp() {
-    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Панель над выделенным', 'ставит блоки в ряд и столбец, делает их одного размера, выпрямляет стрелки, двигает текст в блоке'], ['В заготовку', 'запоминает размер и вид блока: новые блоки получаются такими же'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['В аккаунт', 'схема откроется с любого устройства и будет сохраняться сама. После этого кнопка «Поделиться» даёт ссылку, галерею и код для вики'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
+    const K = [['Двойной щелчок', 'по пустому месту: новый блок, по блоку или стрелке: текст'], ['Синяя точка у блока', 'потяните к другому блоку, чтобы провести стрелку, или нажмите, чтобы добавить соединённый блок'], ['Жёлтая точка', 'изгибает стрелку. Подпись тоже можно двигать вдоль линии'], ['Tab', 'новый соединённый блок'], ['Enter / Shift+Enter', 'закончить текст / новая строка'], ['Колесо мыши', 'масштаб'], ['Правая кнопка мыши', 'зажмите и ведите, чтобы двигать схему. Просто нажатие открывает меню'], ['Пробел или колесо', 'тоже двигают схему, если зажать'], ['Ctrl+Z / Ctrl+Y', 'отменить / повторить'], ['Ctrl+C, Ctrl+V', 'копировать и вставить, в том числе картинку из буфера'], ['Alt при перетаскивании', 'сделать копию'], ['Ctrl при перетаскивании', 'без привязки'], ['Shift', 'выделить несколько, двигать по прямой'], ['Ctrl+G / Ctrl+Shift+G', 'сгруппировать / разгруппировать'], ['[ и ]', 'слой ниже / выше'], ['Панель над выделенным', 'ставит блоки в ряд и столбец, делает их одного размера, выпрямляет стрелки, двигает текст в блоке'], ['В заготовку', 'запоминает размер и вид блока: новые блоки получаются такими же'], ['Вид связи', 'союз, война, торговля: выбирается в свойствах стрелки. Меняете вид, и меняются все такие стрелки. Условные знаки собираются сами'], ['Сделать подложкой', 'кладёт карту вниз и закрепляет, чтобы рисовать по ней'], ['Показ', 'элементы появляются по очереди. Дальше: щелчок, пробел или стрелка. Номер шага задаётся в свойствах'], ['В аккаунт', 'схема откроется с любого устройства и будет сохраняться сама. После этого кнопка «Поделиться» даёт ссылку, галерею и код для вики'], ['На телефоне', 'один палец двигает полотно, два меняют масштаб']];
     dialog('Как пользоваться', 600).append(h('p', { class: 'note', style: 'margin-bottom:12px' }, h('a', { href: '/diagram/guide/', target: '_blank', rel: 'noopener', style: 'text-decoration:underline' }, 'Гайд: 14 схем по шагам с картинками')), h('table', { class: 'keys' }, h('tbody', {}, ...K.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))))));
 }
 
@@ -1585,13 +1603,13 @@ function buildSvg(d, imgs, o) {
         return { svg, w, h: H };
     } finally { doc = keep; }
 }
-function preview(d, imgs) { const { svg } = buildSvg(d, imgs || {}, { pad: 16 }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
+function preview(d, imgs, clear) { const { svg } = buildSvg(d, imgs || {}, { pad: 16, clear }); svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; }
 const fileName = ext => (doc.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'схема') + ext;
 function download(blob, name) { const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); }
-let clearBg = false;
-const svgText = only => { const r = buildSvg(doc, images, { pad: 24, clear: clearBg, only }); return { ...r, text: new XMLSerializer().serializeToString(r.svg) }; };
-async function pngBlob(scale, onlySel) {
-    const r = svgText(onlySel ? new Set(sel) : null);
+// v — вариант для скачивания { bg, clear, tag } из TL.openDownload; без него — как на экране
+const svgText = (onlySel, v) => { const r = buildSvg(v ? { ...doc, bg: v.bg } : doc, images, { pad: 24, clear: !!v && v.clear, only: onlySel ? new Set(sel) : null }); return { ...r, text: new XMLSerializer().serializeToString(r.svg) }; };
+async function pngBlob(scale, onlySel, v) {
+    const r = svgText(onlySel, v);
     let k = Math.min(scale, 12000 / r.w, 12000 / r.h, Math.sqrt((isTouch ? 16e6 : 6e7) / (r.w * r.h)));
     const url = URL.createObjectURL(new Blob([r.text], { type: 'image/svg+xml' })), im = new Image();
     try {
@@ -1609,9 +1627,9 @@ async function pngBlob(scale, onlySel) {
     } finally { URL.revokeObjectURL(url); }
 }
 const empty = () => { if (doc.items.length) return false; toast('Схема пока пустая', true); return true; };
-async function exportPng(scale, onlySel) {
+async function exportPng(scale, onlySel, v) {
     if (empty()) return;
-    try { download(await pngBlob(scale, onlySel), fileName('.png')); } catch (e) { console.error(e); toast('Не получилось сделать PNG. Попробуйте SVG', true); }
+    try { download(await pngBlob(scale, onlySel, v), fileName((v && v.tag ? ` (${v.tag})` : '') + '.png')); } catch (e) { console.error(e); toast('Не получилось сделать PNG. Попробуйте SVG', true); }
 }
 function saveFile() {
     const used = {};
@@ -1628,11 +1646,7 @@ async function openFile(f) {
     } catch (e) { toast('Это не файл схемы', true); }
 }
 $('docFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
-$('expBtn').addEventListener('click', e => menu(e.currentTarget, [
-    ['image', 'Картинка PNG', () => exportPng(2)], ['image', 'PNG большого размера', () => exportPng(4)], ['file-svg', 'Вектор SVG', () => { if (!empty()) download(new Blob([svgText().text], { type: 'image/svg+xml' }), fileName('.svg')); }],
-    window.ClipboardItem && ['clipboard', 'Скопировать как картинку', async () => { if (empty()) return; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2) })]); toast('Картинка скопирована'); } catch (err) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }],
-    window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && ['film-strip', 'Видео показа по шагам', () => openShow(true)],
-    [clearBg ? 'check-square' : 'square', 'Прозрачный фон', () => { clearBg = !clearBg; toast(clearBg ? 'Скачивание без фона включено' : 'Скачивание с фоном'); }], '-', ['file-arrow-down', 'Файл схемы (открыть потом)', () => { if (!empty()) saveFile(); }]]));
+$('expBtn').addEventListener('click', () => TL.openDownload());
 $('fileBtn').addEventListener('click', e => menu(e.currentTarget, [['file-plus', 'Новая схема', () => newDoc(blank())], ['folder-open', 'Мои схемы', openMine], ['images', 'Галерея схем', openGallery], [synced() ? 'share-network' : 'cloud-arrow-up', synced() ? 'Поделиться' : 'Сохранить в аккаунт', toAccount], '-', ['copy', 'Сделать копию схемы', () => newDoc({ ...JSON.parse(JSON.stringify(doc)), name: (doc.name + ' (копия)').slice(0, 80) }, { ...images })], ['bookmark-simple', 'Сохранить как шаблон', TL.saveTemplate], ['file-arrow-up', 'Открыть файл схемы', () => $('docFile').click()], ['file-arrow-down', 'Скачать файл схемы', () => { if (!empty()) saveFile(); }], ...(narrow.matches ? ['-', ['book-open', 'Гайд', () => window.open('/diagram/guide/', '_blank', 'noopener')], ['question', 'Подсказки', openHelp]] : [])]));
 $('tplBtn').addEventListener('click', openTemplates);
 $('undoBtn').addEventListener('click', undo);
@@ -1930,7 +1944,7 @@ $('galBtn').addEventListener('click', openGallery);
 // ===================== Показ по шагам и видео =====================
 // Порядок, если шаги не расставлены вручную: блоки по направлению схемы, рамки и закреплённый фон сразу
 function autoSteps() {
-    const m = new Map(), list = doc.items.filter(i => !i.hid), nodes = list.filter(i => i.t === 'node' && i.shape !== 'frame' && !i.lock);
+    const m = new Map(), list = doc.items.filter(i => !i.hid), nodes = list.filter(i => i.t === 'node' && i.shape !== 'frame' && i.shape !== 'legend' && !i.lock);
     let n = 0;
     if (nodes.length) {
         const b = bounds(nodes), wide = b.x2 - b.x > (b.y2 - b.y) * 1.8, c = i => { const q = center(i); return wide ? [q.x, q.y] : [q.y, q.x]; };
@@ -1956,7 +1970,7 @@ function showSteps() {
     return { list, m, total: used.length };
 }
 // Каждый элемент заранее рисуется в свою картинку, кадр собирается из них
-async function showLayers(W, H, foot) {
+async function showLayers(W, H, foot, bg) {
     const { list, m, total } = showSteps(), b = bounds(list, true), p = Math.min(W, H) * .06, k = Math.min((W - p * 2) / (b.x2 - b.x || 1), (H - foot - p * 2) / (b.y2 - b.y || 1), 3 * Math.max(1, W / 1920));
     const ox = W / 2 - (b.x + b.x2) / 2 * k, oy = (H - foot) / 2 - (b.y + b.y2) / 2 * k, urls = [];
     const raster = async (el, q, wait) => {
@@ -1972,14 +1986,14 @@ async function showLayers(W, H, foot) {
     };
     try {
         const layers = await Promise.all(list.map(async i => {
-            const ctx = { bg: bgColor(), img: z => images[z], pre: 's' + uid() + '-', clear: doc.bg === 'none' }, q = boxOf(i, true), step = m.get(i);
+            const ctx = { bg: bg || bgColor(), img: z => images[z], pre: 's' + uid() + '-', clear: !bg && doc.bg === 'none' }, q = boxOf(i, true), step = m.get(i);
             q.x -= 6; q.y -= 6; q.x2 += 6; q.y2 += 6;
             if (i.t === 'node') {
                 const el = drawNode(i, ctx);
                 el.setAttribute('transform', `translate(${i.x} ${i.y})`);
                 return { step, node: true, ...await raster(el, q, !!i.img) };
             }
-            const P = geomOf(i).pts, w = (i.mode === 'fat' ? fatW(i) * 2.2 : Math.max(i.sw, headLen(i.sw)) * 1.3) * k, out = { step, path: P.map(z => [(z.x - q.x) * k, (z.y - q.y) * k]), len: lengths(P).pop() * k, w, ...await raster(drawLine({ ...i, text: '' }, P, ctx), q) };
+            const P = geomOf(i).pts, w = LK.reach(i, (i.mode === 'fat' ? fatW(i) * 2.2 : Math.max(i.sw, headLen(i.sw)) * 1.3) / 2) * 2 * k, out = { step, path: P.map(z => [(z.x - q.x) * k, (z.y - q.y) * k]), len: lengths(P).pop() * k, w, ...await raster(drawLine({ ...i, text: '' }, P, ctx), q) };
             if (i.text) { const l = labelBox(i, P, lengths(P)); out.label = await raster(drawLine(i, P, ctx), { x: l.x - 2, y: l.y - 1, x2: l.x + l.w + 2, y2: l.y + l.h + 1 }); }
             return out;
         }));
@@ -2020,7 +2034,7 @@ function showFrame(g, L, n, t, bg) {
     g.globalAlpha = 1;
 }
 let showing = false;
-async function openShow(record) {
+async function openShow(record, v) {
     if (showing || empty()) return;
     if (!doc.items.some(i => !i.hid)) return toast('Все элементы скрыты', true);
     showing = true;
@@ -2028,7 +2042,7 @@ async function openShow(record) {
     const c = h('canvas'), num = h('span', { class: 'val', style: 'width:auto;min-width:46px;text-align:center' }), auto = h('button', { class: 'btn', title: 'Листать само', 'aria-label': 'Листать само', onclick: () => { play = !play; if (play && n >= total) go(0); sync(); } }), bar = h('div', { class: 'bar' });
     const D = h('div', { class: 'show', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Показ схемы' }, c, bar);
     let n = 0, t0 = 0, play = !!record, alive = true, rec = null, kept = true, L = [], total = 0;
-    const bg = bgColor(), g = c.getContext('2d'), W = record ? 1920 : Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)), H = record ? 1080 : Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
+    const bg = v ? v.bg : bgColor(), g = c.getContext('2d'), W = record ? 1920 : Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)), H = record ? 1080 : Math.round(innerHeight * Math.min(2, devicePixelRatio || 1));
     c.width = W; c.height = H;
     D.style.background = bg;
     const go = k => { n = clamp(k, 0, total); t0 = performance.now(); sync(); };
@@ -2063,7 +2077,7 @@ async function openShow(record) {
         c.addEventListener('click', next);
         if (D.requestFullscreen) D.requestFullscreen().catch(() => {});
     }
-    try { ({ layers: L, total } = await showLayers(W, H, record ? 0 : 40 * H / innerHeight)); } catch (e) { console.error(e); close(); return toast('Не получилось подготовить показ', true); }
+    try { ({ layers: L, total } = await showLayers(W, H, record ? 0 : 40 * H / innerHeight, v && v.bg)); } catch (e) { console.error(e); close(); return toast('Не получилось подготовить показ', true); }
     if (!alive) return;
     const chunks = [];
     let endAt = 0;
@@ -2074,7 +2088,7 @@ async function openShow(record) {
             rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 });
             rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
             rec.onerror = () => { close(); toast('Запись видео прервалась', true); };
-            rec.onstop = () => { if (!kept) return; close(); if (chunks.length) { download(new Blob(chunks, { type: type.split(';')[0] }), fileName(type.includes('mp4') ? '.mp4' : '.webm')); toast('Видео готово'); } else toast('Не получилось записать видео', true); };
+            rec.onstop = () => { if (!kept) return; close(); if (chunks.length) { download(new Blob(chunks, { type: type.split(';')[0] }), fileName((v && v.tag ? ` (${v.tag})` : '') + (type.includes('mp4') ? '.mp4' : '.webm'))); toast('Видео готово'); if (v && v.then) setTimeout(v.then, 400); } else toast('Не получилось записать видео', true); };
             rec.start(1000);
         } catch (e) { console.error(e); close(); return toast('Этот браузер не умеет записывать видео', true); }
     }

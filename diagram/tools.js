@@ -67,6 +67,44 @@ function shrink(n) {
         n.fs = Math.max(7, n.fs - (n.fs > 24 ? 2 : 1));
     }
 }
+// Самый крупный шрифт, при котором текст ещё помещается в блок целыми словами
+function fitFont(nodes) {
+    const { wrap, textWidth, LH } = E();
+    nodes.filter(n => n.text && forms().includes(n.shape)).forEach(n => {
+        const words = n.text.split(/\s+/), pic = n.img ? 40 : 0, b = E().textBox(n);
+        for (n.fs = 200; n.fs > 7; n.fs--) if (wrap(n, b.w).length * n.fs * LH + pic <= b.h && textWidth(n, words) <= b.w) break;
+        if (n.fix) n.fix = n.fs;
+    });
+    E().commit();
+}
+// Размер шрифта: блок подстраивается от исходного размера, а не растёт с каждой набранной цифрой. Длинное слово раздвигает блок, а не рвётся
+function fontSize(items, set) {
+    const base = items.filter(n => n.t === 'node' && !n.fix && forms().includes(n.shape)).map(n => ({ n, x: n.x, w: n.w, h: n.h }));
+    return v => {
+        base.forEach(({ n, x, w, h }) => {
+            n.x = x; n.w = w; n.h = h;
+            const need = E().textWidth({ ...n, fs: v }, n.text.split(/\s+/)) + 1, have = E().textBox(n).w;
+            if (need > have) { n.w = Math.ceil(w * need / have); while (E().textBox(n).w > need + 8 && n.w > w) n.w -= 4; n.x = x + (w - n.w) / 2; }
+        });
+        set(v);
+    };
+}
+// Поле с числом: сразу видно на схеме, в историю попадает после Enter, стрелок вверх и вниз или ухода из поля
+function number(label, value, min, max, step, set, done) {
+    const el = E().h('input', { class: 'fld dt-num', type: 'number', min, max, step, value, 'aria-label': label, title: label,
+        oninput: e => { const v = +e.target.value; if (e.target.value !== '' && v >= min && v <= max) { set(v); E().render(); } },
+        onchange: e => { const v = e.target.value === '' ? +value : clamp(+e.target.value || 0, min, max); value = v; e.target.value = v; set(v); if (done) done(v); E().commit(true); } });
+    return el;
+}
+function sizePanel(nodes) {
+    const { h, LH } = E(), L = nodes.filter(n => n.shape !== 'text' && n.shape !== 'legend'), pic = n => n.shape === 'image' || n.shape === 'flag';
+    if (!L.length || L.length !== nodes.length) return [];
+    const v = n => Math.round(n * 10) / 10, sync = () => { W.value = v(L[0].w); H.value = v(L[0].h); };
+    const set = (k, o) => q => L.forEach(n => { const z = q / n[k]; if (pic(n)) n[o] = Math.max(8, n[o] * z); n[k] = q; }); // картинка и флаг не искажаются
+    const done = () => { L.forEach(n => E().fitText(n)); sync(); };
+    const W = number('Ширина', v(L[0].w), 12, 20000, 1, set('w', 'h'), done), H = number('Высота', v(L[0].h), 12, 20000, 1, set('h', 'w'), done);
+    return [h('div', { class: 'row' }, h('label', {}, 'Размер'), W, h('span', { class: 'note' }, '×'), H)];
+}
 function fixed(nodes, on) { nodes.forEach(n => { if (on) n.fix = n.fs; else { n.fs = n.fix || n.fs; delete n.fix; } E().fitText(n); }); }
 
 // ===================== Свои заготовки блоков =====================
@@ -311,16 +349,22 @@ function straightRun(P, L, d, need) {
     const here = runs.find(r => d >= r[0] && d <= r[1]);
     return here && here[1] - here[0] >= need ? here : runs.reduce((a, b) => b[1] - b[0] > a[1] - a[0] ? b : a);
 }
+// Толщина широкой стрелки: «Удар» и широкие виды из looks.js. У тонкой нет
+function thick(e, T) {
+    if (e.mode !== 'fat') return E().wide ? E().wide(e, T) : null;
+    const w = E().fatW(e), hl = Math.min(w * 1.5, T * .5);
+    return { hl, half: s => w * (.34 + .16 * clamp(s / (T - hl || 1), 0, 1)) };
+}
 function along(e, P, L) {
-    const { textWidth, fatW, headTrim, at } = E(), T = L[L.length - 1], fat = e.mode === 'fat', text = e.text.replace(/\s*\n\s*/g, ' ').trim();
-    const w = fat ? fatW(e) : 0, hl = fat ? Math.min(w * 1.5, T * .5) : 0, wide = q => textWidth({ ...e, fs: q }, [text]);
-    let lo = fat ? 5 : headTrim(e.hA || 'none', e.sw) + 5, hi = fat ? T - hl * .72 : T - headTrim(e.hB || 'none', e.sw) - 5;
+    const { textWidth, headTrim, at } = E(), T = L[L.length - 1], B = thick(e, T), text = e.text.replace(/\s*\n\s*/g, ' ').trim();
+    const wide = q => textWidth({ ...e, fs: q }, [text]);
+    let lo = B ? 5 : headTrim(e.hA || 'none', e.sw) + 5, hi = B ? T - B.hl * .72 - 2 : T - headTrim(e.hB || 'none', e.sw) - 5;
     if (e.mode === 'elbow') { const r = straightRun(P, L, T * e.lt, wide(e.fs) + 8); lo = Math.max(lo, r[0] + 3); hi = Math.min(hi, r[1] - 3); }
     let fs = e.fs, out = text, c = 0, tw = 0;
     for (;; fs -= fs > 24 ? 2 : 1) {
         tw = wide(fs); c = clamp(T * e.lt, Math.min((lo + hi) / 2, lo + tw / 2), Math.max((lo + hi) / 2, hi - tw / 2));
         // у хвоста широкая стрелка тоньше: меряем тело там, где начинается подпись
-        const room = fat ? 2 * w * (.34 + .16 * clamp((c - tw / 2) / (T - hl || 1), 0, 1)) : Infinity;
+        const room = B ? 2 * B.half(Math.max(0, c - tw / 2)) : Infinity;
         if ((tw <= hi - lo && fs * .98 <= room) || fs <= 7) break;
     }
     fs = Math.max(fs, 6);
@@ -340,12 +384,12 @@ function alongBox(e, P, L) {
     return o;
 }
 function drawAlong(e, P, L, color, ctx, bg) {
-    const { s, ink, contrast, FONTS, toD } = E(), A = along(e, P, L), fat = e.mode === 'fat', c = ink(e.color, fat ? color : ctx.bg), id = (ctx.pre || 'a-') + e.id + '-t', g = s('g', { 'data-label': 1 });
+    const { s, ink, contrast, FONTS, toD } = E(), A = along(e, P, L), fat = !!thick(e, L[L.length - 1]), c = ink(e.color, fat ? color : ctx.bg), id = (ctx.pre || 'a-') + e.id + '-t', g = s('g', { 'data-label': 1 });
     // обводку букв рисуем отдельным слоем снизу: на кривой каждая буква иначе закрывает соседнюю
     const text = o => { const t = s('text', { 'font-family': FONTS[e.font || 'sans'], 'font-size': A.fs, 'font-weight': e.bo ? 'bold' : null, 'font-style': e.it ? 'italic' : null, 'text-anchor': 'middle', ...o }), p = s('textPath', { href: '#' + id, startOffset: R(A.at * 100) + '%' }); p.textContent = A.text; t.append(p); return t; };
     const axis = o => s('path', { d: toD(A.pts.map(q => ({ x: q.cx, y: q.cy }))), fill: 'none', ...o });
     g.append(s('path', { id, d: 'M' + A.pts.map(q => R(q.x) + ' ' + R(q.y)).join('L'), fill: 'none' }), axis({ stroke: 'transparent', 'stroke-width': R(A.fs * 1.2), 'data-hit': 1 }));
-    if (!fat && !ctx.clear) g.append(axis({ stroke: bg, 'stroke-width': R(Math.max(A.fs * 1.15, e.sw + 4)) }));
+    if (!fat && !ctx.clear) g.append(axis({ stroke: bg, 'stroke-width': R(Math.max(A.fs * 1.15, e.sw + 4, e.look && E().reach ? E().reach({ sw: e.sw, look: e.look }, 0) * 2 : 0)) }));
     if (!fat && ctx.clear) g.append(text({ fill: contrast(c), stroke: contrast(c), 'stroke-width': R(Math.max(3, A.fs * .25)), 'stroke-linejoin': 'round' }));
     g.append(text({ fill: c }));
     return g;
@@ -364,7 +408,7 @@ function drawBar() {
     const nodes = L.filter(i => i.t === 'node'), edges = L.filter(i => i.t === 'edge'), off = !L.length || busy() || L.every(i => i.lock);
     bar.style.display = off ? 'none' : '';
     if (off) return;
-    const f = forms(), one = L.length === 1 ? L[0] : null, B = nodes.filter(n => f.includes(n.shape)), T = nodes.filter(n => n.shape !== 'image' && n.shape !== 'flag' && n.shape !== 'frame');
+    const f = forms(), one = L.length === 1 ? L[0] : null, B = nodes.filter(n => f.includes(n.shape)), T = nodes.filter(n => n.shape !== 'image' && n.shape !== 'flag' && n.shape !== 'frame' && n.shape !== 'legend');
     const key = L.length + '|' + L.map(i => [i.id, i.al, i.va, i.t === 'edge' && i.mode, i.lm, i.text ? 1 : 0].join()).join(';');
     if (key !== barKey) {
         barKey = key;
@@ -376,8 +420,10 @@ function drawBar() {
             out.push(...[['l', 'left', 'влево'], ['c', 'center', 'по центру'], ['r', 'right', 'вправо']].map(([v, ic, t]) => b('text-align-' + ic, 'Текст ' + t, set('al', v), T.every(n => n.al === v))));
             if (B.length === T.length) out.push(sep(), ...[['t', 'align-top', 'к верху блока'], ['', 'align-center-vertical', 'посередине блока'], ['b', 'align-bottom', 'к низу блока']].map(([v, ic, t]) => b(ic, 'Текст ' + t, set('va', v), T.every(n => (n.va || '') === v))));
         }
+        if (B.length === nodes.length && B.some(n => n.text)) out.push(sep(), b('', 'Подобрать самый крупный шрифт, который помещается в блок', () => fitFont(B), 0, 'Вписать'));
         if (one && B.length) out.push(sep(), b('bookmark-simple', 'Запомнить размер и вид: новые блоки будут такими же', () => makeBlock(one), 0, 'В заготовку'));
         if (one && nodes.length && one.shape !== 'frame') out.push(b('crosshair-simple', 'Поставить по центру связанных блоков или ряда под ним', () => centerOver(one)));
+        if (one && one.shape === 'image' && E().makeBase) out.push(b('', 'Растянуть, убрать вниз и закрепить: дальше рисовать по этой картинке, как по карте', () => E().makeBase(one), 0, 'Сделать подложкой'));
         if (edges.length && !nodes.length) out.push(b('', 'Ровная стрелка из центра стороны', () => straighten(edges), 0, 'Выпрямить'), b('', 'Изгиб и подпись ровно посередине', () => middle(edges), 0, 'Середина'), edges.some(e => e.text) && b('', 'Подпись идёт вдоль стрелки', () => alongAll(edges, !edges.every(e => e.lm === 'along')), edges.every(e => e.lm === 'along'), 'Текст по изгибу'));
         out.push(sep(), b('copy', 'Дублировать (Ctrl+D)', act.dup), b('trash', 'Удалить (Delete)', act.del));
         bar.replaceChildren(...out.filter(Boolean));
@@ -453,6 +499,46 @@ function openFigures(btn) {
     pop.style.top = (narrow.matches ? Math.max(6, r.top - q.height - 8) : clamp(r.top - 160, 6, Math.max(6, innerHeight - q.height - 6))) + 'px';
 }
 
+// ===================== Скачивание: тема, фон, формат =====================
+// Вариант { bg, clear, tag } подменяет только фон; цвета «авто» считаются от него, заданные вручную остаются. Схема на экране не меняется
+const THEMES = { own: 'Как на схеме', light: 'Светлая', dark: 'Тёмная', both: 'Обе' }, PAPER = { light: ['#ffffff', 'светлая'], dark: ['#161616', 'тёмная'] };
+// Что заданный вручную цвет сделает невидимым на этом фоне
+function lost(bg) {
+    const { doc, lum } = E(), near = c => /^#/.test(c) && (Math.max(lum(c), lum(bg)) + .05) / (Math.min(lum(c), lum(bg)) + .05) < 1.35;
+    return doc().items.filter(i => !i.hid && (i.t !== 'node' ? near(i.stroke) : (i.text && near(i.color) && (['text', 'image', 'flag', 'frame'].includes(i.shape) || i.fill === 'none')) || (!i.img && i.shape !== 'flag' && (near(i.fill) || i.fill === 'none') && near(i.stroke)))).length;
+}
+function openDownload(only) {
+    const { h, ph, ib, dialog, doc, images, store, empty, endEdit, preview, bgColor, exportPng, svgText, pngBlob, openShow, saveFile, download, fileName, toast, plural } = E();
+    endEdit();
+    if (empty()) return;
+    let o = {};
+    try { o = JSON.parse(store.get('diagram_dl')) || {}; } catch (e) { /* испорченная запись */ }
+    if (!THEMES[o.theme]) o.theme = 'own';
+    const box = dialog(only ? 'Скачать выделенное' : 'Скачать', 560), body = h('div', {}), own = doc().bg, hand = own !== 'none' && !['#ffffff', '#161616'].includes(own.toLowerCase());
+    const kinds = () => o.theme === 'both' ? ['light', 'dark'] : [o.theme], V = k => k === 'own' ? { bg: bgColor(), clear: !!o.clear || own === 'none', tag: '' } : { bg: PAPER[k][0], clear: !!o.clear, tag: PAPER[k][1] };
+    const each = async f => { for (const k of kinds()) { await f(V(k)); if (o.theme === 'both') await new Promise(r => setTimeout(r, 350)); } };
+    const shut = () => box.parentNode.remove(), sub = v => v.tag ? ` (${v.tag})` : '';
+    const draw = () => {
+        store.set('diagram_dl', JSON.stringify({ theme: o.theme, clear: !!o.clear }));
+        const pick = (k, v) => () => { o[k] = v; draw(); }, act = (ic, t, f, off) => h('button', { class: 'btn', disabled: !!off, title: off || t, onclick: f }, ph(ic), t), both = o.theme === 'both';
+        const bad = kinds().map(k => [k, k === 'own' ? 0 : lost(PAPER[k][0])]).filter(q => q[1]);
+        body.replaceChildren(
+            h('div', { class: 'row', role: 'group', 'aria-label': 'Тема' }, h('label', {}, 'Тема'), ...Object.entries(THEMES).map(([k, t]) => h('button', { class: 'btn' + (o.theme === k ? ' on' : ''), 'aria-pressed': o.theme === k, onclick: pick('theme', k) }, t))),
+            h('label', { class: 'dt-ck' }, h('input', { type: 'checkbox', checked: !!o.clear, onchange: e => { o.clear = e.target.checked; draw(); } }), 'Прозрачный фон (PNG и SVG)'),
+            h('div', { class: 'dt-dl' }, ...kinds().map(k => { const v = V(k); return h('div', { class: v.clear ? 'checker' : '', style: v.clear ? '' : 'background:' + v.bg }, preview({ ...doc(), bg: v.clear && own === 'none' && k === 'own' ? 'none' : v.bg }, images(), v.clear)); })),
+            hand && o.theme !== 'own' ? h('p', { class: 'note' }, 'Фон этой схемы задан вручную, здесь он заменится на ' + (both ? 'белый и тёмный' : o.theme === 'light' ? 'белый' : 'тёмный') + '. Чтобы оставить свой, выберите «Как на схеме».') : '',
+            ...bad.map(([k, n]) => h('p', { class: 'note', style: 'color:#d9822b' }, `В теме «${THEMES[k]}» с фоном ${plural(n, 'сольётся', 'сольются', 'сольются')} ${n} ${plural(n, 'элемент', 'элемента', 'элементов')}: их цвет задан вручную.`)),
+            h('div', { class: 'dt-fm' },
+                act('image', 'Картинка PNG', () => { shut(); each(v => exportPng(2, only, v)); }), act('image', 'PNG большого размера', () => { shut(); each(v => exportPng(4, only, v)); }),
+                act('file-svg', 'Вектор SVG', () => { shut(); each(async v => download(new Blob([svgText(only, v).text], { type: 'image/svg+xml' }), fileName(sub(v) + '.svg'))); }),
+                window.ClipboardItem ? act('clipboard', 'Скопировать как картинку', async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(2, only, V(o.theme)) })]); shut(); toast('Картинка скопирована'); } catch (e) { toast('Браузер не дал скопировать. Скачайте PNG', true); } }, both && 'Скопировать можно одну тему') : '',
+                !only && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? act('film-strip', both ? 'Видео показа по шагам, два' : 'Видео показа по шагам', () => { shut(); const [a, b] = kinds().map(V); openShow(true, b ? { ...a, then: () => openShow(true, b) } : a); }) : '',
+                !only ? act('file-arrow-down', 'Файл схемы (открыть потом)', () => { shut(); saveFile(); }) : ''));
+    };
+    draw();
+    box.append(body);
+}
+
 // ===================== Свойства справа =====================
 function panel(nodes) {
     const { h, ib, commit } = E(), B = nodes.filter(n => forms().includes(n.shape));
@@ -460,10 +546,12 @@ function panel(nodes) {
     const v = B[0].va || '';
     return [h('div', { class: 'row' }, ...[['t', 'align-top', 'Текст к верху блока'], ['', 'align-center-vertical', 'Текст посередине блока'], ['b', 'align-bottom', 'Текст к низу блока']].map(([k, ic, t]) => ib(ic, t, () => { B.forEach(n => { if (k) n.va = k; else delete n.va; }); commit(); }, v === k))),
         h('h3', {}, 'Размер блока'), h('label', { class: 'dt-ck', title: 'Если текст не влезает, уменьшается шрифт, а блок остаётся прежним' }, h('input', { type: 'checkbox', checked: B.every(n => n.fix), onchange: e => { fixed(B, e.target.checked); commit(); } }), 'Не менять размер от текста'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', title: 'Подобрать самый крупный шрифт, который помещается', disabled: !B.some(n => n.text), onclick: () => fitFont(B) }, 'Вписать текст в блок')),
         h('div', { class: 'row' }, B.length === 1 ? h('button', { class: 'btn', onclick: () => makeBlock(B[0]) }, 'Сделать заготовкой') : h('button', { class: 'btn', onclick: () => sameSize(B) }, 'Один размер'), h('button', { class: 'btn', onclick: openBlocks }, 'Мои заготовки'))];
 }
 
 if (!document.getElementById('dt-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'dt-css', textContent: `
+.row>.dt-num{flex:0 0 58px;padding:0 4px 0 7px}
 #app #stage .dt-bar{position:absolute;z-index:5;display:flex;align-items:center;gap:2px;max-width:calc(100% - 12px);padding:3px;overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 3px 12px #0005;scrollbar-width:none}
 .dt-bar .btn{flex:none;height:28px;min-width:28px;padding:0 7px;border-color:transparent;background:none;font-size:12.5px}
 .dt-bar .btn:hover{background:var(--hover)}
@@ -476,6 +564,9 @@ if (!document.getElementById('dt-css')) document.head.append(Object.assign(docum
 .dt-ic{flex:none;display:flex;width:64px;height:40px;padding:5px;border-radius:3px;border:1px solid var(--line)}
 .dt-h{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
 .dt-pop{position:fixed;z-index:60;display:flex;flex-direction:column;width:min(332px,calc(100vw - 12px));max-height:min(560px,calc(100dvh - 84px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;box-shadow:0 6px 22px #0006;font-size:13px}
+.dt-dl{display:flex;gap:8px;margin:8px 0}.dt-dl>div{flex:1;min-width:0;display:flex;justify-content:center;height:190px;border:1px solid var(--line);border-radius:4px;overflow:hidden}.dt-dl svg{width:100%;height:100%}
+.dt-dl .checker{background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/16px 16px}
+.dt-fm{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:12px}.dt-fm .btn{justify-content:flex-start}
 .dt-tabs{display:flex;flex:none;border-bottom:1px solid var(--line)}
 .dt-tabs button{flex:1;height:36px;cursor:pointer;color:var(--mute)}
 .dt-tabs button.on{color:var(--ink);box-shadow:inset 0 -2px var(--sel)}
@@ -490,7 +581,7 @@ if (!document.getElementById('dt-css')) document.head.append(Object.assign(docum
 .dt-figs button:focus-visible,.dt-emo button:focus-visible,.dt-tabs button:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
 @media (max-width:860px){.dt-bar .btn{height:36px;min-width:36px}}` }));
 
-return { poly, textBox, forms, hollow, far, hit, va, clean, shrink, current, build, blockMenu, saveTemplate, templates, drawBar, alongBox, drawAlong, along, edgePanel, openFigures, panel, line, gaps, tidy, sameSize, straighten, middle, centerOver, makeBlock, openBlocks, blocks, emoji, figure, put };
+return { openDownload, lost, fitFont, fontSize, number, sizePanel, poly, textBox, forms, hollow, far, hit, va, clean, shrink, current, build, blockMenu, saveTemplate, templates, drawBar, alongBox, drawAlong, along, edgePanel, openFigures, panel, line, gaps, tidy, sameSize, straighten, middle, centerOver, makeBlock, openBlocks, blocks, emoji, figure, put };
 }
 DiagramTools.SHAPES = SHAPES;
 window.DiagramTools = DiagramTools;
