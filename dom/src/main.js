@@ -2,6 +2,7 @@ import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
 import { F, F2, ROOMS, YARD, SPOTS, DESK, LAMPS, buildHouse, collide, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose } from './people.js';
+import { noGL } from './nogl.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -11,7 +12,7 @@ const cv = $('view');
 const SITE = document.documentElement.hasAttribute('data-site'); let canEdit = !SITE, rev = 0, unsaved = false; const onServer = new Set();
 let renderer;
 try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); }
-catch (e) { $('nogl').hidden = false; throw e; }
+catch (e) { $('nogl').hidden = false; noGL(); throw e; }
 renderer.toneMapping = T.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 let pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
