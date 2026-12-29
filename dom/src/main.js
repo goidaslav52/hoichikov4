@@ -57,6 +57,7 @@ async function readFile(file) { // сжимаем до 1280 точек по дл
 }
 
 // ---------- портреты ----------
+const WMAX = 4.6, sharp = d => d.w > 2.4 ? 1600 : 1280; // большим полотнам картинка почётче
 const SIDE = touch ? 800 : 1280; let sel = null, edit = false;
 function addPortrait(d) { const p = new Portrait(d, M, SIDE); list.push(p); scene.add(p.g); p.g.traverse(o => { o.castShadow = false; }); dirty(); return p; }
 function removePortrait(p) { list.splice(list.indexOf(p), 1); scene.remove(p.g); p.dispose(); Portrait.ver++; if (sel === p) select(null); dirty(); }
@@ -64,7 +65,7 @@ const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).sli
 const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '', num = (x, a, b, d) => Number.isFinite(x) ? clamp(x, a, b) : d;
 function cleanItem(q) { // данные из файла проверяем: чужой файл не должен ничего сломать
   const w = q && wallById(q.wall); if (!w) return null;
-  return { id: uid(), k: typeof q.k === 'string' && /^[a-z0-9]{6,40}$/.test(q.k) ? q.k : undefined, wall: w.id, u: num(q.u, 0, w.L, 1), v: num(q.v, 0, w.H, 1.9), w: num(q.w, .4, 2.8, 1), ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: FRAMES.some(f => f.id === q.frame) ? q.frame : 'gold', title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1, .5), ph: num(q.ph, 0, 3, 0) | 0, img: !!q.img };
+  return { id: uid(), k: typeof q.k === 'string' && /^[a-z0-9]{6,40}$/.test(q.k) ? q.k : undefined, wall: w.id, u: num(q.u, 0, w.L, 1), v: num(q.v, 0, w.H, 1.9), w: num(q.w, .4, WMAX, 1), ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: FRAMES.some(f => f.id === q.frame) ? q.frame : 'gold', title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1, .5), ph: num(q.ph, 0, 3, 0) | 0, img: !!q.img };
 }
 function reseat(p) { const w = wallById(p.d.wall), f = fit(p, w, p.d.u, p.d.v, list); if (f) Object.assign(p.d, f); p.refresh(); return !!f; }
 
@@ -194,7 +195,7 @@ function moveTo(x, y) {
   const f = fit(sel, W2, u, v, list); if (!f) return; Object.assign(sel.d, { wall: W2.id, ...f }); sel.place(); dirty();
 }
 cv.addEventListener('wheel', e => { e.preventDefault(); if (edit && sel) setWidth(sel.d.w * (e.deltaY < 0 ? 1.05 : .952)); }, { passive: false });
-function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = clamp(Math.round(w * 100) / 100, .4, 2.8); if (!reseat(sel) || Math.hypot(sel.d.u - old.u, sel.d.v - old.v) > .8) { sel.d = Object.assign(sel.d, old); sel.refresh(); } $('size').value = sel.d.w; sizeText(); save(); dirty(); }
+function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = clamp(Math.round(w * 100) / 100, .4, WMAX); if (!reseat(sel) || Math.hypot(sel.d.u - old.u, sel.d.v - old.v) > .8) { sel.d = Object.assign(sel.d, old); sel.refresh(); } $('size').value = sel.d.w; sizeText(); save(); dirty(); }
 
 // джойстик
 { const j = $('joy'), k = $('knob'); let id = null; const mv = e => { const r = j.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = Math.abs(x) < .12 ? 0 : x; joy.y = Math.abs(y) < .12 ? 0 : -y; k.style.transform = `translate(${x * R * .6}px,${y * R * .6}px)`; };
@@ -238,16 +239,16 @@ $('setBtn').onclick = () => { const h = !$('look').hidden; closeMenus(); $('look
 $('fileBtn').onclick = () => { const m = $('menu'), h = m.hidden; closeMenus(); m.hidden = !h; $('fileBtn').setAttribute('aria-expanded', !m.hidden); };
 $('mSave').onclick = () => { closeMenus(); const o = { format: 'hoichikov4-dom', version: 1, items: list.map(p => ({ ...p.d, image: p.d.img ? images.get(p.d.id) : undefined })) }, a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.href = u; a.download = 'dom-portrety.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); };
 $('mOpen').onclick = () => { closeMenus(); $('json').value = ''; $('json').click(); };
-$('json').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.format !== 'hoichikov4-dom' || !Array.isArray(o.items)) throw 0; const before = snapshot(); await load(o.items.slice(0, 120), q => q.image); toast('Расстановка открыта.', 7000, 'Вернуть прежнюю', () => restore(before)); } catch { toast('Файл не подошёл. Нужен файл, который сохранила эта страница.'); } };
+$('json').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.format !== 'hoichikov4-dom' || !Array.isArray(o.items)) throw 0; const before = snapshot(); if (o.add) { const n = await load(o.items.slice(0, 120), q => q.image, true); return toast(n ? `Добавлено картин: ${n}. Прежние на своих местах.` + (SITE ? ' Нажмите «Сохранить на сайте».' : '') : 'Эти картины уже висят.', 9000, n ? 'Убрать новые' : '', () => restore(before)); } await load(o.items.slice(0, 120), q => q.image); toast('Расстановка открыта.', 7000, 'Вернуть прежнюю', () => restore(before)); } catch { toast('Файл не подошёл. Нужен файл, который сохранила эта страница.'); } };
 $('mReset').onclick = async () => { if (SITE) { closeMenus(); return siteLoad(); } closeMenus(); const b = snapshot(); start(); toast('Развеска как в начале.', 7000, 'Вернуть портреты', () => restore(b)); };
 $('mClear').onclick = () => { closeMenus(); const b = snapshot(); clearAll(); save(); toast('Стены пустые.', 7000, 'Вернуть портреты', () => restore(b)); };
 const start = () => { const p = $('preset'), items = p ? JSON.parse(p.textContent) : defaults(); if (p) return load(items, q => q.image); clearAll(); items.forEach(d => addPortrait({ ...d, id: uid() })); save(); };
 const snapshot = () => list.map(p => ({ d: { ...p.d }, src: p.src }));
 function clearAll() { select(null); while (list.length) removePortrait(list[0]); }
 function restore(b) { clearAll(); for (const { d, src } of b) { const p = addPortrait(d); if (src) { p.setImage(src); p.refresh(); } } save(); }
-async function load(items, url) { // сначала собираем всё, потом меняем стены
-  const ready = []; for (const q of items) { const d = cleanItem(q); if (!d) continue; let c = null; const s = d.img && await url(q); if (typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s)) { try { c = shrink(await loadImage(s), 1280); } catch {} } d.img = !!c; d.k = c ? uid() : undefined; ready.push({ d, c, s }); }
-  clearAll(); for (const { d, c, s } of ready) { const p = addPortrait(d); if (c) { p.setImage(c); saveImg(d.id, s.length < 1.6e6 ? s : c.toDataURL('image/jpeg', .9)); } p.refresh(); } for (const p of list) reseat(p); save();
+async function load(items, url, add = false) { // сначала собираем всё, потом меняем стены; add: только добавить, прежние не трогать
+  const ready = []; for (const q of items) { const d = cleanItem(q); if (!d || (add && list.some(p => p.d.wall === d.wall && p.d.title === d.title && p.d.img))) continue; let c = null; const s = d.img && await url(q); if (typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s)) { try { c = shrink(await loadImage(s), sharp(d)); } catch {} } d.img = !!c; d.k = c ? uid() : undefined; ready.push({ d, c, s }); }
+  const fresh = []; if (!add) clearAll(); for (const { d, c, s } of ready) { const p = addPortrait(d); fresh.push(p); if (c) { p.setImage(c); saveImg(d.id, s.length < 1.6e6 ? s : c.toDataURL('image/jpeg', .9)); } p.refresh(); } for (const p of add ? fresh : list) reseat(p); if (fresh.length || !add) save(); return fresh.length;
 }
 
 // ---------- сайт: чтение для вошедших, запись для администраторов ----------
@@ -255,7 +256,7 @@ async function siteLoad() {
   let r = null; try { r = await Auth.rpc('dom_get', { p_token: Auth.token }); } catch { toast('Портреты не загрузились. Проверьте интернет и обновите страницу.', 8000); return false; }
   clearAll(); rev = r?.rev || 0; onServer.clear(); const items = r ? r.items : canEdit ? defaults() : [];
   for (const q of items) { const d = cleanItem(q); if (!d || (!canEdit && !d.img)) continue; const p = addPortrait(d); if (!d.img) continue; onServer.add(d.k);
-    Auth.rpc('dom_image', { p_token: Auth.token, p_key: d.k }).then(async s => { if (!/^data:image\/(jpeg|png|webp);base64,/.test(s || '')) return; const c = shrink(await loadImage(s), 1280); images.set(d.id, s); if (p.d.k === d.k && list.includes(p)) { p.setImage(c); p.refresh(); dirty(); } }).catch(() => {}); }
+    Auth.rpc('dom_image', { p_token: Auth.token, p_key: d.k }).then(async s => { if (!/^data:image\/(jpeg|png|webp);base64,/.test(s || '')) return; const c = shrink(await loadImage(s), sharp(d)); images.set(d.id, s); if (p.d.k === d.k && list.includes(p)) { p.setImage(c); p.refresh(); dirty(); } }).catch(() => {}); }
   for (const p of list) reseat(p); // если дом перестроили, портрет отодвинется от новой двери
   unsaved = false; $('pubBtn').hidden = true; dirty(); return true;
 }

@@ -66,7 +66,7 @@ export class Portrait {
   setImage(img) { // img: canvas, уже уменьшенный
     if (this.pic.material.map) this.pic.material.map.dispose();
     this.src = img; const wait = this.d.img && !img, alt = () => wait ? (PH.wait ||= canvas(8, 10, (g, w, h) => { g.fillStyle = '#4a4640'; g.fillRect(0, 0, w, h); })) : placeholder(this.d.ph || 0); let c = img || alt();
-    const k = Math.min(1, this.side / Math.max(c.width, c.height));
+    const k = Math.min(1, this.side * (this.d.w > 2.4 ? 1.25 : 1) / Math.max(c.width, c.height));
     if (k < 1) c = canvas(Math.round(c.width * k), Math.round(c.height * k), (g, w, h) => { g.imageSmoothingQuality = 'high'; g.drawImage(img || alt(), 0, 0, w, h); });
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; this.pic.material.map = t; this.pic.material.needsUpdate = true;
   }
@@ -102,7 +102,7 @@ export class Portrait {
     this.g.position.set(p.x + p.nx * o, W.fy + this.d.v, p.z + p.nz * o); this.g.rotation.y = Math.atan2(p.nx, p.nz);
     this.setPlate();
   }
-  get pw() { return Math.min(.62, Math.max(.3, this.w * .56)); }
+  get pw() { return this.w > 2.4 ? Math.min(1.1, this.w * .26) : Math.min(.62, Math.max(.3, this.w * .56)); }
   // Табличка висит под рамой. Рейку панели обходит спереди, а если снизу пол, мебель или соседняя рама, переезжает на низ самой рамы
   setPlate() {
     const pw = this.pw, ph = pw * PLATE, low = this.h / 2 + this.b, f = FRAMES.find(x => x.id === this.d.frame) || FRAMES[0]; this.plate.scale.set(pw, ph, 1); let y, z, back = -.004 - this.lift;
