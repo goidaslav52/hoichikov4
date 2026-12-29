@@ -433,3 +433,5 @@ html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { ba
 /* Галерея документов (сертификаты): картинка целиком, без обрезки */
 .wk-gallery.wk-certs figure { width: 260px; }
 .wk-gallery.wk-certs img { height: auto; object-fit: contain; }
+.wk-gallery.wk-portraits figure { width: min(190px, calc(50% - 5px)); }
+.wk-gallery.wk-portraits img { height: auto; object-fit: contain; }
