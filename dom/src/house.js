@@ -97,18 +97,28 @@ export const wallById = id => walls.find(w => w.id === id);
 
 // ---------- столкновения ----------
 let lvl = 0; // этаж, на котором сейчас строим
-const segs = [], circ = [], bx = [], circles = { push: c => circ.push([...c, lvl]) }, boxes = { push: b => bx.push([...b, lvl]) };
+const segs = [], circ = [], bx = [], circles = { push: (c, h = Infinity) => circ.push([...c, lvl, h]) }, boxes = { push: (b, h = Infinity) => bx.push([...b, lvl, h]) };
 const seg = (x0, z0, x1, z1) => segs.push([x0, z0, x1, z1, lvl]);
-export function collide(p, lv = 0, R = .32) {
+// h у препятствия: высота, на которой на нём стоят. Кто поднялся выше (feet), тот проходит над ним. Без h не перепрыгнуть
+const STEP = .06;
+export function topAt(x, z, lv = 0, ext = .3) { // верх мебели под ногами, 0: пол
+  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h < Infinity && h > t && (L === 2 || L === lv) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
+  for (const [x0, x1, z0, z1, L, h] of bx) if (h < Infinity && h > t && (L === 2 || L === lv) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
+}
+export function supAt(x, z, lv, feet, ext = .3) { // то же, но только то, на что ноги уже поднялись
+  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h <= feet + STEP && h > t && (L === 2 || L === lv) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
+  for (const [x0, x1, z0, z1, L, h] of bx) if (h <= feet + STEP && h > t && (L === 2 || L === lv) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
+}
+export function collide(p, lv = 0, feet = 0, R = .32) {
   for (let it = 0; it < 3; it++) {
     for (const [ax, az, bx, bz, L] of segs) {
       if (L !== 2 && L !== lv) continue; if (p.x < Math.min(ax, bx) - R || p.x > Math.max(ax, bx) + R || p.z < Math.min(az, bz) - R || p.z > Math.max(az, bz) + R) continue;
       const dx = bx - ax, dz = bz - az; let t = ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz); t = Math.max(0, Math.min(1, t));
       const qx = p.x - ax - dx * t, qz = p.z - az - dz * t, l = Math.hypot(qx, qz); if (l < R && l > 1e-6) { p.x += qx / l * (R - l); p.z += qz / l * (R - l); }
     }
-    for (const [cx, cz, r, L] of circ) { if (L !== 2 && L !== lv) continue; const dx = p.x - cx, dz = p.z - cz, l = Math.hypot(dx, dz) || 1e-4; if (l < r + R) { p.x = cx + dx / l * (r + R); p.z = cz + dz / l * (r + R); } }
-    for (const [x0, x1, z0, z1, L] of bx) {
-      if (L !== 2 && L !== lv) continue;
+    for (const [cx, cz, r, L, h] of circ) { if ((L !== 2 && L !== lv) || h <= feet + STEP) continue; const dx = p.x - cx, dz = p.z - cz, l = Math.hypot(dx, dz) || 1e-4; if (l < r + R) { p.x = cx + dx / l * (r + R); p.z = cz + dz / l * (r + R); } }
+    for (const [x0, x1, z0, z1, L, h] of bx) {
+      if ((L !== 2 && L !== lv) || h <= feet + STEP) continue;
       const a = p.x - (x0 - R), b = (x1 + R) - p.x, c = p.z - (z0 - R), d = (z1 + R) - p.z;
       if (a > 0 && b > 0 && c > 0 && d > 0) { const m = Math.min(a, b, c, d); if (m === a) p.x = x0 - R; else if (m === b) p.x = x1 + R; else if (m === c) p.z = z0 - R; else p.z = z1 + R; }
     }
@@ -290,7 +300,7 @@ export function buildHouse(scene, M) {
   B.slab(M.redEdge, 0, Y, 4, 1.8, .012, 7.7); B.slab(M.red, 0, Y, 4, 1.62, .02, 7.7);
   // люстры
   const lamp = (x, z, s = 1) => {
-    const y = Y + Q - 1.5 * Math.min(1, s); B.cyl(M.gold, x, y, z, .02, .02, 1.5, 6); B.cyl(M.gold, x, Y + Q - .06, z, .16, .2, .06, 16); B.ball(M.gold, x, y, z, .11 * s, 12);
+    const d = lvl === 1 ? .85 : 1.5 * Math.min(1, s), y = Y + Q - d; B.cyl(M.gold, x, y, z, .02, .02, d, 6); // наверху люстры выше: там прыгают со столов B.cyl(M.gold, x, Y + Q - .06, z, .16, .2, .06, 16); B.ball(M.gold, x, y, z, .11 * s, 12);
     for (const [rad, n, dy] of [[.62 * s, 10, -.08], [.36 * s, 6, .28]]) {
       const g = new T.TorusGeometry(rad, .022, 6, 36); g.rotateX(Math.PI / 2); B.add(M.gold, g, x, y + dy, z);
       for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, px = x + Math.cos(a) * rad, pz = z + Math.sin(a) * rad; B.cyl(M.trim, px, y + dy, pz, .02, .02, .12, 6); B.ball(M.bulb, px, y + dy + .16, pz, .042, 8); if (i % 2 === 0) B.box(M.gold, x + Math.cos(a) * rad / 2, y + dy, z + Math.sin(a) * rad / 2, rad, .016, .016, -a); }
@@ -304,12 +314,12 @@ export function buildHouse(scene, M) {
   // ---- мебель ----
   const rb = (mat, x, y0, z, w, h, d, ry = 0, rad = .05) => B.add(mat, new RoundedBoxGeometry(w, h, d, 2, rad), x, y0 + h / 2, z, ry);
   const shadow = (x, z, w, d, ry = 0) => { const g = new T.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); B.add(M.shade, g, x, Y + .028, z, ry); };
-  const solid = (x, z, w, d) => boxes.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
+  const solid = (x, z, w, d, h) => boxes.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2], h);
   const legs = (mat, x, z, w, d, h, t = .06) => { for (const i of [-1, 1]) for (const j of [-1, 1]) B.slab(mat, x + i * (w / 2 - t / 2), Y, z + j * (d / 2 - t / 2), t, h, t); };
   // вещь у самой стены: портрет и табличку за неё не вешаем (rad: радиус вещи, top: её высота)
   const nearWall = (x, z, rad, top) => { for (const w of walls) { if (w.fy !== Y || w instanceof OvalWall) continue; const u = w.uOf(x, z), d = (x - w.A[0]) * w.n[0] + (z - w.A[1]) * w.n[1]; if (d > 0 && d < rad + .14 && u > -rad && u < w.L + rad) w.block.push({ u0: u - rad, u1: u + rad, v0: 0, v1: top }); } };
   // банкетки в галерее
-  for (const z of [-3.6, 1]) { shadow(-10.1, z, 1.3, 2.7); rb(M.leather, -10.1, Y + .36, z, .72, .14, 2); legs(M.wood, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
+  for (const z of [-3.6, 1]) { shadow(-10.1, z, 1.3, 2.7); rb(M.leather, -10.1, Y + .36, z, .72, .14, 2); legs(M.wood, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2, .5); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
   // консоли в холле
   for (const k of [-1, 1]) {
     const x = k * 4.42, z = 1.5; shadow(x, z, 1, 1.9); B.slab(M.stone, x, Y + .82, z, .5, .05, 1.35); B.slab(M.gold, x, Y + .74, z, .42, .08, 1.25); legs(M.gold, x, z, .42, 1.25, .76, .05); solid(x, z, .5, 1.35); nearWall(x, z, .34, 1.62); nearWall(x, z, .74, .9);
@@ -321,37 +331,37 @@ export function buildHouse(scene, M) {
   // кабинет: стол, кресло, диваны, столик
   {
     const z = -9.6; shadow(0, z, 2.9, 1.9); B.slab(M.wood, 0, Y + .74, z, 2.15, .07, 1.12); for (const k of [-1, 1]) { B.slab(M.wood, k * .76, Y, z, .56, .74, 1); for (const j of [0, 1, 2]) { if (k > 0 && j === 2) continue; B.slab(M.wood, k * .76, Y + .08 + j * .21, z - .5, .46, .18, .04); B.ball(M.gold, k * .76, Y + .17 + j * .21, z - .53, .02, 6); } } B.slab(M.wood, 0, Y + .08, z + .42, 1, .66, .06);
-    for (const x of [-.72, 0, .72]) B.slab(M.gold, x, Y + .14, z + (x ? .505 : .455), x ? .4 : .7, .46, .012), B.slab(M.wood, x, Y + .16, z + (x ? .51 : .46), x ? .36 : .66, .42, .014); solid(0, z, 2.15, 1.12);
+    for (const x of [-.72, 0, .72]) B.slab(M.gold, x, Y + .14, z + (x ? .505 : .455), x ? .4 : .7, .46, .012), B.slab(M.wood, x, Y + .16, z + (x ? .51 : .46), x ? .36 : .66, .42, .014); solid(0, z, 2.15, 1.12, .81);
     B.slab(M.leather, 0, Y + .81, z - .05, .8, .008, .5); B.slab(M.paper, .06, Y + .82, z - .06, .24, .006, .32, .1); B.slab(M.navy, -.72, Y + .81, z, .2, .05, .28, .2); B.slab(M.red, -.72, Y + .86, z, .18, .04, .26, .05); B.cyl(M.gold, .8, Y + .81, z + .1, .09, .02, .3, 12); B.cyl(M.green, .8, Y + 1.1, z + .1, .19, .1, .16, 16);
     shadow(0, z - 1.15, 1.2, 1.2); rb(M.leather, 0, Y + .42, z - 1.1, .66, .14, .62); rb(M.leather, 0, Y + .5, z - 1.42, .64, .85, .14); for (const k of [-1, 1]) rb(M.leather, k * .34, Y + .5, z - 1.1, .09, .24, .5, 0, .03); B.cyl(M.dark, 0, Y + .06, z - 1.1, .05, .05, .38, 8); B.cyl(M.dark, 0, Y, z - 1.1, .32, .28, .06, 10); circles.push([0, z - 1.1, .38]); seat(0, z - 1.05, Math.PI, .56, [.95, z - 1.25]);
-    for (const k of [-1, 1]) { const x = k * 1.75, z2 = -5.6; shadow(x, z2, 1.5, 2.9); rb(M.sofa, x, Y + .1, z2, .92, .34, 2.15); rb(M.sofa, x + k * .36, Y + .3, z2, .24, .56, 2.15); for (const j of [-1, 1]) { rb(M.sofa, x, Y + .2, z2 + j * 1, .9, .44, .2); rb(M.sofa, x - k * .06, Y + .4, z2 + j * .46, .64, .14, .88); rb(M.cushion, x + k * .14, Y + .52, z2 + j * .7, .14, .36, .36); } solid(x, z2, .95, 2.2); for (const j of [-.46, .46]) seat(x - k * .08, z2 + j, k * Math.PI / 2, .54, [x - k * .82, z2 + j]); }
-    shadow(0, -5.6, 1.4, 1.9); B.slab(M.wood, 0, Y + .4, -5.6, .85, .05, 1.35); legs(M.wood, 0, -5.6, .78, 1.26, .4); B.cyl(M.trim, 0, Y + .45, -5.6, .14, .2, .08, 16); for (let i = 0; i < 9; i++) B.ball(M.flower2, (r() - .5) * .26, Y + .56 + r() * .05, -5.6 + (r() - .5) * .26, .055, 7); solid(0, -5.6, .85, 1.35);
+    for (const k of [-1, 1]) { const x = k * 1.75, z2 = -5.6; shadow(x, z2, 1.5, 2.9); rb(M.sofa, x, Y + .1, z2, .92, .34, 2.15); rb(M.sofa, x + k * .36, Y + .3, z2, .24, .56, 2.15); for (const j of [-1, 1]) { rb(M.sofa, x, Y + .2, z2 + j * 1, .9, .44, .2); rb(M.sofa, x - k * .06, Y + .4, z2 + j * .46, .64, .14, .88); rb(M.cushion, x + k * .14, Y + .52, z2 + j * .7, .14, .36, .36); } solid(x, z2, .95, 2.2, .54); for (const j of [-.46, .46]) seat(x - k * .08, z2 + j, k * Math.PI / 2, .54, [x - k * .82, z2 + j]); }
+    shadow(0, -5.6, 1.4, 1.9); B.slab(M.wood, 0, Y + .4, -5.6, .85, .05, 1.35); legs(M.wood, 0, -5.6, .78, 1.26, .4); B.cyl(M.trim, 0, Y + .45, -5.6, .14, .2, .08, 16); for (let i = 0; i < 9; i++) B.ball(M.flower2, (r() - .5) * .26, Y + .56 + r() * .05, -5.6 + (r() - .5) * .26, .055, 7); solid(0, -5.6, .85, 1.35, .45);
   }
   // стул: спинка со стороны +z, сидящий смотрит в сторону yaw = a; back: вставать назад, если впереди стол
   const chair = (x, z, a, mat, back = true) => {
     const c = Math.cos(a), s = Math.sin(a), b = (m, dx, y, dz, w, h, d) => B.slab(m, x + dx * c + dz * s, Y + y, z - dx * s + dz * c, w, h, d, a);
     b(mat, 0, .42, 0, .48, .07, .46); b(M.wood, 0, .38, 0, .5, .05, .48); b(mat, 0, .56, .215, .4, .46, .05); for (const i of [-1, 1]) { b(M.wood, i * .22, 0, .22, .045, 1.08, .045); b(M.wood, i * .22, 0, -.2, .045, .4, .045); } b(M.wood, 0, 1.04, .22, .5, .07, .05);
-    circles.push([x, z, .24]); const q = back ? 1 : -1; seat(x, z, a, .49, [x + s * .8 * q, z + c * .8 * q]);
+    circles.push([x, z, .24], .49); const q = back ? 1 : -1; seat(x, z, a, .49, [x + s * .8 * q, z + c * .8 * q]);
   };
   B = west;
   { // большой зал: ковёр, рояль, банкетки, вазы
     lamp(-19.6, -3.5, 1.15); lamp(-26.4, -3.5, 1.15); const g = new T.PlaneGeometry(6.4, 9.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); B.add(M.rug, g, -23, Y + .014, -3.5);
-    for (const x of [-20.4, -25.6]) { shadow(x, -3.5, 1.3, 2.7); rb(M.cushion, x, Y + .36, -3.5, .72, .14, 2); legs(M.gold, x, -3.5, .64, 1.9, .37); solid(x, -3.5, .7, 2); for (const k of [-.5, .5]) seat(x, -3.5 + k, null, .5, [x + (x < -23 ? .95 : -.95), -3.5 + k]); }
+    for (const x of [-20.4, -25.6]) { shadow(x, -3.5, 1.3, 2.7); rb(M.cushion, x, Y + .36, -3.5, .72, .14, 2); legs(M.gold, x, -3.5, .64, 1.9, .37); solid(x, -3.5, .7, 2, .5); for (const k of [-.5, .5]) seat(x, -3.5 + k, null, .5, [x + (x < -23 ? .95 : -.95), -3.5 + k]); }
     const px = -28, pz = -6.1, sh = new T.Shape(); sh.moveTo(-.75, .75); sh.lineTo(.75, .75); sh.lineTo(.75, -.1); sh.bezierCurveTo(.75, -.7, .15, -.55, .05, -1.1); sh.bezierCurveTo(-.05, -1.45, -.75, -1.4, -.75, -.9); sh.closePath();
     const body = new T.ExtrudeGeometry(sh, { depth: .28, bevelEnabled: false, curveSegments: 10 }); body.rotateX(Math.PI / 2); B.add(M.dark, body, px, Y + 1, pz, 0); shadow(px, pz, 2.4, 3); for (const [x, z] of [[-.62, .6], [.62, .6], [-.4, -1]]) B.cyl(M.dark, px + x, Y, pz + z, .04, .06, .74, 8);
     B.slab(M.dark, px, Y + .78, pz + .86, 1.5, .1, .26); B.slab(M.paper, px, Y + .88, pz + .87, 1.3, .015, .2); for (let i = 0; i < 24; i++) if (![2, 6, 9, 13, 16, 20].includes(i)) B.slab(M.dark, px - .62 + i * .054, Y + .892, pz + .82, .022, .014, .11); B.slab(M.paper, px, Y + 1.02, pz + .45, .5, .3, .02);
-    B.slab(M.leather, px, Y + .44, pz + 1.5, .8, .08, .36); legs(M.dark, px, pz + 1.5, .74, .3, .44, .05); solid(px, pz - .15, 1.55, 2.2); circles.push([px, pz + 1.5, .26]); seat(px, pz + 1.5, 0, .5, [px, pz + 2.35]);
+    B.slab(M.leather, px, Y + .44, pz + 1.5, .8, .08, .36); legs(M.dark, px, pz + 1.5, .74, .3, .44, .05); solid(px, pz - .15, 1.55, 2.2); circles.push([px, pz + 1.5, .26], .5); seat(px, pz + 1.5, 0, .5, [px, pz + 2.35]);
     plant(-29.4, .4); plant(-16.6, .4); plant(-16.6, -7.4);
   }
   { // зал заседаний
     lamp(-23, 4.75, 1.1); const cx = -23, cz = 4.75; shadow(cx, cz, 8.4, 3.2); const t = new T.CylinderGeometry(1, 1, .08, 40); t.scale(3.6, 1, .95); B.add(M.wood, t, cx, Y + .76, cz); const e = new T.CylinderGeometry(1, 1, .03, 40); e.scale(3.45, 1, .82); B.add(M.leather, e, cx, Y + .805, cz); for (const k of [-1.9, 0, 1.9]) B.slab(M.wood, cx + k, Y, cz, .5, .72, .7);
-    for (const [k, w] of [[-3, .5], [-2, .72], [-1, .85], [0, .88], [1, .85], [2, .72], [3, .5]]) boxes.push([cx + k - .5, cx + k + .5, cz - w, cz + w]);
+    for (const [k, w] of [[-3, .5], [-2, .72], [-1, .85], [0, .88], [1, .85], [2, .72], [3, .5]]) boxes.push([cx + k - .5, cx + k + .5, cz - w, cz + w], .82);
     for (const k of [-2.4, -1.2, 0, 1.2, 2.4]) for (const j of [-1, 1]) { chair(cx + k, cz + j * (1.28 - Math.abs(k) * .09), j > 0 ? 0 : Math.PI, M.leather); B.slab(M.paper, cx + k, Y + .82, cz + j * .5, .22, .006, .3); } chair(cx - 4.05, cz, -Math.PI / 2, M.red); chair(cx + 4.05, cz, Math.PI / 2, M.red);
     for (const k of [-1.7, 1.7]) { B.cyl(M.gold, cx + k, Y + .82, cz, .09, .02, .3, 12); B.cyl(M.green, cx + k, Y + 1.1, cz, .19, .1, .16, 14); } plant(-29.4, 7.3); plant(-16.6, 2.1);
   }
   B = east;
   { // столовая
-    lamp(19.6, 3.1); lamp(26.4, 3.1); const cx = 23, cz = 3.4; const g = new T.PlaneGeometry(4.6, 10.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); B.add(M.rug, g, cx, Y + .014, cz); shadow(cx, cz, 9, 2.6); B.slab(M.trim, cx, Y + .3, cz, 7.4, .44, 1.36); B.slab(M.trim, cx, Y + .74, cz, 7.5, .04, 1.46); legs(M.wood, cx, cz, 7.1, 1.1, .4, .1); solid(cx, cz, 7.5, 1.46);
+    lamp(19.6, 3.1); lamp(26.4, 3.1); const cx = 23, cz = 3.4; const g = new T.PlaneGeometry(4.6, 10.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); B.add(M.rug, g, cx, Y + .014, cz); shadow(cx, cz, 9, 2.6); B.slab(M.trim, cx, Y + .3, cz, 7.4, .44, 1.36); B.slab(M.trim, cx, Y + .74, cz, 7.5, .04, 1.46); legs(M.wood, cx, cz, 7.1, 1.1, .4, .1); solid(cx, cz, 7.5, 1.46, .78);
     for (const k of [-3, -1.8, -.6, .6, 1.8, 3]) for (const j of [-1, 1]) { chair(cx + k, cz + j * 1.12, j > 0 ? 0 : Math.PI, M.curtainRed); B.cyl(M.paper, cx + k, Y + .78, cz + j * .5, .12, .14, .015, 16); B.cyl(M.gold, cx + k + .2, Y + .78, cz + j * .3, .035, .045, .13, 8); } chair(cx - 4.15, cz, -Math.PI / 2, M.curtainRed); chair(cx + 4.15, cz, Math.PI / 2, M.curtainRed);
     for (const k of [-2.4, 0, 2.4]) { B.cyl(M.gold, cx + k, Y + .78, cz, .08, .025, .34, 10); for (const a of [-.14, 0, .14]) { B.cyl(M.trim, cx + k + a, Y + 1.12, cz, .014, .014, .16, 6); B.ball(M.bulb, cx + k + a, Y + 1.3, cz, .024, 6); } B.box(M.gold, cx + k, Y + 1.12, cz, .32, .02, .03); if (k) for (let i = 0; i < 8; i++) B.ball(i % 2 ? M.flower2 : M.leaf2, cx + k - 1.2 * Math.sign(k) + (r() - .5) * .3, Y + .88 + r() * .1, cz + (r() - .5) * .3, .07, 6); }
     plant(29.4, 7.3); plant(16.6, 7.3); plant(29.4, -1.1);
@@ -359,7 +369,7 @@ export function buildHouse(scene, M) {
   { // кинозал: экран на восточной стене, три ряда кресел
     cin.e.block.push({ u0: cin.e.L / 2 - 2.4, u1: cin.e.L / 2 + 2.4, v0: 1, v1: 4.05 }); const w = cin.e, U = w.L / 2, a = w.at(U - 2.35), b = w.at(U + 2.35), q = p => [p.x + p.nx * .006, p.z + p.nz * .006], [ax, az] = q(a), [bx, bz] = q(b); B.quad(M.paper, [[ax, Y + 1.05, az], [bx, Y + 1.05, bz], [bx, Y + 4, bz], [ax, Y + 4, az]]);
     for (const x of [20.6, 22.9, 25.2]) for (const k of [-1.65, -.55, .55, 1.65]) { const z = -5.12 + k; B.slab(M.red, x, Y + .16, z, .66, .3, .74); B.slab(M.red, x - .32, Y + .3, z, .16, .8, .74); for (const j of [-1, 1]) B.slab(M.dark, x - .02, Y + .1, z + j * .46, .7, .56, .12); seat(x + .02, z, -Math.PI / 2, .48, [x + .85, z]); }
-    for (const x of [20.6, 22.9, 25.2]) { solid(x - .05, -5.12, .85, 4.5); shadow(x, -5.12, 1.6, 5.4); } for (const x of [19, 27.4]) for (const z of [-7.9, -2.35]) { const j = z < -5 ? 1 : -1; if (x < 20 && j < 0) continue; B.box(M.gold, x, Y + 2.5, z + j * .06, .16, .34, .1); { const W = j > 0 ? cin.n : cin.s, u = W.uOf(x, W.A[1]); W.block.push({ u0: u - .12, u1: u + .12, v0: 2.28, v1: 2.86 }); } B.ball(M.bulb, x, Y + 2.76, z + j * .12, .07, 10); }
+    for (const x of [20.6, 22.9, 25.2]) { solid(x - .05, -5.12, .85, 4.5, .48); shadow(x, -5.12, 1.6, 5.4); } for (const x of [19, 27.4]) for (const z of [-7.9, -2.35]) { const j = z < -5 ? 1 : -1; if (x < 20 && j < 0) continue; B.box(M.gold, x, Y + 2.5, z + j * .06, .16, .34, .1); { const W = j > 0 ? cin.n : cin.s, u = W.uOf(x, W.A[1]); W.block.push({ u0: u - .12, u1: u + .12, v0: 2.28, v1: 2.86 }); } B.ball(M.bulb, x, Y + 2.76, z + j * .12, .07, 10); }
   }
   B = Z_.low;
   // библиотека: шкафы, камин, стол, кресла, глобус
@@ -386,20 +396,20 @@ export function buildHouse(scene, M) {
   }
   { const g = new T.PlaneGeometry(4.2, 6.2); g.rotateX(-Math.PI / 2); B.add(M.rug, g, 10.1, Y + .014, -2.2);
     for (const k of [-1, 1]) { const x = 10.1 + k * 1.35, z = -4.6, a = -k * .5; shadow(x, z, 1.5, 1.5); const c = Math.cos(a), s = Math.sin(a), at = (dx, dz) => [x + dx * c + dz * s, z - dx * s + dz * c]; const p = (dx, dz, y, w, h, d) => { const [q, e] = at(dx, dz); rb(M.leather, q, Y + y, e, w, h, d, a, .06); };
-      p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5]); seat(x, z, a, .46); }
-    shadow(10.1, -.6, 2.8, 1.8); B.slab(M.wood, 10.1, Y + .73, -.6, 2.1, .06, 1.05); legs(M.wood, 10.1, -.6, 1.95, .92, .73, .09); solid(10.1, -.6, 2.1, 1.05);
+      p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5], .46); seat(x, z, a, .46); }
+    shadow(10.1, -.6, 2.8, 1.8); B.slab(M.wood, 10.1, Y + .73, -.6, 2.1, .06, 1.05); legs(M.wood, 10.1, -.6, 1.95, .92, .73, .09); solid(10.1, -.6, 2.1, 1.05, .79);
     B.slab(M.navy, 9.6, Y + .79, -.6, .26, .06, .34, .3); B.slab(M.red, 9.62, Y + .85, -.6, .24, .05, .32, .1); B.slab(M.paper, 10.2, Y + .79, -.55, .42, .02, .3, -.1); B.cyl(M.gold, 10.9, Y + .79, -.6, .09, .02, .3, 12); B.cyl(M.green, 10.9, Y + 1.08, -.6, .19, .1, .16, 16);
     B.cyl(M.wood, 7.4, Y, -4.9, .26, .05, .5, 12); { const t = new T.TorusGeometry(.42, .025, 6, 32); t.rotateX(Math.PI / 2); B.add(M.wood, t, 7.4, Y + .86, -4.9); } for (const k of [0, 1, 2]) B.cyl(M.wood, 7.4 + Math.cos(k * 2.09) * .4, Y, -4.9 + Math.sin(k * 2.09) * .4, .02, .02, .86, 6); B.ball(M.globe, 7.4, Y + .88, -4.9, .36, 26); shadow(7.4, -4.9, 1.3, 1.3); circles.push([7.4, -4.9, .44]); }
   { const im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), books.length), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
     books.forEach((b, i) => { e.set(0, b[6], 0); m.compose(new T.Vector3(b[0], b[1], b[2]), q.setFromEuler(e), new T.Vector3(b[3], b[4], b[5])); im.setMatrixAt(i, m); im.setColorAt(i, c.set(b[7])); }); im.computeBoundingSphere(); books3d = im; }
 
   // ---- верх: лестница, сад, залы ----
-  const tb = (x, z, w, d, h = .72, mat = M.wood) => { shadow(x, z, w + .6, d + .6); B.slab(mat, x, Y + h - .05, z, w, .05, d); legs(mat, x, z, w - .1, d - .1, h - .05); solid(x, z, w, d); };
+  const tb = (x, z, w, d, h = .72, mat = M.wood) => { shadow(x, z, w + .6, d + .6); B.slab(mat, x, Y + h - .05, z, w, .05, d); legs(mat, x, z, w - .1, d - .1, h - .05); solid(x, z, w, d, h); };
   const vase = (x, y, z, a = M.flower, b = M.flower2) => { B.cyl(M.trim, x, y, z, .07, .11, .24, 12); for (let i = 0; i < 14; i++) { const t = r() * 6.28, q = r() * .17; B.ball(i % 3 ? (i % 2 ? a : b) : M.leaf2, x + Math.cos(t) * q, y + .32 + r() * .18, z + Math.sin(t) * q, .045 + r() * .025, 6); } };
   // диван: садятся на обе половины; yaw куда смотрит сидящий
   const couch = (x, z, a, w, mat, cu = M.cushion) => { const c = Math.cos(a), s = Math.sin(a), p = (m, dx, dz, y, ww, h, d, q = .05) => rb(m, x + dx * c + dz * s, Y + y, z - dx * s + dz * c, ww, h, d, a, q); shadow(x, z, w + .7, 1.6, a); p(mat, 0, 0, .1, w, .34, .9); p(mat, 0, .36, .3, w, .56, .22); for (const k of [-1, 1]) { p(mat, k * (w / 2 - .08), 0, .2, .2, .44, .9); p(mat, k * w * .23, -.05, .4, w * .42, .14, .62); p(cu, k * w * .34, .16, .52, .34, .34, .13); }
-    const hw = Math.abs(c) * w / 2 + Math.abs(s) * .45, hd = Math.abs(s) * w / 2 + Math.abs(c) * .45; solid(x, z, hw * 2, hd * 2); for (const k of [-1, 1]) { const sx = x + k * w * .23 * c, sz = z - k * w * .23 * s; seat(sx, sz, a, .54, [sx - s * .95, sz - c * .95]); } };
-  const armchair = (x, z, a, mat) => { const c = Math.cos(a), s = Math.sin(a), p = (dx, dz, y, w, h, d) => rb(mat, x + dx * c + dz * s, Y + y, z - dx * s + dz * c, w, h, d, a, .06); shadow(x, z, 1.5, 1.5); p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5]); seat(x, z, a, .46); };
+    const hw = Math.abs(c) * w / 2 + Math.abs(s) * .45, hd = Math.abs(s) * w / 2 + Math.abs(c) * .45; solid(x, z, hw * 2, hd * 2, .54); for (const k of [-1, 1]) { const sx = x + k * w * .23 * c, sz = z - k * w * .23 * s; seat(sx, sz, a, .54, [sx - s * .95, sz - c * .95]); } };
+  const armchair = (x, z, a, mat) => { const c = Math.cos(a), s = Math.sin(a), p = (dx, dz, y, w, h, d) => rb(mat, x + dx * c + dz * s, Y + y, z - dx * s + dz * c, w, h, d, a, .06); shadow(x, z, 1.5, 1.5); p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5], .46); seat(x, z, a, .46); };
   const rugAt = (x, z, w, d) => { const g = new T.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); B.add(M.rug, g, x, Y + .014, z); };
   const rail = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], q = Math.hypot(dx, dz), l = Math.hypot(q, dy); for (const [h, t, m] of [[1, .09, M.wood], [.12, .05, M.trim]]) { const g = new T.BoxGeometry(l + .05, h > .5 ? .07 : .05, t); g.rotateZ(Math.atan2(dy, q)); g.rotateY(Math.atan2(-dz, dx)); B.add(m, g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + h, (a[2] + b[2]) / 2); }
     const n = Math.round(q / .24); for (let i = 1; i < n; i++) { const t = i / n; B.box(M.trim, a[0] + dx * t, a[1] + dy * t + .55, a[2] + dz * t, .035, .9, .035); } for (const p of [a, b]) { B.slab(M.trim, p[0], p[1], p[2], .13, 1.08, .13); B.ball(M.gold, p[0], p[1] + 1.15, p[2], .075, 10); } };
@@ -418,15 +428,15 @@ export function buildHouse(scene, M) {
     B = Z_.gd; const pal = (x, z, s) => { shadow(x, z, 1.5, 1.5); B.cyl(M.pot, x, Y, z, .32, .42, .55, 14); B.cyl(M.trunk, x, Y + .5, z, .07, .05, 1.7 * s, 7); for (let i = 0; i < 11; i++) { const a = i * 2.4, g = new T.ConeGeometry(.16, 1.25, 4); g.scale(1, 1, .25); g.translate(0, .62, 0); g.rotateX(1.05 + (i % 3) * .28); B.add(i % 2 ? M.leaf : M.leaf2, g, x, Y + .5 + 1.7 * s, z, a); } circles.push([x, z, .45]); nearWall(x, z, 1.3, 3); };
     pal(7.5, -16.2, 1); pal(14.1, -16.2, 1.1); pal(7.5, -9.9, .9); pal(7.4, -13, .8); pal(14.2, -13, .9);
     B.cyl(M.stone, 10.8, Y, -13, 1.25, 1.25, .45, 28); B.cyl(M.water, 10.8, Y + .36, -13, 1.08, 1.08, .12, 28); B.cyl(M.stone, 10.8, Y + .4, -13, .16, .12, .75, 12); B.cyl(M.stone, 10.8, Y + 1.1, -13, .15, .5, .12, 18); B.cyl(M.water, 10.8, Y + 1.19, -13, .45, .45, .05, 18); circles.push([10.8, -13, 1.25]);
-    for (const [x, z, a] of [[10.8, -16.1, Math.PI], [10.6, -9.85, 0]]) { B.slab(M.wood, x, Y + .4, z, 1.7, .07, .46); for (const k of [-.7, .7]) B.slab(M.dark, x + k, Y, z, .07, .4, .4); solid(x, z, 1.7, .46); for (const k of [-.42, .42]) seat(x + k, z, a, .48); }
+    for (const [x, z, a] of [[10.8, -16.1, Math.PI], [10.6, -9.85, 0]]) { B.slab(M.wood, x, Y + .4, z, 1.7, .07, .46); for (const k of [-.7, .7]) B.slab(M.dark, x + k, Y, z, .07, .4, .4); solid(x, z, 1.7, .46, .48); for (const k of [-.42, .42]) seat(x + k, z, a, .48); }
     for (const [x, z] of [[9.2, -16.4], [12.5, -16.4], [14.4, -14.9], [14.4, -11.3], [7.2, -11.4], [7.2, -14.7]]) { B.cyl(M.pot, x, Y, z, .16, .22, .3, 10); for (let i = 0; i < 9; i++) { const a = i * 2.4, q = .05 + r() * .2; B.ball(i % 3 ? M.leaf2 : i % 2 ? M.flower : M.flower2, x + Math.cos(a) * q, Y + .4 + r() * .28, z + Math.sin(a) * q, .09 + r() * .05, 6); } circles.push([x, z, .25]); }
   }
   floor2(true); B = Z_.up;
   { // верхний холл: диван, круглый стол, банкетки
-    lamp(0, 4, .95); rugAt(0, 4, 3.4, 5.4); shadow(0, 4, 1.7, 1.7); B.cyl(M.wood, 0, Y + .7, 4, .62, .62, .05, 28); B.cyl(M.wood, 0, Y, 4, .3, .07, .7, 12); circles.push([0, 4, .62]); vase(0, Y + .75, 4, M.flower2, M.flower); couch(-3.95, 1.45, -Math.PI / 2, 2, M.navy); couch(3.95, 1.45, Math.PI / 2, 2, M.navy); plant(4.25, 7.4); plant(-4.25, 7.4);
+    lamp(0, 4, .95); rugAt(0, 4, 3.4, 5.4); shadow(0, 4, 1.7, 1.7); B.cyl(M.wood, 0, Y + .7, 4, .62, .62, .05, 28); B.cyl(M.wood, 0, Y, 4, .3, .07, .7, 12); circles.push([0, 4, .62], .75); vase(0, Y + .75, 4, M.flower2, M.flower); couch(-3.95, 1.45, -Math.PI / 2, 2, M.navy); couch(3.95, 1.45, Math.PI / 2, 2, M.navy); plant(4.25, 7.4); plant(-4.25, 7.4);
   }
   { // верхняя галерея
-    lamp(-10.1, -3.6, .95); lamp(-10.1, 3.6, .95); for (const z of [-2.6, 1.6]) { shadow(-10.1, z, 1.3, 2.7); rb(M.curtainRed, -10.1, Y + .36, z, .72, .14, 2); legs(M.gold, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
+    lamp(-10.1, -3.6, .95); lamp(-10.1, 3.6, .95); for (const z of [-2.6, 1.6]) { shadow(-10.1, z, 1.3, 2.7); rb(M.curtainRed, -10.1, Y + .36, z, .72, .14, 2); legs(M.gold, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2, .5); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
     plant(-14.4, 7.3); plant(-14.4, -7.3); plant(-5.9, 7.3); plant(-9.5, -7.4);
   }
   { // спальня: кровать с пологом, камин не нужен, стол у окна
@@ -438,7 +448,7 @@ export function buildHouse(scene, M) {
     plant(14.4, 7.3); plant(5.95, 7.3);
   }
   { // жёлтая гостиная
-    lamp(0, -6, .95); couch(-2.6, -6.6, -Math.PI / 2, 2.1, M.curtain, M.paper); couch(2.6, -6.6, Math.PI / 2, 2.1, M.curtain, M.paper); shadow(0, -6.6, 1.7, 1.7); B.cyl(M.trim, 0, Y + .46, -6.6, .6, .6, .04, 28); B.cyl(M.gold, 0, Y, -6.6, .26, .06, .46, 12); circles.push([0, -6.6, .6]); vase(0, Y + .5, -6.6, M.flower2, M.paper); armchair(-1.25, -9.7, Math.PI + .45, M.sofa); armchair(1.25, -9.7, Math.PI - .45, M.sofa);
+    lamp(0, -6, .95); couch(-2.6, -6.6, -Math.PI / 2, 2.1, M.curtain, M.paper); couch(2.6, -6.6, Math.PI / 2, 2.1, M.curtain, M.paper); shadow(0, -6.6, 1.7, 1.7); B.cyl(M.trim, 0, Y + .46, -6.6, .6, .6, .04, 28); B.cyl(M.gold, 0, Y, -6.6, .26, .06, .46, 12); circles.push([0, -6.6, .6], .5); vase(0, Y + .5, -6.6, M.flower2, M.paper); armchair(-1.25, -9.7, Math.PI + .45, M.sofa); armchair(1.25, -9.7, Math.PI - .45, M.sofa);
   }
   floor2(false); B = Z_.low;
   // ---- фасады ----
@@ -500,18 +510,18 @@ export function buildHouse(scene, M) {
   for (const k of [-1, 1]) for (const z of [19.6, 32.6, 42, 58, 66]) post(k * (z > 40 && z < 60 ? 10.4 : 3.4), z); for (const [x, z] of [[-33, -23], [33, -23], [-3, -36], [3, -36], [-43, -29], [30, -31]]) post(x, z);
   // скамьи: yaw куда смотрит сидящий
   const bench = (x, z, a) => { at(z); const c = Math.cos(a), s = Math.sin(a), b = (m, dx, y, dz, w, h, d) => B.slab(m, x + dx * c + dz * s, y, z - dx * s + dz * c, w, h, d, a); for (const j of [-.14, .02, .18]) b(M.wood, 0, .42, j, 1.9, .05, .13); for (const j of [.55, .74]) b(M.wood, 0, j, .27, 1.9, .13, .04); for (const k of [-.8, .8]) { b(M.dark, k, 0, 0, .07, .42, .46); b(M.dark, k, .4, .3, .06, .5, .04); }
-    const w = Math.abs(c) * 1.9 + Math.abs(s) * .6, d = Math.abs(s) * 1.9 + Math.abs(c) * .6; solid(x, z, w, d); for (const k of [-.45, .45]) seat(x + k * c, z - k * s, a, .5); };
+    const w = Math.abs(c) * 1.9 + Math.abs(s) * .6, d = Math.abs(s) * 1.9 + Math.abs(c) * .6; solid(x, z, w, d, .5); for (const k of [-.45, .45]) seat(x + k * c, z - k * s, a, .5); };
   for (const k of [-1, 1]) { bench(k * 8.2, 45.2, k > 0 ? 2.1 : -2.1); bench(k * 8.2, 54.8, k > 0 ? 1.05 : -1.05); bench(k * 4, 64, k * Math.PI / 2); }
   const fount = (x, z, s) => { at(z); B.cyl(M.stone, x, 0, z, 2.7 * s, 2.7 * s, .5, 32); B.cyl(M.water, x, .38, z, 2.45 * s, 2.45 * s, .15, 32); B.cyl(M.stone, x, .5, z, .3 * s, .22 * s, .9 * s, 14); B.cyl(M.stone, x, .45 + .9 * s, z, .35 * s, 1 * s, .22, 24); B.cyl(M.water, x, .6 + .9 * s, z, .92 * s, .92 * s, .09, 24); circles.push([x, z, 2.7 * s]); };
   for (const k of [-1, 1]) { fount(k * 11.5, 26, 1); B.cyl(M.stone, k * 11.5, 1.55, 26, .13, .1, .6, 10); B.ball(M.stone, k * 11.5, 2.25, 26, .16, 10); }
   fount(0, 50, 1.7); B.cyl(M.stone, 0, 2, 50, .3, .2, 1, 12); B.cyl(M.stone, 0, 2.9, 50, .25, .95, .18, 22); B.cyl(M.water, 0, 3.02, 50, .87, .87, .08, 22); B.ball(M.gold, 0, 3.3, 50, .3, 14);
   { const jet = (x, y, z, a, R0, h) => { for (let i = 0; i < 9; i++) { const t = i / 8; B.ball(M.spray, x + Math.cos(a) * R0 * t, y + h * 4 * t * (1 - t), z + Math.sin(a) * R0 * t, .05 + t * .03, 5); } }; for (let i = 0; i < 10; i++) jet(0, 2.2, 50, i * .628, 3.4, 1.3); for (const k of [-1, 1]) for (let i = 0; i < 6; i++) jet(k * 11.5, 1.6, 26, i * 1.047, 1.8, .8); }
   for (const k of [-1, 1]) {
-    B.slab(M.hedge, k * 3.4, 0, 26, .6, .55, 12); boxes.push(k > 0 ? [3.1, 3.7, 20, 32] : [-3.7, -3.1, 20, 32]); B.slab(M.hedge, k * 10.2, 0, 9.4, 7.6, .7, .9); boxes.push(k > 0 ? [6.4, 14, 8.5, 9.9] : [-14, -6.4, 8.5, 9.9]);
+    B.slab(M.hedge, k * 3.4, 0, 26, .6, .55, 12); boxes.push(k > 0 ? [3.1, 3.7, 20, 32] : [-3.7, -3.1, 20, 32], .55); B.slab(M.hedge, k * 10.2, 0, 9.4, 7.6, .7, .9); boxes.push(k > 0 ? [6.4, 14, 8.5, 9.9] : [-14, -6.4, 8.5, 9.9]);
     for (let i = 0; i < 22; i++) B.ball(i % 2 ? M.flower : M.flower2, k * (6.7 + i * .33), .2 + r() * .1, 10.15 + r() * .22, .13, 6);
   }
   { // розарий справа перед домом
-    const cx = 32, cz = 38; at(1); B.floor(G, cx - 7, cx + 7, cz - 7, cz + 7, .024); for (const i of [-1, 1]) for (const j of [-1, 1]) { const x = cx + i * 3.7, z = cz + j * 3.7; B.slab(M.hedge, x, 0, z, 4.6, .32, 4.6); solid(x, z, 4.6, 4.6); for (let n = 0; n < 42; n++) B.ball(n % 3 ? ((i + j) ? M.flower : n % 2 ? M.rosePink : M.paper) : M.leaf2, x + (r() - .5) * 4.1, .38 + r() * .22, z + (r() - .5) * 4.1, .14 + r() * .06, 5); }
+    const cx = 32, cz = 38; at(1); B.floor(G, cx - 7, cx + 7, cz - 7, cz + 7, .024); for (const i of [-1, 1]) for (const j of [-1, 1]) { const x = cx + i * 3.7, z = cz + j * 3.7; B.slab(M.hedge, x, 0, z, 4.6, .32, 4.6); solid(x, z, 4.6, 4.6, .32); for (let n = 0; n < 42; n++) B.ball(n % 3 ? ((i + j) ? M.flower : n % 2 ? M.rosePink : M.paper) : M.leaf2, x + (r() - .5) * 4.1, .38 + r() * .22, z + (r() - .5) * 4.1, .14 + r() * .06, 5); }
     B.cyl(M.stone, cx, 0, cz, .5, .34, .95, 14); B.cyl(M.gold, cx, .95, cz, .42, .42, .03, 20); B.box(M.dark, cx, 1.1, cz, .02, .28, .34); circles.push([cx, cz, .5]); for (const k of [-1, 1]) bench(cx, cz + k * 7.6, k > 0 ? 0 : Math.PI);
   }
   { // большие шахматы слева перед домом
@@ -522,7 +532,7 @@ export function buildHouse(scene, M) {
   }
   { // беседка
     at(-1); B.cyl(M.stone, 0, 0, -48, 4.3, 4.1, .3, 36); for (let i = 0; i < 8; i++) { const a = (i + .5) * Math.PI / 4, x = Math.cos(a) * 3.5, z = -48 + Math.sin(a) * 3.5; B.cyl(M.trim, x, .3, z, .2, .16, 3, 12); B.slab(M.trim, x, .3, z, .5, .14, .5); B.slab(M.trim, x, 3.2, z, .46, .12, .46); circles.push([x, z, .24]); } { const g = new T.CylinderGeometry(4, 4, .4, 36); B.add(M.trim, g, 0, 3.5, -48); const d = new T.SphereGeometry(3.8, 28, 9, 0, 6.2832, 0, Math.PI / 2); d.scale(1, .62, 1); B.add(M.copper, d, 0, 3.68, -48); } B.ball(M.gold, 0, 6.2, -48, .22, 12);
-    Y = .3; for (const k of [-1, 1]) { const x = k * 1.9; B.slab(M.stone, x, .72, -48, .5, .08, 1.9); for (const j of [-.7, .7]) B.slab(M.stone, x, .3, -48 + j, .4, .42, .2); solid(x, -48, .5, 1.9); for (const j of [-.45, .45]) seat(x, -48 + j, k * Math.PI / 2, .5); } Y = F;
+    Y = .3; for (const k of [-1, 1]) { const x = k * 1.9; B.slab(M.stone, x, .72, -48, .5, .08, 1.9); for (const j of [-.7, .7]) B.slab(M.stone, x, .3, -48 + j, .4, .42, .2); solid(x, -48, .5, 1.9, .5); for (const j of [-.45, .45]) seat(x, -48 + j, k * Math.PI / 2, .5); } Y = F;
   }
   const duck = (x, y, z, a, s, m = M.paper) => { const c = Math.cos(a), q = Math.sin(a), b = (mm, f, h, rad, sx = 1, sy = 1, sz = 1) => { const g = new T.SphereGeometry(rad, 10, 7); g.scale(sx, sy, sz); B.add(mm, g, x + f * q * s, y + h * s, z + f * c * s, a, s, s, s); }; b(m, 0, .16, .24, .8, .7, 1.25); b(m, -.3, .24, .1, .8, .6, 1.3); b(m, .22, .42, .13); b(M.beak, .37, .4, .06, 1, .5, 1.4); if (m !== M.gold) for (const k of [-1, 1]) B.ball(M.dark, x + (.3 * q + k * .08 * c) * s, y + .46 * s, z + (.3 * c - k * .08 * q) * s, .022 * s, 5); };
   { // пруд с утками

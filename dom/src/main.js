@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { F, F2, ROOMS, YARD, SPOTS, DESK, LAMPS, buildHouse, collide, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { F, F2, ROOMS, YARD, SPOTS, DESK, LAMPS, buildHouse, collide, topAt, supAt, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose } from './people.js';
 import { noGL } from './nogl.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
@@ -125,9 +125,12 @@ function sit(s) { if (edit) return; seat = s; hideHint(); glide(s.x, s.z, s.yaw 
 function stand() { if (!seat) return; const o = { x: seat.out[0], z: seat.out[1] }; collide(o, me.lv); seat = null; glide(o.x, o.z, me.yaw, me.pitch, 380, { hold: true }); }
 const sitOrStand = () => { if (seat) stand(); else { const s = near(); if (s) sit(s); } };
 
-// ---------- прыжок: только вверх, стены, перила и мебель держат как при ходьбе ----------
-const JUMP = 3.4, GRAV = 11; let hop = 0, vy = 0, jumps = 0;
-function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || hop > 0 || vy) return; hideHint(); vy = JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
+// ---------- прыжок: стены и перила держат всегда, а низкую мебель можно перелететь или встать на неё ----------
+// hop: высота ног над полом. На стуле или столе она равна его высоте
+const JUMP = 4.6, GRAV = 9, AIR = 4.2, TOP = 1.3; // TOP: выше люстры и косяки
+let hop = 0, vy = 0, jumps = 0;
+const under = () => seat || fly ? 0 : supAt(me.x, me.z, me.lv, hop);
+function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
 
 // ---------- чувствительность взгляда ----------
 const LOOK0 = { x: 1, y: 1, flip: false }, look = { ...LOOK0 };
@@ -147,12 +150,12 @@ function tick(t) {
   if (fly) { fly.t = Math.min(1, fly.t + dt * 1000 / fly.ms); const k = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2, a = fly.a; me.x = a.x + (fly.x - a.x) * k; me.z = a.z + (fly.z - a.z) * k; me.yaw = a.yaw + fly.dyaw * k; me.pitch = a.pitch + (fly.pitch - a.pitch) * k; me.y = groundAt(me.x, me.z, me.lv); if (fly.t >= 1) fly = null; need = true; }
   let mx = joy.x, my = joy.y; const K = (...c) => c.some(x => keys.has(x)); if (K('KeyW', 'ArrowUp')) my += 1; if (K('KeyS', 'ArrowDown')) my -= 1; if (K('KeyD')) mx += 1; if (K('KeyA')) mx -= 1; if (K('ArrowLeft')) { me.yaw += dt * 1.9; need = true; } if (K('ArrowRight')) { me.yaw -= dt * 1.9; need = true; }
   const l = Math.hypot(mx, my); if (l > .05 && seat) stand(); if (l > .05 && !fly?.hold) {
-    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
-    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me, me.lv); me.lv = levelAt(me.x, me.z, me.lv); } need = true;
+    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : hop > 0 && hop > under() + .01 ? AIR : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
+    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me, me.lv, hop); me.lv = levelAt(me.x, me.z, me.lv); } need = true;
   }
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
-  if (vy || hop > 0) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; if (hop <= 0) hop = vy = 0; need = true; }
+  if (vy || hop > 0) { const s = under(); if (vy || hop > s) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; if (hop > TOP) { hop = TOP; vy = Math.min(0, vy); } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
   if (people(dt)) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = false; view();
   cam.position.set(me.x, me.y + eye + hop, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
@@ -347,9 +350,11 @@ setInterval(() => { const idle = Date.now() - lastAct > 6e5; if (idle) { if (sen
 addEventListener('pagehide', () => { if (SITE) bye(); }); document.addEventListener('visibilitychange', () => { if (!SITE) return; if (document.hidden) bye(); else netAt = 0; });
 function people(dt) { // плавно ведём каждого к последнему известному месту
   let any = false; for (const o of others.values()) {
-    if (o.k >= 1 && o.done && !o.left) continue; if (o.left) { o.air = (o.air || 0) + dt; if (o.air > 2 * JUMP / GRAV) { o.air = 0; o.left--; } } const up = o.left ? Math.max(0, JUMP * o.air - GRAV * o.air ** 2 / 2) : 0; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
+    if (o.k >= 1 && o.done && !o.left && !o.v && !o.move) continue; o.h ??= 0; o.v ??= 0; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
+    const top = o.p ? 0 : topAt(o.x, o.z, o.lv, .1); if (o.left && !o.v) { o.v = JUMP; o.left--; }
+    if (o.v || o.h > top) { o.h += o.v * dt - GRAV * dt * dt / 2; o.v = (o.v - GRAV * dt) || -1e-3; if (o.h > TOP) { o.h = TOP; o.v = Math.min(-1e-3, o.v); } } if (o.v <= 0 && o.h <= top) { o.v = 0; o.h = top - o.h > .002 ? o.h + (top - o.h) * Math.min(1, dt * 10) : top; } o.move = o.h !== top; const up = o.v ? Math.max(.01, o.h - top) : 0;
     const st = Math.hypot(o.x - px, o.z - pz), sits = o.p && o.k >= 1, s = sits && seats.find(s => s.lv === o.lv && Math.hypot(s.x - o.x, s.z - o.z) < .3); o.walk = st > .002 ? o.walk + st * 3.4 : 0; o.done = o.k >= 1;
-    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv) + up, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
+    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv) + o.h, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
   } return any;
 }
 
@@ -376,4 +381,4 @@ $('hint').querySelector('p').textContent = touch ? 'Джойстик слева:
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
