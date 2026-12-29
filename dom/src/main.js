@@ -123,6 +123,10 @@ function sit(s) { if (edit) return; seat = s; hideHint(); glide(s.x, s.z, s.yaw 
 function stand() { if (!seat) return; const o = { x: seat.out[0], z: seat.out[1] }; collide(o, me.lv); seat = null; glide(o.x, o.z, me.yaw, me.pitch, 380, { hold: true }); }
 const sitOrStand = () => { if (seat) stand(); else { const s = near(); if (s) sit(s); } };
 
+// ---------- прыжок: только вверх, стены, перила и мебель держат как при ходьбе ----------
+const JUMP = 3.4, GRAV = 11; let hop = 0, vy = 0, jumps = 0;
+function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || hop > 0 || vy) return; hideHint(); vy = JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
+
 // ---------- чувствительность взгляда ----------
 const LOOK0 = { x: 1, y: 1, flip: false }, look = { ...LOOK0 };
 try { const q = JSON.parse(localStorage.getItem('hoichikov4_dom_look') || 'null'); if (q) Object.assign(look, { x: num(q.x, .3, 3, 1), y: num(q.y, .3, 3, 1), flip: !!q.flip }); } catch {}
@@ -146,9 +150,10 @@ function tick(t) {
   }
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
+  if (vy || hop > 0) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; if (hop <= 0) hop = vy = 0; need = true; }
   if (people(dt)) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = false; view();
-  cam.position.set(me.x, me.y + eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
+  cam.position.set(me.x, me.y + eye + hop, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
   // если устройство не успевает, понижаем чёткость
   if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
 }
@@ -199,7 +204,7 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
 addEventListener('keydown', e => {
   if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
@@ -225,7 +230,7 @@ let fileFor = null; const ask = p => { fileFor = p; $('file').value = ''; $('fil
 $('pick').onclick = () => ask(sel); $('addBtn').onclick = () => ask(null); $('file').onchange = e => useFiles(e.target.files, fileFor); $('done').onclick = () => select(null);
 function drop(p) { const d = { ...p.d }, src = p.src; removePortrait(p); save(); toast('Портрет убран.', 6000, 'Вернуть', () => { const q = addPortrait(d); if (src) q.setImage(src); reseat(q); setEdit(true); select(q); save(); }); }
 $('del').onclick = () => drop(sel); $('editBtn').onclick = () => setEdit(!edit);
-$('sit').onclick = sitOrStand;
+$('sit').onclick = sitOrStand; $('jump').onpointerdown = e => { e.preventDefault(); jump(); }; $('jump').onclick = e => { if (!e.detail) jump(); };
 function lookUI() { $('lx').value = look.x; $('ly').value = look.y; $('lf').checked = look.flip; $('lxo').textContent = Math.round(look.x * 100) + '%'; $('lyo').textContent = Math.round(look.y * 100) + '%'; }
 function lookSet(q) { Object.assign(look, q); lookUI(); try { localStorage.setItem('hoichikov4_dom_look', JSON.stringify(look)); } catch {} }
 $('lx').oninput = e => lookSet({ x: +e.target.value }); $('ly').oninput = e => lookSet({ y: +e.target.value }); $('lf').onchange = e => lookSet({ flip: e.target.checked }); $('lr').onclick = () => lookSet(LOOK0); lookUI();
@@ -315,12 +320,14 @@ $('gIn').onclick = () => window.Auth ? Auth.openLogin('login') : location.reload
 // Место отправляем на сервер раз в 1-5 секунд, в ответ приходят остальные. Имя подставляет сервер по входу.
 const others = new Map(), seen = (o, see) => { const r = roomAt(o.x, o.z, o.lv); return r === 'yard' || r === 'balcony' ? see.includes('front') || see.includes('rear') : see.includes(zoneOf(r)); };
 const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
-let netAt = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
+let hops = true; // база до v28 счётчик прыжков не принимает: тогда шлём без него
+let netAt = 0, netLast = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
 function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
 function bye() { for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
 function who() { const n = others.size; $('who').hidden = !n; $('who').textContent = 'Рядом: ' + n; }
 async function net() {
-  if (busy || !SITE || gated || !window.Auth?.me || document.hidden) return; busy = true; const p = seat ? 1 : 0, here = [me.x.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(1), me.lv, p].join(), mv = here !== sent; sent = here; const t0 = Date.now();
+  if (busy || !SITE || gated || !window.Auth?.me || document.hidden) return; busy = true; netLast = Date.now(); const p = (seat ? 1 : 0) + (hops ? 2 * jumps : 0), // младший знак: сидит, остальное: счётчик прыжков по кругу
+     here = [me.x.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(1), me.lv, p].join(), mv = here !== sent; sent = here; const t0 = Date.now();
   try {
     const r = await Auth.rpc('dom_tick', { p_token: Auth.token, p_x: +me.x.toFixed(2), p_z: +me.z.toFixed(2), p_yaw: +(me.yaw % (2 * Math.PI)).toFixed(2), p_lv: me.lv, p_pose: p }); fails = 0; if (gated || document.hidden) { busy = false; return; }
     const now = new Set(); let run = mv;
@@ -328,19 +335,19 @@ async function net() {
       if (typeof q.n !== 'string' || ![q.x, q.z, q.r].every(Number.isFinite)) continue; const n = q.n.slice(0, 24), lv = q.l === 1 ? 1 : 0; now.add(n); let o = others.get(n);
       if (!o) { o = stickman(n); Object.assign(o, { x: q.x, z: q.z, yaw: q.r, tx: q.x, tz: q.z, tr: q.r, lv, k: 1, walk: 0 }); others.set(n, o); scene.add(o.g); o.dt = 1; }
       const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && d > 7)) { o.x = q.x; o.z = q.z; }
-      Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p === 1 ? 1 : 0, lv, k: 0 }); o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
+      Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p & 1, lv, k: 0 }); const j = (q.p >> 1) & 7; if (o.j !== undefined && j !== o.j) { o.left = Math.min(3, (j - o.j + 8) % 8); o.done = false; } o.j = j; o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
     }
     for (const n of [...others.keys()]) if (!now.has(n)) forget(n); who(); dirty(); netAt = Date.now() + (others.size ? run ? 1000 : 2500 : mv ? 4000 : 6000);
-  } catch (e) { if (/Войдите/.test(e.message || '')) { for (const n of [...others.keys()]) forget(n); sent = ''; gate(true); } netAt = Date.now() + Math.min(60000, 5000 * 2 ** fails++); }
+  } catch (e) { if (hops && /Неверное место/.test(e.message || '')) { hops = false; netAt = 0; busy = false; return; } if (/Войдите/.test(e.message || '')) { for (const n of [...others.keys()]) forget(n); sent = ''; gate(true); } netAt = Date.now() + Math.min(60000, 5000 * 2 ** fails++); }
   busy = false;
 }
 setInterval(() => { const idle = Date.now() - lastAct > 6e5; if (idle) { if (sent) bye(); return; } if (Date.now() >= netAt) net(); }, 250);
 addEventListener('pagehide', () => { if (SITE) bye(); }); document.addEventListener('visibilitychange', () => { if (!SITE) return; if (document.hidden) bye(); else netAt = 0; });
 function people(dt) { // плавно ведём каждого к последнему известному месту
   let any = false; for (const o of others.values()) {
-    if (o.k >= 1 && o.done) continue; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
+    if (o.k >= 1 && o.done && !o.left) continue; if (o.left) { o.air = (o.air || 0) + dt; if (o.air > 2 * JUMP / GRAV) { o.air = 0; o.left--; } } const up = o.left ? Math.max(0, JUMP * o.air - GRAV * o.air ** 2 / 2) : 0; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
     const st = Math.hypot(o.x - px, o.z - pz), sits = o.p && o.k >= 1, s = sits && seats.find(s => s.lv === o.lv && Math.hypot(s.x - o.x, s.z - o.z) < .3); o.walk = st > .002 ? o.walk + st * 3.4 : 0; o.done = o.k >= 1;
-    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv), o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk); any = true;
+    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv) + up, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
   } return any;
 }
 
@@ -359,7 +366,7 @@ $('noteOk').onclick = async () => { const b = $('noteOk'), t = $('noteT').value;
 
 // ---------- старт ----------
 addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
-$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. F: сесть или встать. M: карта. Нажмите на портрет, чтобы подойти.';
+$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. M: карта. Нажмите на портрет, чтобы подойти.';
 (async () => {
   if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
   let saved = null; try { saved = await store.get('layout'); } catch {}
@@ -367,4 +374,4 @@ $('hint').querySelector('p').textContent = touch ? 'Джойстик слева:
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };

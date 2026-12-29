@@ -14,9 +14,10 @@ export function stickman(name) {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const tag = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, fog: false })); tag.scale.set(1.5, 1.5 * 96 / 512, 1); tag.renderOrder = 6; g.add(tag);
   const o = { g, hip, legs, arms, tag, name, dispose() { t.dispose(); tag.material.dispose(); } }; pose(o, 0, 0); return o;
 }
-// sit: высота сиденья или 0; walk: фаза шага
-export function pose(o, sit, walk) {
+// sit: высота сиденья или 0; walk: фаза шага; up: высота прыжка
+export function pose(o, sit, walk, up = 0) {
   const s = walk ? Math.sin(walk) : 0; o.hip.position.y = sit ? sit + .06 : .83 - Math.abs(s) * .02; o.tag.position.y = o.hip.position.y + 1.16;
   o.legs.forEach(([a, b], i) => { const k = i ? -s : s; a.rotation.x = sit ? 1.5 : k * .55; b.rotation.x = sit ? -1.45 : -Math.max(0, -k) * .7; });
-  o.arms.forEach(([a, b], i) => { const k = i ? s : -s; a.rotation.x = sit ? .5 : k * .45; a.rotation.z = (i ? 1 : -1) * .13; b.rotation.x = sit ? .8 : .22; });
+  if (up > 0 && !sit) { const k = Math.min(1, up / .3); o.legs.forEach(([a, b], i) => { a.rotation.x = k * (i ? .75 : .35); b.rotation.x = -k * 1.1; }); }
+  o.arms.forEach(([a, b], i) => { const k = i ? s : -s; a.rotation.x = sit ? .5 : k * .45; a.rotation.z = (i ? 1 : -1) * .13; b.rotation.x = sit ? .8 : .22; if (up > 0 && !sit) a.rotation.z = (i ? 1 : -1) * (.13 + Math.min(1, up / .3) * 1.1); });
 }
