@@ -11,9 +11,12 @@ export const FRAMES = [
   { id: 'black', name: 'Чёрная', sw: '#1c1b1a', prof: [[0, .03], [.004, .04], [.032, .04], [.035, 0]] },
   { id: 'none', name: 'Без рамы', sw: 'transparent', prof: [[0, .035], [.001, .035], [.002, 0]] },
 ];
+// у стены внизу панель с рейкой (house.js, finishWall): до RAIL метров от пола выступает до PROUD
+const RAIL = 1.005, PROUD = .046, GAP = .05, PLATE = 224 / 1024;
 export const border = id => { const p = (FRAMES.find(f => f.id === id) || FRAMES[0]).prof; return p[p.length - 1][0]; };
 
-function frameGeo(w, h, prof) {
+function frameGeo(w, h, prof, lift = 0) { // lift: насколько рама отодвинута от стены, боковины доводим до стены
+  if (lift) prof = [...prof, [prof[prof.length - 1][0], -lift]];
   const pos = [], nor = [], uv = [], C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   for (let s = 0; s < 4; s++) {
     const a = C[s], b = C[(s + 1) % 4], out = [[0, -1], [1, 0], [0, 1], [-1, 0]][s];
@@ -46,14 +49,14 @@ function placeholder(k) {
   return PH[k] = c;
 }
 
-const plane = new T.PlaneGeometry(1, 1);
+const plane = new T.PlaneGeometry(1, 1), cube = new T.BoxGeometry(1, 1, 1);
 export class Portrait {
   constructor(data, M, texSide) {
     this.d = data; this.M = M; this.side = texSide; this.g = new T.Group(); this.src = null;
     this.pic = new T.Mesh(plane, new T.MeshBasicMaterial({ toneMapped: false })); this.shadow = new T.Mesh(plane, M.shade); this.shadow.renderOrder = 2;
     this.fr = new T.Mesh(new T.BufferGeometry(), M.gold); this.back = new T.Mesh(plane, M.dark);
-    this.plate = new T.Mesh(plane, new T.MeshBasicMaterial({ toneMapped: false })); this.sel = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#4c86ff', toneMapped: false })); this.sel.visible = false;
-    this.g.add(this.shadow, this.back, this.pic, this.fr, this.plate, this.sel); this.setImage(null); this.refresh();
+    this.plate = new T.Mesh(plane, new T.MeshBasicMaterial({ toneMapped: false })); this.block = new T.Mesh(cube, M.gold); this.onFrame = false; this.lift = 0; this.sel = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#4c86ff', toneMapped: false })); this.sel.visible = false;
+    this.g.add(this.shadow, this.back, this.pic, this.fr, this.block, this.plate, this.sel); this.setImage(null); this.refresh();
   }
   get ir() { return this.src ? this.src.width / this.src.height : .8; }
   get ratio() { return this.d.ar === 'orig' ? Math.max(.4, Math.min(2.5, this.ir)) : RATIOS[this.d.ar] || .8; }
@@ -70,30 +73,51 @@ export class Portrait {
   refresh() {
     const { w, h, d, b } = this, f = FRAMES.find(x => x.id === d.frame) || FRAMES[0], M = this.M;
     this.pic.scale.set(w, h, 1); this.pic.position.z = f.prof[0][1] - .004; this.back.scale.set(w + b, h + b, 1); this.back.position.z = .004;
-    const key = [w, h, d.frame].join(); if (key !== this.key) {
-      this.key = key; this.fr.geometry.dispose(); this.fr.geometry = frameGeo(w, h, f.prof); this.fr.material = { gold: M.gold, wood: M.wood, white: M.trim, black: M.dark, none: M.paper }[f.id];
+    this.lift = d.v - h / 2 - b < RAIL ? PROUD : 0; const key = [w, h, d.frame, this.lift].join(); if (key !== this.key) {
+      this.key = key; this.fr.geometry.dispose(); this.fr.geometry = frameGeo(w, h, f.prof, this.lift); this.fr.material = { gold: M.gold, wood: M.wood, white: M.trim, black: M.dark, none: M.paper }[f.id];
       this.sel.geometry.dispose(); this.sel.geometry = frameGeo(w + 2 * b + .02, h + 2 * b + .02, [[0, .012], [0, .05], [.022, .05], [.022, .012]]);
     }
-    this.shadow.scale.set((w + 2 * b) * 1.42, (h + 2 * b) * 1.36, 1); this.shadow.position.set(0, -.07, .001);
+    this.shadow.scale.set((w + 2 * b) * 1.42, (h + 2 * b) * 1.36, 1); this.shadow.position.set(0, -.07, .001 - this.lift);
     const t = this.pic.material.map, r = this.ratio, ir = this.ir, s = d.shift ?? .5; t.repeat.set(1, 1); t.offset.set(0, 0);
     if (ir > r + .001) { t.repeat.x = r / ir; t.offset.x = (1 - r / ir) * s; } else if (ir < r - .001) { t.repeat.y = ir / r; t.offset.y = (1 - ir / r) * (1 - s); }
     this.label(); this.place();
   }
   get cropped() { return this.src && Math.abs(this.ir - this.ratio) > .01 ? (this.ir > this.ratio ? 'x' : 'y') : ''; }
   label() {
-    const { title, sub } = this.d, k = (title || '') + '\n' + (sub || ''); this.plate.visible = !!(title || sub); if (k === this.lk) return; this.lk = k; const m = this.plate.material; if (m.map) m.map.dispose(); if (!this.plate.visible) return;
+    const { title, sub } = this.d, k = (title || '') + '\n' + (sub || ''); this.plate.visible = this.block.visible = !!(title || sub); Portrait.ver++; if (k === this.lk) return; this.lk = k; const m = this.plate.material; if (m.map) m.map.dispose(); if (!this.plate.visible) return;
     const c = canvas(1024, 224, (g, w, h) => {
       const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, '#e8cc84'); q.addColorStop(.5, '#d2ad58'); q.addColorStop(1, '#c1984a'); g.fillStyle = q; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(80,54,14,.55)'; g.lineWidth = 6; g.strokeRect(13, 13, w - 26, h - 26);
       g.fillStyle = '#33240c'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const line = (s, y, size, wt) => { if (!s) return; do { g.font = `${wt} ${size}px Georgia, 'Times New Roman', serif`; size -= 2; } while (g.measureText(s).width > w - 90 && size > 22); g.fillText(s, w / 2, y, w - 70); };
-      line(title, sub ? 84 : 114, 78, 700); line(sub, title ? 160 : 114, 46, 400);
+      g.font = "700 78px Georgia, 'Times New Roman', serif"; const ws = (title || '').split(' ');
+      if (!sub && ws.length > 1 && g.measureText(title).width > w - 90) { // длинную строку делим пополам, чтобы читалась
+        let k = 1, bd = 1e9; for (let i = 1; i < ws.length; i++) { const d = Math.abs(ws.slice(0, i).join(' ').length - ws.slice(i).join(' ').length); if (d < bd) { bd = d; k = i; } } line(ws.slice(0, k).join(' '), 74, 72, 700); line(ws.slice(k).join(' '), 154, 72, 700);
+      } else { line(title, sub ? 84 : 114, 78, 700); line(sub, title ? 160 : 114, 50, 400); }
     });
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; m.map = t; m.needsUpdate = true;
   }
   place() {
-    const W = wallById(this.d.wall); if (!W) return; const p = W.at(this.d.u), o = W.sag(this.w + 2 * this.b) + .004;
+    const W = wallById(this.d.wall); if (!W) return; if ((this.d.v - this.h / 2 - this.b < RAIL) !== !!this.lift) return this.refresh();
+    const p = W.at(this.d.u), o = W.sag(this.w + 2 * this.b, this.d.u) + .004 + this.lift; Portrait.ver++;
     this.g.position.set(p.x + p.nx * o, W.fy + this.d.v, p.z + p.nz * o); this.g.rotation.y = Math.atan2(p.nx, p.nz);
-    const pw = Math.min(.62, Math.max(.3, this.w * .56)); this.plate.scale.set(pw, pw * 224 / 1024, 1); this.plate.position.set(0, -this.h / 2 - this.b - .05 - pw * .11, .012);
+    this.setPlate();
+  }
+  get pw() { return Math.min(.62, Math.max(.3, this.w * .56)); }
+  // Табличка висит под рамой. Рейку панели обходит спереди, а если снизу пол, мебель или соседняя рама, переезжает на низ самой рамы
+  setPlate() {
+    const pw = this.pw, ph = pw * PLATE, low = this.h / 2 + this.b, f = FRAMES.find(x => x.id === this.d.frame) || FRAMES[0]; this.plate.scale.set(pw, ph, 1); let y, z, back = -.004 - this.lift;
+    if (this.onFrame) { y = -low + Math.max(ph, this.b) / 2; z = Math.max(...f.prof.map(q => q[1])) + .012; back = 0; }
+    else { y = -low - GAP - ph / 2; z = this.d.v + y - ph / 2 < RAIL ? PROUD - this.lift + .012 : .012; }
+    this.plate.position.set(0, y, z); this.block.scale.set(pw, ph, z - back - .001); this.block.position.set(0, y, (z + back - .001) / 2);
+  }
+  // общая проверка всех табличек: вызывается, когда что-то на стенах изменилось
+  static ver = 0;
+  static plates(all) {
+    for (const p of all) {
+      if (!p.plate.visible) continue; const W = wallById(p.d.wall), pw = p.pw / 2 + .01, v1 = p.d.v - p.h / 2 - p.b - GAP, v0 = v1 - p.pw * PLATE, u = p.d.u, hit = (a, b, c, d) => u + pw > a && u - pw < b && v1 > c && v0 < d;
+      const on = v0 < .22 || W.block.some(o => hit(o.u0, o.u1, o.v0, o.v1)) || all.some(q => q !== p && q.d.wall === p.d.wall && hit(q.d.u - q.w / 2 - q.b, q.d.u + q.w / 2 + q.b, q.d.v - q.h / 2 - q.b, q.d.v + q.h / 2 + q.b));
+      if (on !== p.onFrame) { p.onFrame = on; p.setPlate(); }
+    }
   }
   // пересечение луча с прямоугольником портрета
   hit(o, d) {
@@ -118,7 +142,7 @@ export function fit(p, wall, u, v, all) {
   const hw = p.w / 2 + p.b, hh = p.h / 2 + p.b, vMin = hh + .12, vMax = wall.H - hh - .4, G = .06; if (vMin > vMax) return null;
   const oval = /oval$/.test(wall.id), uMin = oval ? hw : hw + .1, uMax = wall.L - uMin; if (uMin > uMax) return null;
   const cl = (x, a, b) => Math.max(a, Math.min(b, x)); u = cl(u, uMin, uMax); v = cl(v, vMin, vMax);
-  const obs = [...wall.block, ...all.filter(q => q !== p && q.d.wall === wall.id).map(q => { const a = q.w / 2 + q.b + G, b = q.h / 2 + q.b + G, pl = q.plate.visible ? .16 : 0; return { u0: q.d.u - a, u1: q.d.u + a, v0: q.d.v - b - pl, v1: q.d.v + b }; })];
+  const obs = [...wall.block, ...all.filter(q => q !== p && q.d.wall === wall.id).map(q => { const a = q.w / 2 + q.b + G, b = q.h / 2 + q.b + G, pl = q.plate.visible && !q.onFrame ? GAP + q.pw * PLATE : 0; return { u0: q.d.u - a, u1: q.d.u + a, v0: q.d.v - b - pl, v1: q.d.v + b }; })];
   const ok = (a, b) => a >= uMin - 1e-6 && a <= uMax + 1e-6 && b >= vMin - 1e-6 && b <= vMax + 1e-6 && !obs.some(o => a + hw > o.u0 + 1e-4 && a - hw < o.u1 - 1e-4 && b + hh > o.v0 + 1e-4 && b - hh < o.v1 - 1e-4);
   if (ok(u, v)) return { u, v };
   const us = [u, uMin, uMax], vs = [v, vMin, vMax]; for (const o of obs) { us.push(o.u0 - hw, o.u1 + hw); vs.push(o.v0 - hh, o.v1 + hh); }
@@ -132,8 +156,8 @@ export function freeSpot(p, room, near, all) {
 }
 // Начальная развеска: пустые рамы
 export const defaults = () => [
-  ['hall-n', 2.05, 2.1, 1.15], ['hall-n', 7.45, 2.1, 1.15], ['hall-w', 6.5, 2.2, .9], ['hall-e', 1.5, 2.2, .9],
-  ['gallery-w', 1.6, 2.1, 1.05], ['gallery-w', 4.6, 2.1, 1.25], ['gallery-w', 8, 2.2, 1.5], ['gallery-w', 10.6, 2.1, 1.05],
+  ['hall-n', 2.05, 2.1, 1.15], ['hall-n', 7.45, 2.1, 1.15], ['hall-w', 6.5, 2.35, .9], ['hall-e', 1.5, 2.35, .9],
+  ['gallery-w', 2.15, 2.1, 1.05], ['gallery-w', 4.6, 2.1, 1.25], ['gallery-w', 8, 2.2, 1.5], ['gallery-w', 10.6, 2.1, 1.05],
   ['gallery-n', 3.4, 2.1, 1.2], ['gallery-n', 6.4, 2.1, 1.2], ['gallery-e', 3.4, 2.1, 1.05], ['gallery-e', 6.8, 2.1, 1.05],
   ['library-n', 4.75, 2.42, .95], ['library-w', 7.2, 2.1, 1.05], ['library-w', 11.5, 2.1, 1.05],
   ['oval', 7.6, 2.1, 1.15], ['oval', -7.6, 2.1, 1.15],

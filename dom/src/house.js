@@ -91,7 +91,7 @@ class OvalWall {
     const A = dx * dx + dz * dz, B = ox * dx + oz * dz, C = ox * ox + oz * oz - 1, D = B * B - A * C; if (D < 0 || A < 1e-9) return [];
     return [(-B - Math.sqrt(D)) / A, (-B + Math.sqrt(D)) / A].map((t, i) => ({ t, u: this.uOf(o.x + d.x * t, o.z + d.z * t), front: i === 1 })).filter(h => h.t > 1e-3);
   }
-  sag(w) { return w * w / (8 * 5.2) + .012; }
+  sag(w, u = 0) { const p = this.at(u); let m = 0; for (let i = -6; i <= 6; i++) { const q = this.at(u + i / 6 * (w / 2 + .03)); m = Math.max(m, (q.x - p.x) * p.nx + (q.z - p.z) * p.nz); } return m + .012; }
 }
 export const wallById = id => walls.find(w => w.id === id);
 
@@ -306,15 +306,17 @@ export function buildHouse(scene, M) {
   const shadow = (x, z, w, d, ry = 0) => { const g = new T.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); B.add(M.shade, g, x, Y + .028, z, ry); };
   const solid = (x, z, w, d) => boxes.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
   const legs = (mat, x, z, w, d, h, t = .06) => { for (const i of [-1, 1]) for (const j of [-1, 1]) B.slab(mat, x + i * (w / 2 - t / 2), Y, z + j * (d / 2 - t / 2), t, h, t); };
+  // вещь у самой стены: портрет и табличку за неё не вешаем (rad: радиус вещи, top: её высота)
+  const nearWall = (x, z, rad, top) => { for (const w of walls) { if (w.fy !== Y || w instanceof OvalWall) continue; const u = w.uOf(x, z), d = (x - w.A[0]) * w.n[0] + (z - w.A[1]) * w.n[1]; if (d > 0 && d < rad + .14 && u > -rad && u < w.L + rad) w.block.push({ u0: u - rad, u1: u + rad, v0: 0, v1: top }); } };
   // банкетки в галерее
   for (const z of [-3.6, 1]) { shadow(-10.1, z, 1.3, 2.7); rb(M.leather, -10.1, Y + .36, z, .72, .14, 2); legs(M.wood, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
   // консоли в холле
   for (const k of [-1, 1]) {
-    const x = k * 4.42, z = 1.5; shadow(x, z, 1, 1.9); B.slab(M.stone, x, Y + .82, z, .5, .05, 1.35); B.slab(M.gold, x, Y + .74, z, .42, .08, 1.25); legs(M.gold, x, z, .42, 1.25, .76, .05); solid(x, z, .5, 1.35);
+    const x = k * 4.42, z = 1.5; shadow(x, z, 1, 1.9); B.slab(M.stone, x, Y + .82, z, .5, .05, 1.35); B.slab(M.gold, x, Y + .74, z, .42, .08, 1.25); legs(M.gold, x, z, .42, 1.25, .76, .05); solid(x, z, .5, 1.35); nearWall(x, z, .34, 1.62); nearWall(x, z, .74, .9);
     B.cyl(M.trim, x, Y + .87, z, .08, .15, .3, 14); for (let i = 0; i < 26; i++) { const a = r() * 6.28, q = r() * .24; B.ball(i % 3 ? M.leaf2 : M.flower, x + Math.cos(a) * q, Y + 1.24 + r() * .26, z + Math.sin(a) * q, .05 + r() * .035, 6); }
   }
   // кадки
-  const plant = (x, z) => { shadow(x, z, 1, 1); B.cyl(M.pot, x, Y, z, .2, .28, .46, 14); for (let i = 0; i < 16; i++) { const a = i * 2.4, q = .1 + r() * .34; B.ball(i % 2 ? M.leaf : M.leaf2, x + Math.cos(a) * q, Y + .75 + r() * .95, z + Math.sin(a) * q, .17 + r() * .09, 7); } circles.push([x, z, .32]); };
+  const plant = (x, z) => { shadow(x, z, 1, 1); B.cyl(M.pot, x, Y, z, .2, .28, .46, 14); for (let i = 0; i < 16; i++) { const a = i * 2.4, q = .1 + r() * .34; B.ball(i % 2 ? M.leaf : M.leaf2, x + Math.cos(a) * q, Y + .75 + r() * .95, z + Math.sin(a) * q, .17 + r() * .09, 7); } circles.push([x, z, .32]); nearWall(x, z, .71, 1.96); };
   plant(-14.4, 7.3); plant(-5.85, -7.4); plant(4.2, 7.3); plant(-4.2, 7.3);
   // кабинет: стол, кресло, диваны, столик
   {
@@ -355,9 +357,9 @@ export function buildHouse(scene, M) {
     plant(29.4, 7.3); plant(16.6, 7.3); plant(29.4, -1.1);
   }
   { // кинозал: экран на восточной стене, три ряда кресел
-    const w = cin.e, U = w.L / 2, a = w.at(U - 2.35), b = w.at(U + 2.35), q = p => [p.x + p.nx * .006, p.z + p.nz * .006], [ax, az] = q(a), [bx, bz] = q(b); B.quad(M.paper, [[ax, Y + 1.05, az], [bx, Y + 1.05, bz], [bx, Y + 4, bz], [ax, Y + 4, az]]);
+    cin.e.block.push({ u0: cin.e.L / 2 - 2.4, u1: cin.e.L / 2 + 2.4, v0: 1, v1: 4.05 }); const w = cin.e, U = w.L / 2, a = w.at(U - 2.35), b = w.at(U + 2.35), q = p => [p.x + p.nx * .006, p.z + p.nz * .006], [ax, az] = q(a), [bx, bz] = q(b); B.quad(M.paper, [[ax, Y + 1.05, az], [bx, Y + 1.05, bz], [bx, Y + 4, bz], [ax, Y + 4, az]]);
     for (const x of [20.6, 22.9, 25.2]) for (const k of [-1.65, -.55, .55, 1.65]) { const z = -5.12 + k; B.slab(M.red, x, Y + .16, z, .66, .3, .74); B.slab(M.red, x - .32, Y + .3, z, .16, .8, .74); for (const j of [-1, 1]) B.slab(M.dark, x - .02, Y + .1, z + j * .46, .7, .56, .12); seat(x + .02, z, -Math.PI / 2, .48, [x + .85, z]); }
-    for (const x of [20.6, 22.9, 25.2]) { solid(x - .05, -5.12, .85, 4.5); shadow(x, -5.12, 1.6, 5.4); } for (const x of [19, 27.4]) for (const z of [-7.9, -2.35]) { const j = z < -5 ? 1 : -1; if (x < 20 && j < 0) continue; B.box(M.gold, x, Y + 2.5, z + j * .06, .16, .34, .1); B.ball(M.bulb, x, Y + 2.76, z + j * .12, .07, 10); }
+    for (const x of [20.6, 22.9, 25.2]) { solid(x - .05, -5.12, .85, 4.5); shadow(x, -5.12, 1.6, 5.4); } for (const x of [19, 27.4]) for (const z of [-7.9, -2.35]) { const j = z < -5 ? 1 : -1; if (x < 20 && j < 0) continue; B.box(M.gold, x, Y + 2.5, z + j * .06, .16, .34, .1); { const W = j > 0 ? cin.n : cin.s, u = W.uOf(x, W.A[1]); W.block.push({ u0: u - .12, u1: u + .12, v0: 2.28, v1: 2.86 }); } B.ball(M.bulb, x, Y + 2.76, z + j * .12, .07, 10); }
   }
   B = Z_.low;
   // библиотека: шкафы, камин, стол, кресла, глобус
@@ -405,12 +407,15 @@ export function buildHouse(scene, M) {
     B = Z_.st; const n = 15, dz = (ST.z0 - ST.z1) / n, dh = ST.h / n, w = 2.4;
     for (let i = 0; i < n; i++) { const z = ST.z0 - dz * (i + .5), h1 = dh * (i + 1), h2 = ST.h + dh * (n - i), dd = dz + .001; B.slab(M.trim, -13.8, F, z, w, h1, dd); B.slab(M.red, -13.8, F + h1, z, 1.5, .012, dd); B.slab(M.trim, -7.8, F, z, w, h2 - dh * 0, dd); B.slab(M.red, -7.8, F + h2, z, 1.5, .012, dd); }
     B.slab(M.trim, -10.8, F, -16, 8.4, ST.h - .02, 2); B.floor(M.stone, -15, -6.6, -17, -15, F + ST.h); B.box(M.trim, -10.8, F2 - .13, -9.8, 8.4, .24, 1.6); B.floor(M.stone, -15, -6.6, -10.6, -9, F2);
+    { // стены за ступенями и площадками портретам не подходят
+      const no = (W, a, b, v0, v1) => { const p = W === st.n || W === st.s ? [W.uOf(a, W.A[1]), W.uOf(b, W.A[1])] : [W.uOf(W.A[0], a), W.uOf(W.A[0], b)]; W.block.push({ u0: Math.min(...p), u1: Math.max(...p), v0, v1 }); };
+      no(st.n, -15, -6.6, 0, ST.h + .06); for (let i = 0; i < n; i++) { const z = ST.z0 - dz * i; no(st.w, z, z - dz, 0, dh * (i + 1) + .06); no(st.e, z, z - dz, 0, ST.h + dh * (n - i) + .06); } for (const W of [st.w, st.e]) { no(W, -17, -15, 0, ST.h + .06); no(W, -10.65, -9, 4.8, 5.2); } no(st.s, -15, -6.6, 4.8, 5.2); no(st.w, -10.7, -10.5, 4.8, 6.3); }
     const h = F + ST.h; rail([-12.6, F, -10.6], [-12.6, h, -15]); rail([-12.6, h, -15], [-9, h, -15]); rail([-9, h, -15], [-9, F2, -10.6]); rail([-9, F2, -10.6], [-15, F2, -10.6]);
     lvl = 2; seg(-12.6, -10.6, -12.6, -15); seg(-9, -10.6, -9, -15); seg(-12.6, -15, -9, -15); lvl = 0; seg(-9, -10.6, -6.6, -10.6); lvl = 1; seg(-15, -10.6, -9, -10.6); lvl = 0;
     shadow(-10.8, -14, 1.6, 1.6); B.slab(M.stone, -10.8, F, -14.2, .8, .9, .8); vase(-10.8, F + .9, -14.2); solid(-10.8, -14.2, .8, .8); { const y = Y; Y = F2 - .1; lamp(-10.8, -13, 1.35); Y = y; }
   }
   { // зимний сад
-    B = Z_.gd; const pal = (x, z, s) => { shadow(x, z, 1.5, 1.5); B.cyl(M.pot, x, Y, z, .32, .42, .55, 14); B.cyl(M.trunk, x, Y + .5, z, .07, .05, 1.7 * s, 7); for (let i = 0; i < 11; i++) { const a = i * 2.4, g = new T.ConeGeometry(.16, 1.25, 4); g.scale(1, 1, .25); g.translate(0, .62, 0); g.rotateX(1.05 + (i % 3) * .28); B.add(i % 2 ? M.leaf : M.leaf2, g, x, Y + .5 + 1.7 * s, z, a); } circles.push([x, z, .45]); };
+    B = Z_.gd; const pal = (x, z, s) => { shadow(x, z, 1.5, 1.5); B.cyl(M.pot, x, Y, z, .32, .42, .55, 14); B.cyl(M.trunk, x, Y + .5, z, .07, .05, 1.7 * s, 7); for (let i = 0; i < 11; i++) { const a = i * 2.4, g = new T.ConeGeometry(.16, 1.25, 4); g.scale(1, 1, .25); g.translate(0, .62, 0); g.rotateX(1.05 + (i % 3) * .28); B.add(i % 2 ? M.leaf : M.leaf2, g, x, Y + .5 + 1.7 * s, z, a); } circles.push([x, z, .45]); nearWall(x, z, 1.3, 3); };
     pal(7.5, -16.2, 1); pal(14.1, -16.2, 1.1); pal(7.5, -9.9, .9); pal(7.4, -13, .8); pal(14.2, -13, .9);
     B.cyl(M.stone, 10.8, Y, -13, 1.25, 1.25, .45, 28); B.cyl(M.water, 10.8, Y + .36, -13, 1.08, 1.08, .12, 28); B.cyl(M.stone, 10.8, Y + .4, -13, .16, .12, .75, 12); B.cyl(M.stone, 10.8, Y + 1.1, -13, .15, .5, .12, 18); B.cyl(M.water, 10.8, Y + 1.19, -13, .45, .45, .05, 18); circles.push([10.8, -13, 1.25]);
     for (const [x, z, a] of [[10.8, -16.1, Math.PI], [10.6, -9.85, 0]]) { B.slab(M.wood, x, Y + .4, z, 1.7, .07, .46); for (const k of [-.7, .7]) B.slab(M.dark, x + k, Y, z, .07, .4, .4); solid(x, z, 1.7, .46); for (const k of [-.42, .42]) seat(x + k, z, a, .48); }

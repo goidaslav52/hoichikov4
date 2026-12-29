@@ -40,7 +40,7 @@ button:hover{background:var(--soft)}button.main{background:var(--blue);border-co
 .mrow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-top:5px}#mapBtn{min-height:32px;padding:0 10px;font-size:12px}#who{font-size:12px;color:var(--dim);padding-top:3px}
 .modal{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.62);display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
 .modal>div{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:10px;max-height:100%;overflow:auto}
-#big>div{width:min(100%,900px)}#bigPlan{max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px)}.bar{display:flex;gap:6px;flex-wrap:wrap}.bar .sp{flex:1}#tabs{display:flex;gap:6px}#tabs button[aria-pressed=true]{border-color:#6292f5;box-shadow:inset 0 0 0 1px #6292f5}
+#big>div{width:min(100%,900px)}#home2{color:#93b6fb;align-self:center;padding:8px}@media(min-width:760px){#home2{display:none}}#bigPlan{max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px)}.bar{display:flex;gap:6px;flex-wrap:wrap}.bar .sp{flex:1}#tabs{display:flex;gap:6px}#tabs button[aria-pressed=true]{border-color:#6292f5;box-shadow:inset 0 0 0 1px #6292f5}
 #note>div{width:min(100%,480px);background:#f3ecd9;color:#2b2417;border-color:#c9bb95}#noteT{width:100%;height:min(46vh,340px);resize:vertical;border:0;border-radius:0;background:repeating-linear-gradient(#f3ecd9 0 27px,#c8d3da 27px 28px);background-attachment:local;color:#1f2a44;font:17px/28px Georgia,'Times New Roman',serif;padding:0 4px}#note b{font:700 18px Georgia,serif}#noteBy,#noteN{font-size:12px;color:#6b5f45}#note button{background:#e4d9bb;border-color:#b9a97d}#note button.main{background:var(--blue);border-color:var(--blue);color:#fff}
 #gate{z-index:5;background:var(--bg)}#gate>div{width:min(100%,400px);padding:22px;gap:14px}#gate h1{font-size:21px;margin:0}#gate p{margin:0;color:var(--dim)}#gate a{color:#93b6fb;padding:8px 0;text-align:center}#gate button{min-height:46px}
 .gated .top,.gated #map,.gated #hint,.gated #joy,.gated #sit,.gated #cap,.gated #drawer{display:none!important}
@@ -67,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 #nogl a{display:inline-block;padding:12px;color:#93b6fb}html:not([data-site]) #nogl a{display:none}
 #nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg);z-index:9}
 @media(max-width:759px){
- #map{top:calc(58px + env(safe-area-inset-top));width:196px;padding:6px}#where{font-size:12px;line-height:1.25}.top{gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px)}.top #pubBtn{order:9}.top button{padding:0 11px}
+ #map{top:calc(58px + env(safe-area-inset-top));width:auto;max-width:calc(100vw - 20px);padding:5px 6px 5px 10px}#plan,#map #home{display:none}.mrow{padding:0}#who{padding:0 0 2px}.top{gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px)}.top #pubBtn{order:9}.top button{padding:0 11px}
  #panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:56vh;border-width:1px 0 0;border-radius:0;padding:11px 14px calc(11px + env(safe-area-inset-bottom));gap:8px}
  .names{grid-template-columns:1fr 1fr}.has-sel #joy{display:none}
  .touch #cap{left:auto;right:14px;transform:none;max-width:calc(100vw - 176px)}
@@ -96,7 +96,7 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
  <label class="lab" id="shiftRow"><span id="shiftL">Кадр выше или ниже</span><input id="shift" type="range" min="0" max="1" step="0.01"></label>
  <div class="row"><button id="del" type="button">Убрать</button><button id="done" type="button">Закрыть</button></div>
 </div>
-<div id="big" class="modal" hidden><div role="dialog" aria-label="Карта"><div class="bar"><div id="tabs"><button type="button" data-v="0">1 этаж</button><button type="button" data-v="1">2 этаж</button><button type="button" data-v="land">Двор</button></div><span class="sp"></span><button id="bigX" type="button">Закрыть</button></div><svg id="bigPlan" role="group" aria-label="Большая карта"></svg></div></div>
+<div id="big" class="modal" hidden><div role="dialog" aria-label="Карта"><div class="bar"><div id="tabs"><button type="button" data-v="0">1 этаж</button><button type="button" data-v="1">2 этаж</button><button type="button" data-v="land">Двор</button></div><span class="sp"></span><a id="home2" href="/" hidden>На сайт</a><button id="bigX" type="button">Закрыть</button></div><svg id="bigPlan" role="group" aria-label="Большая карта"></svg></div></div>
 <div id="note" class="modal" hidden><div role="dialog" aria-label="Записка в ящике стола"><b>Записка в ящике</b><textarea id="noteT" maxlength="4000" aria-label="Текст записки"></textarea><div class="bar"><span id="noteBy"></span><span class="sp"></span><span id="noteN"></span></div><div class="bar"><button id="noteOk" class="main" type="button">Сохранить</button><button id="noteX" type="button">Закрыть ящик</button></div></div></div>
 <div id="gate" class="modal" hidden><div><h1>Белый дом открыт только для своих</h1><p>Чтобы войти, нужен аккаунт hoichikov4.org. Внутри вас увидят другие посетители: человечек с именем вашего аккаунта.</p><button id="gIn" class="main" type="button">Войти в аккаунт</button><button id="gNew" type="button">Создать аккаунт</button><a href="/">На главную</a></div></div>
 <div id="toast" role="status" hidden></div>
@@ -104,6 +104,6 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 <div id="nogl" hidden><p>Этот браузер не показывает 3D. Откройте страницу в свежем Chrome или Firefox.<br><a href="/">На главную hoichikov4.org</a></p></div>
 <input id="file" type="file" accept="image/*" hidden><input id="json" type="file" accept=".json,application/json" hidden>
 <script src="/js/auth.js?v=13"></script>
-<script src="/dom/dom.js?v=3"></script>
+<script src="/dom/dom.js?v=4"></script>
 </body>
 </html>

@@ -26,7 +26,8 @@ const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54)
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 38, bottom: -38, near: 1, far: 175 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
-function view() {
+let platesAt = -1; function view() {
+  if (platesAt !== Portrait.ver) { Portrait.plates(list); platesAt = Portrait.ver; }
   const room = roomAt(me.x, me.z, me.lv), see = seesFrom(room);
   LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + (q[3] === 2 || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l] = LAMPS[i]; lamps[n].position.set(x, l === 2 ? F2 + .6 : l ? F2 + 2.6 : F + 2.9, z); lamps[n].intensity = p; });
   const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'ext' && k !== 'drawer') zones[k].visible = all || see.includes(k);
@@ -58,7 +59,7 @@ async function readFile(file) { // сжимаем до 1280 точек по дл
 // ---------- портреты ----------
 const SIDE = touch ? 800 : 1280; let sel = null, edit = false;
 function addPortrait(d) { const p = new Portrait(d, M, SIDE); list.push(p); scene.add(p.g); p.g.traverse(o => { o.castShadow = false; }); dirty(); return p; }
-function removePortrait(p) { list.splice(list.indexOf(p), 1); scene.remove(p.g); p.dispose(); if (sel === p) select(null); dirty(); }
+function removePortrait(p) { list.splice(list.indexOf(p), 1); scene.remove(p.g); p.dispose(); Portrait.ver++; if (sel === p) select(null); dirty(); }
 const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '', num = (x, a, b, d) => Number.isFinite(x) ? clamp(x, a, b) : d;
 function cleanItem(q) { // данные из файла проверяем: чужой файл не должен ничего сломать
@@ -269,7 +270,7 @@ async function publish() {
 }
 $('pubBtn').onclick = publish;
 function ownerUI() { canEdit = !!(window.Auth && Auth.isAdmin); $('editBtn').hidden = $('fileBtn').hidden = !canEdit; if (!canEdit) { setEdit(false); closeMenus(); } }
-if (SITE) { $('home').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
+if (SITE) { $('home').hidden = $('home2').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
 
 // ---------- план: маленький всегда на экране, большой по нажатию ----------
 const NS = 'http://www.w3.org/2000/svg', el = (t, a, to, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; to?.append(e); return e; };
@@ -366,4 +367,4 @@ $('hint').querySelector('p').textContent = touch ? 'Джойстик слева:
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, get noteText() { return $('noteT').value; } };
