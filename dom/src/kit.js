@@ -97,6 +97,10 @@ export function makeMaterials() {
   };
   M.wallGallery = lam(0xffffff, { map: tex(256, 256, damask('#2f4d43', '#36574c'), .9) });
   M.wallLibrary = lam(0xffffff, { map: tex(256, 256, damask('#8b3a34', '#94433b'), .9) });
+  M.wallBig = lam(0xffffff, { map: tex(256, 256, damask('#41597a', '#4a6486'), .9) });
+  M.wallDining = lam(0xffffff, { map: tex(256, 256, damask('#c9a553', '#d2b064'), .9) });
+  M.wallCab = lam('#d9cfb9'); M.wallCinema = lam('#4a2226');
+  M.carpetDark = lam(0xffffff, { map: tex(128, 128, (g, w, h) => { g.fillStyle = '#3a2a2e'; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, .14, r); }, 1.2) });
   M.wallHall = lam('#ece5d6');
   M.wallOval = lam(0xffffff, { map: tex(128, 16, (g, w, h) => { g.fillStyle = '#eadfc4'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2d5b6'; g.fillRect(0, 0, 64, h); }, .34, 1) });
   M.ceil = lam('#f7f5ef');

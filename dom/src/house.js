@@ -11,11 +11,15 @@ export const ROOMS = {
   gallery: { name: 'Галерея', x0: -15, x1: -5.25, z0: -8, z1: 8, at: [-7, 5.4, .95] },
   library: { name: 'Библиотека', x0: 5.25, x1: 15, z0: -8, z1: 8, at: [7.4, 4.6, -.35] },
   oval: { name: 'Овальный кабинет', cx: 0, cz: -6.5, a: 4.7, b: 6, at: [0, -1.5, 0] },
+  big: { name: 'Большой зал', x0: -30, x1: -16, z0: -8, z1: 1, at: [-17.3, -4.8, 1.45] },
+  cab: { name: 'Зал заседаний', x0: -30, x1: -16, z0: 1.5, z1: 8, at: [-17, 6.6, 1.25] },
+  dining: { name: 'Столовая', x0: 16, x1: 30, z0: -1.75, z1: 8, at: [17.2, .3, -1.95] },
+  cinema: { name: 'Кинозал', x0: 16, x1: 30, z0: -8, z1: -2.25, at: [17, -5.1, -1.57] },
 };
 export const YARD = { name: 'Двор', at: [0, 30, 0] };
 export function roomAt(x, z) {
   const o = ROOMS.oval; if (((x - o.cx) / o.a) ** 2 + ((z - o.cz) / o.b) ** 2 < 1.04 && z < -.3) return 'oval';
-  if (Math.abs(x) < 15.3 && Math.abs(z) < 8.3) return x < -5 ? 'gallery' : x > 5 ? 'library' : 'hall';
+  if (Math.abs(x) < 30.3 && Math.abs(z) < 8.3) return x < -15.5 ? (z < 1.25 ? 'big' : 'cab') : x > 15.5 ? (z < -2 ? 'cinema' : 'dining') : x < -5 ? 'gallery' : x > 5 ? 'library' : 'hall';
   return 'yard';
 }
 export function groundAt(x, z) {
@@ -82,9 +86,17 @@ export function collide(p, R = .32) {
   const l = Math.hypot(p.x, p.z); if (l > 46) { p.x *= 46 / l; p.z *= 46 / l; }
 }
 
+// места, куда можно сесть: yaw куда смотрит сидящий (null: куда смотрел), h высота сиденья, out точка, куда встаёт
+export const seats = [];
+const seat = (x, z, yaw, h, out) => { const o = out || [x - Math.sin(yaw || 0) * .85, z - Math.cos(yaw || 0) * .85]; seats.push({ x, z, yaw, h, out: o }); };
+// где стоят лампы: одновременно горят пять ближайших к посетителю
+export const LAMPS = [[0, 4, 8], [0, -5.4, 7], [10.1, 0, 13], [-10.1, -3.4, 10], [-10.1, 3.4, 10], [-19.6, -3.5, 8], [-26.4, -3.5, 8], [-23, 4.75, 9], [19.6, 3.1, 8], [26.4, 3.1, 8], [23, -5.1, 4]];
+// зоны, которые можно не рисовать: из западной половины не видно восточного крыла и наоборот
+export const zoneOf = room => ({ big: 'w', cab: 'w', gallery: 'w', library: 'e', dining: 'e', cinema: 'e' })[room] || '';
+
 // ---------- построение ----------
 export function buildHouse(scene, M) {
-  const B = new Builder(M), r = rng(21);
+  let B = new Builder(M); const main = B, west = new Builder(M), east = new Builder(M), r = rng(21), WTOP = F + 5.2;
 
   // поверхность стены с вырезанными проёмами
   function surface(mat, wall, y0, y1, open, off = 0, flip = false, u0 = 0, u1 = wall.L, vBase = y0) {
@@ -171,13 +183,18 @@ export function buildHouse(scene, M) {
     walls.push(...Object.values(s)); return s;
   }
   const hall = rect('hall', [['s', 0, 2, { v0: 0, v1: 3.1 }], ['s', -3.3, 1.1, WIN], ['s', 3.3, 1.1, WIN], ['w', 4, 1.9, DOOR], ['e', 4, 1.9, DOOR], ['n', 0, 1.9, DOOR]]);
-  const gal = rect('gallery', [['s', -12.3, 1.4, WIN], ['s', -7.9, 1.4, WIN], ['e', 4, 1.9, DOOR]]);
-  const lib = rect('library', [['s', 12.3, 1.4, WIN], ['s', 7.9, 1.4, WIN], ['w', 4, 1.9, DOOR]]);
+  const gal = rect('gallery', [['s', -12.3, 1.4, WIN], ['s', -7.9, 1.4, WIN], ['e', 4, 1.9, DOOR], ['w', -4.8, 1.9, DOOR]]);
+  const lib = rect('library', [['s', 12.3, 1.4, WIN], ['s', 7.9, 1.4, WIN], ['w', 4, 1.9, DOOR], ['e', .05, 1.9, DOOR]]);
   const O = ROOMS.oval, oval = new OvalWall('oval', 'oval', O.cx, O.cz, O.a, O.b, H); walls.push(oval);
   const mid = oval.L / 2, OW = { v0: .35, v1: 3.6 };
   oval.open.push({ u0: 0, u1: .96, ...DOOR }, { u0: oval.L - .96, u1: oval.L, ...DOOR });
   const ovalWins = [mid - 2.35, mid, mid + 2.35]; for (const u of ovalWins) oval.open.push({ u0: u - .62, u1: u + .62, ...OW });
 
+  const big = rect('big', [['e', -4.8, 1.9, DOOR], ['s', -23, 1.9, DOOR]]), cab = rect('cab', [['n', -23, 1.9, DOOR], ...[-19, -23, -27].map(x => ['s', x, 1.4, WIN])]);
+  const din = rect('dining', [['w', .05, 1.9, DOOR], ['n', 18.6, 1.9, DOOR], ...[19, 23, 27].map(x => ['s', x, 1.4, WIN])]), cin = rect('cinema', [['s', 18.6, 1.9, DOOR]]);
+  B = west; for (const w of Object.values(big)) finishWall(w, M.wallBig); for (const w of Object.values(cab)) finishWall(w, M.wallCab, M.wood);
+  B = east; for (const w of Object.values(din)) finishWall(w, M.wallDining); for (const w of Object.values(cin)) finishWall(w, M.wallCinema, M.wood);
+  B = main;
   for (const w of Object.values(hall)) finishWall(w, M.wallHall);
   for (const w of Object.values(gal)) finishWall(w, M.wallGallery);
   for (const w of Object.values(lib)) finishWall(w, M.wallLibrary, M.wood);
@@ -190,11 +207,12 @@ export function buildHouse(scene, M) {
   }
   // проёмы
   portal(0, 8.25, 0, 2, 0, 3.1, .6); portal(-5, 4, Math.PI / 2, 1.9, 0, 3, .6); portal(5, 4, Math.PI / 2, 1.9, 0, 3, .6); portal(0, -.31, 0, 1.9, 0, 3, .82);
-  for (const k of [-1, 1]) { seg(k, 8, k, 8.5); seg(k * 5.25, 3.05, k * 4.75, 3.05); seg(k * 5.25, 4.95, k * 4.75, 4.95); seg(k * .95, 0, k * .95, -.65); }
-  for (const [x0, x1, z0, z1] of [[-1, 1, 8, 8.5], [-5.25, -4.75, 3.05, 4.95], [4.75, 5.25, 3.05, 4.95], [-.95, .95, -.66, 0]]) B.floor(M.stone, x0, x1, z0, z1, F);
-  for (const [x, w] of [[-3.3, 1.1], [3.3, 1.1], [-12.3, 1.4], [-7.9, 1.4], [12.3, 1.4], [7.9, 1.4]]) {
+  portal(-15.5, -4.8, Math.PI / 2, 1.9, 0, 3, 1.1); portal(15.5, .05, Math.PI / 2, 1.9, 0, 3, 1.1); portal(-23, 1.25, 0, 1.9, 0, 3, .6); portal(18.6, -2, 0, 1.9, 0, 3, .6);
+  for (const k of [-1, 1]) { seg(k, 8, k, 8.5); seg(k * 5.25, 3.05, k * 4.75, 3.05); seg(k * 5.25, 4.95, k * 4.75, 4.95); seg(k * .95, 0, k * .95, -.65); seg(-15, -4.8 + k * .95, -16, -4.8 + k * .95); seg(15, .05 + k * .95, 16, .05 + k * .95); seg(-23 + k * .95, 1, -23 + k * .95, 1.5); seg(18.6 + k * .95, -1.75, 18.6 + k * .95, -2.25); }
+  for (const [x0, x1, z0, z1] of [[-1, 1, 8, 8.5], [-5.25, -4.75, 3.05, 4.95], [4.75, 5.25, 3.05, 4.95], [-.95, .95, -.66, 0], [-16, -15, -5.75, -3.85], [15, 16, -.9, 1], [-23.95, -22.05, 1, 1.5], [17.65, 19.55, -2.25, -1.75]]) B.floor(M.stone, x0, x1, z0, z1, F);
+  for (const [x, w] of [[-3.3, 1.1], [3.3, 1.1], [-12.3, 1.4], [-7.9, 1.4], [12.3, 1.4], [7.9, 1.4], ...[-27, -23, -19, 19, 23, 27].map(x => [x, 1.4])]) {
     portal(x, 8.25, 0, w, WIN.v0, WIN.v1, .58); sash(x, 8.3, 0, w, WIN.v0, WIN.v1);
-    if (Math.abs(x) > 5) curtains(x, 7.86, 0, w, WIN.v1, x < 0 ? M.curtain : M.curtainRed);
+    if (Math.abs(x) > 5) curtains(x, 7.86, 0, w, WIN.v1, x < -15 ? M.curtainRed : x < 0 || x > 15 ? M.curtain : M.curtainRed);
   }
   for (const u of ovalWins) { const p = oval.at(u), ry = Math.atan2(p.nx, p.nz); portal(p.x - p.nx * .22, p.z - p.nz * .22, ry, 1.24, OW.v0, OW.v1, .56); sash(p.x - p.nx * .24, p.z - p.nz * .24, ry, 1.24, OW.v0, OW.v1); curtains(p.x + p.nx * .16, p.z + p.nz * .16, ry, 1.24, OW.v1, M.curtain); }
   // створки входной двери
@@ -203,6 +221,8 @@ export function buildHouse(scene, M) {
   // полы и потолки
   const R = ROOMS;
   B.floor(M.marble, R.hall.x0, R.hall.x1, 0, 8, F); B.floor(M.parquet, R.gallery.x0, R.gallery.x1, -8, 8, F); B.floor(M.parquet, R.library.x0, R.library.x1, -8, 8, F);
+  B = west; for (const id of ['big', 'cab']) B.floor(M.parquet, R[id].x0, R[id].x1, R[id].z0, R[id].z1, F); B = east; B.floor(M.parquet, 16, 30, -1.75, 8, F); B.floor(M.carpetDark, 16, 30, -8, -2.25, F);
+  for (const id of ['big', 'cab', 'dining', 'cinema']) { B = id === 'big' || id === 'cab' ? west : east; B.floor(M.ceil, R[id].x0, R[id].x1, R[id].z0, R[id].z1, F + H, false); } B = main;
   for (const id of ['hall', 'gallery', 'library']) B.floor(M.ceil, R[id].x0, R[id].x1, R[id].z0, R[id].z1, F + H, false);
   const disc = (mat, y, k, up, uvw) => { const g = new T.CircleGeometry(1, 64); if (uvw) { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * O.a * k, p.getY(i) * O.b * k); } g.scale(O.a * k, O.b * k, 1); g.rotateX(up ? -Math.PI / 2 : Math.PI / 2); B.add(mat, g, O.cx, y, O.cz); };
   disc(M.parquet, F, 1, true, true); disc(M.ceil, F + H, 1, false); disc(M.carpetOval, F + .015, .74, true);
@@ -229,7 +249,7 @@ export function buildHouse(scene, M) {
   const solid = (x, z, w, d) => boxes.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
   const legs = (mat, x, z, w, d, h, t = .06) => { for (const i of [-1, 1]) for (const j of [-1, 1]) B.slab(mat, x + i * (w / 2 - t / 2), F, z + j * (d / 2 - t / 2), t, h, t); };
   // банкетки в галерее
-  for (const z of [-3.6, 1]) { shadow(-10.1, z, 1.3, 2.7); rb(M.leather, -10.1, F + .36, z, .72, .14, 2); legs(M.wood, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2); }
+  for (const z of [-3.6, 1]) { shadow(-10.1, z, 1.3, 2.7); rb(M.leather, -10.1, F + .36, z, .72, .14, 2); legs(M.wood, -10.1, z, .64, 1.9, .37); solid(-10.1, z, .7, 2); for (const k of [-.5, .5]) seat(-10.1, z + k, null, .5, [-11.1, z + k]); }
   // консоли в холле
   for (const k of [-1, 1]) {
     const x = k * 4.42, z = 1.5; shadow(x, z, 1, 1.9); B.slab(M.stone, x, F + .82, z, .5, .05, 1.35); B.slab(M.gold, x, F + .74, z, .42, .08, 1.25); legs(M.gold, x, z, .42, 1.25, .76, .05); solid(x, z, .5, 1.35);
@@ -243,10 +263,45 @@ export function buildHouse(scene, M) {
     const z = -9.6; shadow(0, z, 2.9, 1.9); B.slab(M.wood, 0, F + .74, z, 2.15, .07, 1.12); for (const k of [-1, 1]) { B.slab(M.wood, k * .76, F, z, .56, .74, 1); for (const j of [0, 1, 2]) { B.slab(M.wood, k * .76, F + .08 + j * .21, z - .5, .46, .18, .04); B.ball(M.gold, k * .76, F + .17 + j * .21, z - .53, .02, 6); } } B.slab(M.wood, 0, F + .08, z + .42, 1, .66, .06);
     for (const x of [-.72, 0, .72]) B.slab(M.gold, x, F + .14, z + (x ? .505 : .455), x ? .4 : .7, .46, .012), B.slab(M.wood, x, F + .16, z + (x ? .51 : .46), x ? .36 : .66, .42, .014); solid(0, z, 2.15, 1.12);
     B.slab(M.leather, 0, F + .81, z - .05, .8, .008, .5); B.slab(M.paper, .06, F + .82, z - .06, .24, .006, .32, .1); B.slab(M.navy, -.72, F + .81, z, .2, .05, .28, .2); B.slab(M.red, -.72, F + .86, z, .18, .04, .26, .05); B.cyl(M.gold, .8, F + .81, z + .1, .09, .02, .3, 12); B.cyl(M.green, .8, F + 1.1, z + .1, .19, .1, .16, 16);
-    shadow(0, z - 1.15, 1.2, 1.2); rb(M.leather, 0, F + .42, z - 1.1, .66, .14, .62); rb(M.leather, 0, F + .5, z - 1.42, .64, .85, .14); for (const k of [-1, 1]) rb(M.leather, k * .34, F + .5, z - 1.1, .09, .24, .5, 0, .03); B.cyl(M.dark, 0, F + .06, z - 1.1, .05, .05, .38, 8); B.cyl(M.dark, 0, F, z - 1.1, .32, .28, .06, 10); circles.push([0, z - 1.1, .38]);
-    for (const k of [-1, 1]) { const x = k * 1.75, z2 = -5.6; shadow(x, z2, 1.5, 2.9); rb(M.sofa, x, F + .1, z2, .92, .34, 2.15); rb(M.sofa, x + k * .36, F + .3, z2, .24, .56, 2.15); for (const j of [-1, 1]) { rb(M.sofa, x, F + .2, z2 + j * 1, .9, .44, .2); rb(M.sofa, x - k * .06, F + .4, z2 + j * .46, .64, .14, .88); rb(M.cushion, x + k * .14, F + .52, z2 + j * .7, .14, .36, .36); } solid(x, z2, .95, 2.2); }
+    shadow(0, z - 1.15, 1.2, 1.2); rb(M.leather, 0, F + .42, z - 1.1, .66, .14, .62); rb(M.leather, 0, F + .5, z - 1.42, .64, .85, .14); for (const k of [-1, 1]) rb(M.leather, k * .34, F + .5, z - 1.1, .09, .24, .5, 0, .03); B.cyl(M.dark, 0, F + .06, z - 1.1, .05, .05, .38, 8); B.cyl(M.dark, 0, F, z - 1.1, .32, .28, .06, 10); circles.push([0, z - 1.1, .38]); seat(0, z - 1.05, Math.PI, .56, [.95, z - 1.25]);
+    for (const k of [-1, 1]) { const x = k * 1.75, z2 = -5.6; shadow(x, z2, 1.5, 2.9); rb(M.sofa, x, F + .1, z2, .92, .34, 2.15); rb(M.sofa, x + k * .36, F + .3, z2, .24, .56, 2.15); for (const j of [-1, 1]) { rb(M.sofa, x, F + .2, z2 + j * 1, .9, .44, .2); rb(M.sofa, x - k * .06, F + .4, z2 + j * .46, .64, .14, .88); rb(M.cushion, x + k * .14, F + .52, z2 + j * .7, .14, .36, .36); } solid(x, z2, .95, 2.2); for (const j of [-.46, .46]) seat(x - k * .08, z2 + j, k * Math.PI / 2, .54, [x - k * .82, z2 + j]); }
     shadow(0, -5.6, 1.4, 1.9); B.slab(M.wood, 0, F + .4, -5.6, .85, .05, 1.35); legs(M.wood, 0, -5.6, .78, 1.26, .4); B.cyl(M.trim, 0, F + .45, -5.6, .14, .2, .08, 16); for (let i = 0; i < 9; i++) B.ball(M.flower2, (r() - .5) * .26, F + .56 + r() * .05, -5.6 + (r() - .5) * .26, .055, 7); solid(0, -5.6, .85, 1.35);
   }
+  // стул: спинка со стороны +z, сидящий смотрит в сторону yaw = a; back: вставать назад, если впереди стол
+  const chair = (x, z, a, mat, back = true) => {
+    const c = Math.cos(a), s = Math.sin(a), b = (m, dx, y, dz, w, h, d) => B.slab(m, x + dx * c + dz * s, F + y, z - dx * s + dz * c, w, h, d, a);
+    b(mat, 0, .42, 0, .48, .07, .46); b(M.wood, 0, .38, 0, .5, .05, .48); b(mat, 0, .56, .215, .4, .46, .05); for (const i of [-1, 1]) { b(M.wood, i * .22, 0, .22, .045, 1.08, .045); b(M.wood, i * .22, 0, -.2, .045, .4, .045); } b(M.wood, 0, 1.04, .22, .5, .07, .05);
+    circles.push([x, z, .24]); const q = back ? 1 : -1; seat(x, z, a, .49, [x + s * .8 * q, z + c * .8 * q]);
+  };
+  B = west;
+  { // большой зал: ковёр, рояль, банкетки, вазы
+    lamp(-19.6, -3.5, 1.15); lamp(-26.4, -3.5, 1.15); const g = new T.PlaneGeometry(6.4, 9.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); B.add(M.rug, g, -23, F + .014, -3.5);
+    for (const x of [-20.4, -25.6]) { shadow(x, -3.5, 1.3, 2.7); rb(M.cushion, x, F + .36, -3.5, .72, .14, 2); legs(M.gold, x, -3.5, .64, 1.9, .37); solid(x, -3.5, .7, 2); for (const k of [-.5, .5]) seat(x, -3.5 + k, null, .5, [x + (x < -23 ? .95 : -.95), -3.5 + k]); }
+    const px = -28, pz = -6.1, sh = new T.Shape(); sh.moveTo(-.75, .75); sh.lineTo(.75, .75); sh.lineTo(.75, -.1); sh.bezierCurveTo(.75, -.7, .15, -.55, .05, -1.1); sh.bezierCurveTo(-.05, -1.45, -.75, -1.4, -.75, -.9); sh.closePath();
+    const body = new T.ExtrudeGeometry(sh, { depth: .28, bevelEnabled: false, curveSegments: 10 }); body.rotateX(Math.PI / 2); B.add(M.dark, body, px, F + 1, pz, 0); shadow(px, pz, 2.4, 3); for (const [x, z] of [[-.62, .6], [.62, .6], [-.4, -1]]) B.cyl(M.dark, px + x, F, pz + z, .04, .06, .74, 8);
+    B.slab(M.dark, px, F + .78, pz + .86, 1.5, .1, .26); B.slab(M.paper, px, F + .88, pz + .87, 1.3, .015, .2); for (let i = 0; i < 24; i++) if (![2, 6, 9, 13, 16, 20].includes(i)) B.slab(M.dark, px - .62 + i * .054, F + .892, pz + .82, .022, .014, .11); B.slab(M.paper, px, F + 1.02, pz + .45, .5, .3, .02);
+    B.slab(M.leather, px, F + .44, pz + 1.5, .8, .08, .36); legs(M.dark, px, pz + 1.5, .74, .3, .44, .05); solid(px, pz - .15, 1.55, 2.2); circles.push([px, pz + 1.5, .26]); seat(px, pz + 1.5, 0, .5, [px, pz + 2.35]);
+    plant(-29.4, .4); plant(-16.6, .4); plant(-16.6, -7.4);
+  }
+  { // зал заседаний
+    lamp(-23, 4.75, 1.1); const cx = -23, cz = 4.75; shadow(cx, cz, 8.4, 3.2); const t = new T.CylinderGeometry(1, 1, .08, 40); t.scale(3.6, 1, .95); B.add(M.wood, t, cx, F + .76, cz); const e = new T.CylinderGeometry(1, 1, .03, 40); e.scale(3.45, 1, .82); B.add(M.leather, e, cx, F + .805, cz); for (const k of [-1.9, 0, 1.9]) B.slab(M.wood, cx + k, F, cz, .5, .72, .7);
+    for (const [k, w] of [[-3, .5], [-2, .72], [-1, .85], [0, .88], [1, .85], [2, .72], [3, .5]]) boxes.push([cx + k - .5, cx + k + .5, cz - w, cz + w]);
+    for (const k of [-2.4, -1.2, 0, 1.2, 2.4]) for (const j of [-1, 1]) { chair(cx + k, cz + j * (1.28 - Math.abs(k) * .09), j > 0 ? 0 : Math.PI, M.leather); B.slab(M.paper, cx + k, F + .82, cz + j * .5, .22, .006, .3); } chair(cx - 4.05, cz, -Math.PI / 2, M.red); chair(cx + 4.05, cz, Math.PI / 2, M.red);
+    for (const k of [-1.7, 1.7]) { B.cyl(M.gold, cx + k, F + .82, cz, .09, .02, .3, 12); B.cyl(M.green, cx + k, F + 1.1, cz, .19, .1, .16, 14); } plant(-29.4, 7.3); plant(-16.6, 2.1);
+  }
+  B = east;
+  { // столовая
+    lamp(19.6, 3.1); lamp(26.4, 3.1); const cx = 23, cz = 3.4; const g = new T.PlaneGeometry(4.6, 10.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); B.add(M.rug, g, cx, F + .014, cz); shadow(cx, cz, 9, 2.6); B.slab(M.trim, cx, F + .3, cz, 7.4, .44, 1.36); B.slab(M.trim, cx, F + .74, cz, 7.5, .04, 1.46); legs(M.wood, cx, cz, 7.1, 1.1, .4, .1); solid(cx, cz, 7.5, 1.46);
+    for (const k of [-3, -1.8, -.6, .6, 1.8, 3]) for (const j of [-1, 1]) { chair(cx + k, cz + j * 1.12, j > 0 ? 0 : Math.PI, M.curtainRed); B.cyl(M.paper, cx + k, F + .78, cz + j * .5, .12, .14, .015, 16); B.cyl(M.gold, cx + k + .2, F + .78, cz + j * .3, .035, .045, .13, 8); } chair(cx - 4.15, cz, -Math.PI / 2, M.curtainRed); chair(cx + 4.15, cz, Math.PI / 2, M.curtainRed);
+    for (const k of [-2.4, 0, 2.4]) { B.cyl(M.gold, cx + k, F + .78, cz, .08, .025, .34, 10); for (const a of [-.14, 0, .14]) { B.cyl(M.trim, cx + k + a, F + 1.12, cz, .014, .014, .16, 6); B.ball(M.bulb, cx + k + a, F + 1.3, cz, .024, 6); } B.box(M.gold, cx + k, F + 1.12, cz, .32, .02, .03); if (k) for (let i = 0; i < 8; i++) B.ball(i % 2 ? M.flower2 : M.leaf2, cx + k - 1.2 * Math.sign(k) + (r() - .5) * .3, F + .88 + r() * .1, cz + (r() - .5) * .3, .07, 6); }
+    plant(29.4, 7.3); plant(16.6, 7.3); plant(29.4, -1.1);
+  }
+  { // кинозал: экран на восточной стене, три ряда кресел
+    const w = cin.e, U = w.L / 2, a = w.at(U - 2.35), b = w.at(U + 2.35), q = p => [p.x + p.nx * .006, p.z + p.nz * .006], [ax, az] = q(a), [bx, bz] = q(b); B.quad(M.paper, [[ax, F + 1.05, az], [bx, F + 1.05, bz], [bx, F + 4, bz], [ax, F + 4, az]]);
+    for (const x of [20.6, 22.9, 25.2]) for (const k of [-1.65, -.55, .55, 1.65]) { const z = -5.12 + k; B.slab(M.red, x, F + .16, z, .66, .3, .74); B.slab(M.red, x - .32, F + .3, z, .16, .8, .74); for (const j of [-1, 1]) B.slab(M.dark, x - .02, F + .1, z + j * .46, .7, .56, .12); seat(x + .02, z, -Math.PI / 2, .48, [x + .85, z]); }
+    for (const x of [20.6, 22.9, 25.2]) { solid(x - .05, -5.12, .85, 4.5); shadow(x, -5.12, 1.6, 5.4); } for (const x of [19, 27.4]) for (const z of [-7.9, -2.35]) { const j = z < -5 ? 1 : -1; if (x < 20 && j < 0) continue; B.box(M.gold, x, F + 2.5, z + j * .06, .16, .34, .1); B.ball(M.bulb, x, F + 2.76, z + j * .12, .07, 10); }
+  }
+  B = main;
   // библиотека: шкафы, камин, стол, кресла, глобус
   const books = [];
   const cols = ['#6d2a26', '#274336', '#2b3b58', '#7a5a2c', '#3c2a22', '#8b7a5a', '#4b2f49', '#a08a5c', '#5a2020', '#1f3a40'];
@@ -260,7 +315,7 @@ export function buildHouse(scene, M) {
     }
     const [q0, q1] = [at(-w / 2, 0), at(w / 2, D + .03)]; boxes.push([Math.min(q0[0], q1[0]), Math.max(q0[0], q1[0]), Math.min(q0[1], q1[1]), Math.max(q0[1], q1[1])]);
   }
-  for (const z of [-6.35, -3.15, .05, 3.25, 6.1]) bookcase(15, z, z > 6 ? 2.45 : 3.15, -Math.PI / 2);
+  for (const z of [-6.35, -3.15, 3.25, 6.1]) bookcase(15, z, z > 6 ? 2.45 : 3.15, -Math.PI / 2);
   lib.e.block.push({ u0: 0, u1: lib.e.L, v0: 0, v1: 3.5 });
   for (const x of [6.95, 13.05]) { bookcase(x, -8, 2.9, 0); const u = lib.n.uOf(x, -8); lib.n.block.push({ u0: u - 1.6, u1: u + 1.6, v0: 0, v1: 3.5 }); }
   { // камин
@@ -271,7 +326,7 @@ export function buildHouse(scene, M) {
   }
   { const g = new T.PlaneGeometry(4.2, 6.2); g.rotateX(-Math.PI / 2); B.add(M.rug, g, 10.1, F + .014, -2.2);
     for (const k of [-1, 1]) { const x = 10.1 + k * 1.35, z = -4.6, a = -k * .5; shadow(x, z, 1.5, 1.5); const c = Math.cos(a), s = Math.sin(a), at = (dx, dz) => [x + dx * c + dz * s, z - dx * s + dz * c]; const p = (dx, dz, y, w, h, d) => { const [q, e] = at(dx, dz); rb(M.leather, q, F + y, e, w, h, d, a, .06); };
-      p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5]); }
+      p(0, 0, .14, .8, .3, .8); p(0, .36, .3, .8, .75, .18); p(-.36, 0, .3, .16, .36, .78); p(.36, 0, .3, .16, .36, .78); circles.push([x, z, .5]); seat(x, z, a, .46); }
     shadow(10.1, -.6, 2.8, 1.8); B.slab(M.wood, 10.1, F + .73, -.6, 2.1, .06, 1.05); legs(M.wood, 10.1, -.6, 1.95, .92, .73, .09); solid(10.1, -.6, 2.1, 1.05);
     B.slab(M.navy, 9.6, F + .79, -.6, .26, .06, .34, .3); B.slab(M.red, 9.62, F + .85, -.6, .24, .05, .32, .1); B.slab(M.paper, 10.2, F + .79, -.55, .42, .02, .3, -.1); B.cyl(M.gold, 10.9, F + .79, -.6, .09, .02, .3, 12); B.cyl(M.green, 10.9, F + 1.08, -.6, .19, .1, .16, 16);
     B.cyl(M.wood, 7.4, F, -4.9, .26, .05, .5, 12); { const t = new T.TorusGeometry(.42, .025, 6, 32); t.rotateX(Math.PI / 2); B.add(M.wood, t, 7.4, F + .86, -4.9); } for (const k of [0, 1, 2]) B.cyl(M.wood, 7.4 + Math.cos(k * 2.09) * .4, F, -4.9 + Math.sin(k * 2.09) * .4, .02, .02, .86, 6); B.ball(M.globe, 7.4, F + .88, -4.9, .36, 26); shadow(7.4, -4.9, 1.3, 1.3); circles.push([7.4, -4.9, .44]); }
@@ -280,11 +335,16 @@ export function buildHouse(scene, M) {
 
   // ---- фасады ----
   const X = 15.5, Z = 8.5, ZB = -8.5, xb = 4.86;
-  const ext = (A, C, wins = [], y0 = 0) => { const w = new FlatWall('x', 'x', A, C, 1); const op = wins.map(([c, ww, v0, v1]) => { const u = Math.abs(w.d[0]) > .5 ? w.uOf(c, A[1]) : w.uOf(A[0], c); return { u0: u - ww / 2, u1: u + ww / 2, v0: v0 + F, v1: v1 + F }; }); surface(M.plinth, w, 0, F, op); surface(M.facade, w, F, TOP, op);
-    strip(M.trim, w, F - .06, .14, .1, op.filter(o => o.v0 <= F + .01), 0); strip(M.trim, w, F + 4.55, .16, .1, [], 0); strip(M.trim, w, TOP - .75, .2, .16, [], 0); strip(M.trim, w, TOP - .3, .16, .42, [], 0); strip(M.trim, w, TOP - .14, .16, .62, [], 0);
-    for (let u = .3; u < w.L; u += .52) { const p = w.at(u); B.box(M.trim, p.x + p.nx * .2, TOP - .39, p.z + p.nz * .2, .2, .16, .26, Math.atan2(p.nx, p.nz)); } return w; };
+  const ext = (A, C, wins = [], top = TOP) => { const w = new FlatWall('x', 'x', A, C, 1); const op = wins.map(([c, ww, v0, v1]) => { const u = Math.abs(w.d[0]) > .5 ? w.uOf(c, A[1]) : w.uOf(A[0], c); return { u0: u - ww / 2, u1: u + ww / 2, v0: v0 + F, v1: v1 + F }; }); surface(M.plinth, w, 0, F, op); surface(M.facade, w, F, top, op);
+    strip(M.trim, w, F - .06, .14, .1, op.filter(o => o.v0 <= F + .01), 0); if (top === TOP) strip(M.trim, w, F + 4.55, .16, .1, [], 0); strip(M.trim, w, top - .75, .2, .16, [], 0); strip(M.trim, w, top - .3, .16, .42, [], 0); strip(M.trim, w, top - .14, .16, .62, [], 0);
+    for (let u = .3; u < w.L; u += .52) { const p = w.at(u); B.box(M.trim, p.x + p.nx * .2, top - .39, p.z + p.nz * .2, .2, .16, .26, Math.atan2(p.nx, p.nz)); } return w; };
   const fw = [[0, 2, 0, 3.1], ...[-12.3, -7.9, 7.9, 12.3].map(x => [x, 1.4, WIN.v0, WIN.v1]), [-3.3, 1.1, WIN.v0, WIN.v1], [3.3, 1.1, WIN.v0, WIN.v1]];
-  ext([-X, Z], [X, Z], fw); ext([X, Z], [X, ZB]); ext([-X, ZB], [-X, Z]); ext([X, ZB], [xb, ZB]); ext([-xb, ZB], [-X, ZB]);
+  ext([-X, Z], [X, Z], fw); ext([X, Z], [X, ZB], [[.05, 1.9, 0, 3]]); ext([-X, ZB], [-X, Z], [[-4.8, 1.9, 0, 3]]);
+  // крылья
+  for (const k of [-1, 1]) { const E = k * 30.5, w = [19, 23, 27].map(x => [k * x, 1.4, WIN.v0, WIN.v1]); k > 0 ? ext([X, Z], [E, Z], w, WTOP) : ext([E, Z], [-X, Z], w, WTOP); k > 0 ? ext([E, Z], [E, ZB], [], WTOP) : ext([E, ZB], [E, Z], [], WTOP); k > 0 ? ext([E, ZB], [X, ZB], [], WTOP) : ext([-X, ZB], [E, ZB], [], WTOP);
+    B.floor(M.roof, Math.min(k * X, E), Math.max(k * X, E), ZB, Z, WTOP + .02); for (const z of [Z - .15, ZB + .15]) { B.box(M.trim, k * 23, WTOP + .3, z, 15, .5, .24); B.box(M.trim, k * 23, WTOP + .58, z, 15.1, .1, .36); } B.box(M.trim, E - k * .15, WTOP + .3, 0, .24, .5, 16.8); B.box(M.trim, E - k * .15, WTOP + .58, 0, .36, .1, 17);
+    for (const x of [19, 23, 27]) fakeWindow(k * x, F + WIN.v0, ZB - .02, Math.PI, 1.4, 2.7); for (const z of [-5.5, 0, 5.5]) fakeWindow(E + k * .02, F + WIN.v0, z, k * Math.PI / 2, 1.4, 2.7); seg(k * X, Z, E, Z); seg(E, Z, E, ZB); seg(E, ZB, k * X, ZB);
+    B.slab(M.hedge, k * 23, 0, 9.4, 12.4, .7, .9); boxes.push(k > 0 ? [16.8, 29.2, 8.5, 9.9] : [-29.2, -16.8, 8.5, 9.9]); } ext([X, ZB], [xb, ZB]); ext([-xb, ZB], [-X, ZB]);
   // полукруглый выступ сзади
   let ua = 0, ub = 0; for (let u = 0; u < oval.L; u += .02) { const p = oval.at(u); if (p.z - p.nz * .45 < ZB) { if (!ua) ua = u; ub = u; } }
   { const op = oval.open.filter(o => o.v0 > .1).map(o => ({ ...o, v0: o.v0 + F, v1: o.v1 + F })); surface(M.plinth, oval, 0, F, op, -.45, true, ua, ub); surface(M.facade, oval, F, TOP, op, -.45, true, ua, ub);
@@ -293,7 +353,7 @@ export function buildHouse(scene, M) {
     const g = new T.CircleGeometry(1, 48); g.scale(O.a + .4, O.b + .4, 1); g.rotateX(-Math.PI / 2); B.add(M.roof, g, O.cx, TOP + .02, O.cz); }
   for (const x of [-12.3, -7.9, 7.9, 12.3]) { fakeWindow(x, F + 5.35, Z + .02, 0, 1.3, 1.9); fakeWindow(x, F + 5.35, ZB - .02, Math.PI, 1.3, 1.9); fakeWindow(x, F + WIN.v0, ZB - .02, Math.PI, 1.4, 2.7); }
   for (const x of [-3.3, 0, 3.3]) fakeWindow(x, F + 5.2, Z + .02, 0, 1.15, 1.9, false);
-  for (const z of [-6, -2, 2, 6]) for (const k of [-1, 1]) { fakeWindow(k * (X + .02), F + 5.35, z, k * Math.PI / 2, 1.3, 1.9); fakeWindow(k * (X + .02), F + WIN.v0, z, k * Math.PI / 2, 1.4, 2.7); }
+  for (const z of [-6, -2, 2, 6]) for (const k of [-1, 1]) { fakeWindow(k * (X + .02), F + 5.35, z, k * Math.PI / 2, 1.3, 1.9); }
   // крыша, балюстрада, трубы
   B.floor(M.roof, -X, X, ZB, Z, TOP + .02);
   { const g = new T.CylinderGeometry(.62, 1, 1.5, 4, 1); g.rotateY(Math.PI / 4); g.scale(1.414, 1, 1.414); B.add(M.roof, g, 0, TOP + .75, 0, 0, 12.6, 1, 6.2); }
@@ -314,7 +374,7 @@ export function buildHouse(scene, M) {
     { const g = new T.CylinderGeometry(.55, .55, .12, 28); g.rotateX(Math.PI / 2); B.add(M.trim, g, 0, y + .82, 12.32); const g2 = new T.CylinderGeometry(.42, .42, .06, 28); g2.rotateX(Math.PI / 2); B.add(M.fake, g2, 0, y + .82, 12.37); } }
   { const g = new T.CylinderGeometry(.13, .22, .5, 6); B.cyl(M.dark, 0, F + 5.1, 10.4, .012, .012, 2.1, 5); B.add(M.bulb, g, 0, F + 4.8, 10.4); B.box(M.dark, 0, F + 5.08, 10.4, .36, .06, .36); B.box(M.dark, 0, F + 4.53, 10.4, .24, .05, .24); }
   // столкновения снаружи
-  seg(-X, Z, -1, Z); seg(1, Z, X, Z); seg(X, Z, X, ZB); seg(-X, Z, -X, ZB); seg(-X, ZB, -xb, ZB); seg(xb, ZB, X, ZB); for (const k of [-1, 1]) { seg(k * 6, 8.5, k * 6, 12.5); seg(k * 6, 12.5, k * 4, 12.5); seg(k * 4, 12.5, k * 4, 15); boxes.push(k > 0 ? [4, 4.7, 12.4, 14.9] : [-4.7, -4, 12.4, 14.9]); }
+  seg(-X, Z, -1, Z); seg(1, Z, X, Z); seg(-X, ZB, -xb, ZB); seg(xb, ZB, X, ZB); for (const k of [-1, 1]) { seg(k * 6, 8.5, k * 6, 12.5); seg(k * 6, 12.5, k * 4, 12.5); seg(k * 4, 12.5, k * 4, 15); boxes.push(k > 0 ? [4, 4.7, 12.4, 14.9] : [-4.7, -4, 12.4, 14.9]); }
 
   // ---- двор ----
   { const g = new T.CircleGeometry(95, 48); g.rotateX(-Math.PI / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); B.add(M.grass, g, 0, 0, 0); }
@@ -326,8 +386,10 @@ export function buildHouse(scene, M) {
     for (const z of [19.6, 32.6]) { const x = k * 3.1; B.cyl(M.dark, x, 0, z, .12, .05, 2.6, 8); B.add(M.bulb, new T.CylinderGeometry(.17, .11, .36, 6), x, 2.82, z); B.cyl(M.dark, x, 3, z, .22, .02, .16, 6); circles.push([x, z, .15]); }
   }
   const tree = (x, z, s) => { B.cyl(M.trunk, x, 0, z, .24 * s, .15 * s, 2.6 * s, 7); const m = r() > .5 ? M.leaf : M.leaf2; for (let i = 0; i < 5; i++) { const a = i * 1.9 + r(), q = i ? 1.05 * s : 0, g = new T.IcosahedronGeometry((i ? 1.25 : 1.7) * s, 1); B.add(m, g, x + Math.cos(a) * q, (3.4 + (i ? r() * 1.4 : 1.1)) * s, z + Math.sin(a) * q, r() * 6); } circles.push([x, z, .3 * s]); };
-  for (const [x, z, s] of [[-21, 9, 1.3], [21, 9, 1.35], [-24, -2, 1.5], [24, -3, 1.45], [-20, -14, 1.5], [20, -15, 1.6], [-9, -22, 1.4], [9, -23, 1.5], [0, -27, 1.6], [-19, 24, 1.2], [19, 23, 1.25], [-27, 17, 1.5], [27, 16, 1.4], [-14, 36, 1.2], [14, 37, 1.25], [-24, 32, 1.5], [24, 33, 1.4], [-31, 5, 1.7], [31, 4, 1.7]]) tree(x, z, s);
+  for (const [x, z, s] of [[-35, 10, 1.3], [35, 10, 1.35], [-36, -2, 1.5], [36, -3, 1.45], [-20, -15, 1.5], [20, -16, 1.6], [-9, -22, 1.4], [9, -23, 1.5], [0, -27, 1.6], [-19, 24, 1.2], [19, 23, 1.25], [-27, 17, 1.5], [27, 16, 1.4], [-14, 36, 1.2], [14, 37, 1.25], [-24, 32, 1.5], [24, 33, 1.4], [-31, -13, 1.6], [31, -14, 1.6]]) tree(x, z, s);
   for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283 + r() * .1, q = 53 + r() * 9; B.add(r() > .5 ? M.leaf : M.hedge, new T.IcosahedronGeometry(3.6 + r() * 2.4, 1), Math.cos(a) * q, 1.8 + r() * 1.5, Math.sin(a) * q, r() * 6); }
 
-  B.build(scene, new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb]), new Map([[M.ao, 1], [M.shade, 1], [M.glass, 5]]));
+  const zones = { w: new T.Group(), e: new T.Group() }; scene.add(zones.w, zones.e);
+  for (const [b, to] of [[main, scene], [west, zones.w], [east, zones.e]]) b.build(to, new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb]), new Map([[M.ao, 1], [M.shade, 1], [M.glass, 5]]));
+  return zones;
 }
