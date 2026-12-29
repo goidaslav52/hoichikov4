@@ -1,0 +1,262 @@
+import * as T from 'three';
+import { makeMaterials, canvas } from './kit.js';
+import { F, ROOMS, YARD, buildHouse, collide, groundAt, roomAt, walls, wallById } from './house.js';
+import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
+
+const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv = $('view');
+// SITE: страница на сайте. Расстановку видят все, меняет её только владелец (права проверяет сервер, supabase/v26.sql)
+const SITE = document.documentElement.hasAttribute('data-site'); let canEdit = !SITE, rev = 0, unsaved = false; const onServer = new Set();
+let renderer;
+try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('nogl').hidden = false; throw e; }
+renderer.toneMapping = T.NoToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+let pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
+
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, .08, 220); cam.rotation.order = 'YXZ';
+{ const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#5f97cf'); l.addColorStop(.34, '#9cc4e6'); l.addColorStop(.5, '#e2eef4'); l.addColorStop(1, '#cfe0cf'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const s = new T.Mesh(new T.SphereGeometry(180, 24, 16), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, toneMapped: false })); scene.add(s); }
+scene.fog = new T.Fog('#dbe9ee', 45, 150);
+const M = makeMaterials(); for (const k of ['facade', 'roof', 'ceil', 'plinth']) M[k].shadowSide = T.DoubleSide; buildHouse(scene, M);
+scene.add(new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1));
+const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(16, 27, 30); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 26, bottom: -26, near: 1, far: 90 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
+for (const [x, z, p] of [[0, 4, 8], [0, -5.4, 7], [10.1, 0, 13], [-10.1, -3.4, 10], [-10.1, 3.4, 10]]) { const l = new T.PointLight('#ffe6bd', p, 11, 1.7); l.position.set(x, F + 2.9, z); scene.add(l); }
+
+// ---------- хранение ----------
+const store = (() => {
+  let db = null; const open = new Promise(res => { if (SITE) return res(false); try { const r = indexedDB.open('hoichikov4_dom', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { db = r.result; res(true); }; r.onerror = () => res(false); r.onblocked = () => res(false); } catch { res(false); } });
+  const run = (mode, fn) => open.then(ok => ok ? new Promise((res, rej) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error); }) : undefined);
+  return { ok: open, get: k => run('readonly', s => s.get(k)), set: (k, v) => run('readwrite', s => s.put(v, k)), del: k => run('readwrite', s => s.delete(k)) };
+})();
+const list = [], images = new Map(); let saveT = 0, persist = true;
+const layout = () => list.map(p => ({ ...p.d }));
+function saveFail() { if (persist) { persist = false; toast('Браузер не даёт сохранить расстановку. Сохраните её в файл: кнопка «Файл».', 7000); } }
+function save() { if (SITE) { unsaved = true; $('pubBtn').hidden = !canEdit; return; } clearTimeout(saveT); saveT = setTimeout(async () => { if (!await store.ok) return saveFail(); try { await store.set('layout', layout()); } catch { saveFail(); } }, 350); }
+const saveImg = (id, url) => { images.set(id, url); if (!SITE) store.set('img:' + id, url).catch(saveFail); };
+
+// ---------- картинки ----------
+const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('img')); i.src = src; });
+function shrink(img, side) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, side / Math.max(w, h));
+  return canvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H); });
+}
+async function readFile(file) { // сжимаем до 1280 точек по длинной стороне, пропорции сохраняются
+  const url = URL.createObjectURL(file); try { const c = shrink(await loadImage(url), 1280); return { c, url: c.toDataURL('image/jpeg', .86) }; } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- портреты ----------
+const SIDE = touch ? 800 : 1280; let sel = null, edit = false;
+function addPortrait(d) { const p = new Portrait(d, M, SIDE); list.push(p); scene.add(p.g); p.g.traverse(o => { o.castShadow = false; }); dirty(); return p; }
+function removePortrait(p) { list.splice(list.indexOf(p), 1); scene.remove(p.g); p.dispose(); if (sel === p) select(null); dirty(); }
+const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '', num = (x, a, b, d) => Number.isFinite(x) ? clamp(x, a, b) : d;
+function cleanItem(q) { // данные из файла проверяем: чужой файл не должен ничего сломать
+  const w = q && wallById(q.wall); if (!w) return null;
+  return { id: uid(), k: typeof q.k === 'string' && /^[a-z0-9]{6,40}$/.test(q.k) ? q.k : undefined, wall: w.id, u: num(q.u, 0, w.L, 1), v: num(q.v, 0, w.H, 1.9), w: num(q.w, .4, 2.8, 1), ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: FRAMES.some(f => f.id === q.frame) ? q.frame : 'gold', title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1, .5), ph: num(q.ph, 0, 3, 0) | 0, img: !!q.img };
+}
+function reseat(p) { const w = wallById(p.d.wall), f = fit(p, w, p.d.u, p.d.v, list); if (f) Object.assign(p.d, f); p.refresh(); return !!f; }
+
+async function useFiles(files, target, spot) {
+  if (!canEdit) return;
+  files = [...files].filter(f => !f.type || f.type.startsWith('image/')); if (!files.length) return toast('Это не картинка. Подойдут JPG, PNG и WebP.');
+  setEdit(true); let last = null, bad = 0, full = 0;
+  for (const f of files) {
+    let r; try { r = await readFile(f); } catch { bad++; continue; }
+    let p = target; target = null;
+    if (!p && spot) { const d = { id: uid(), wall: spot.wall.id, u: spot.u, v: spot.v, w: 1.05, ar: '4:5', frame: 'gold', title: '', sub: '', shift: .5, ph: 0, img: false }; p = addPortrait(d); const s = fit(p, spot.wall, spot.u, spot.v, list); if (s) Object.assign(d, s); else { removePortrait(p); p = null; } spot = null; }
+    if (!p) { // сначала пустые рамы рядом, потом свободная стена
+      const room = roomAt(me.x, me.z), near = lookPoint(), empty = list.filter(q => !q.d.img).map(q => ({ q, s: q.g.position.distanceTo(near) + (wallById(q.d.wall).room === room ? 0 : 30) })).sort((a, b) => a.s - b.s)[0];
+      if (empty) p = empty.q; else {
+        p = addPortrait({ id: uid(), wall: 'gallery-w', u: 1, v: 1.8, w: 1.05, ar: '4:5', frame: 'gold', title: '', sub: '', shift: .5, ph: 0, img: false }); let s = null;
+        for (const q of [room, 'gallery', 'hall', 'oval', 'library']) if (ROOMS[q] && (s = freeSpot(p, q, near, list))) break;
+        if (!s) { removePortrait(p); full++; continue; } Object.assign(p.d, s);
+      }
+    }
+    p.d.img = true; p.d.k = uid(); p.setImage(r.c); p.d.shift = p.ir < p.ratio ? .2 : .5; p.refresh(); saveImg(p.d.id, r.url); last = p; dirty();
+  }
+  save(); if (last) { select(last); if (!onScreen(last)) focus(last); }
+  if (bad) toast(bad === files.length ? 'Картинка не открылась. Попробуйте JPG или PNG.' : `Не открылось файлов: ${bad}. Попробуйте JPG или PNG.`);
+  else if (full) toast('На стенах больше нет места. Уменьшите или уберите часть портретов.');
+}
+
+// ---------- посетитель ----------
+const me = { x: 0, z: 30, y: 0, yaw: 0, pitch: .04 }, keys = new Set(), joy = { x: 0, y: 0 }; let fly = null, need = true;
+const dirty = () => { need = true; };
+const dir = () => new T.Vector3(0, 0, -1).applyEuler(cam.rotation);
+function lookPoint() { const h = castWalls(cam.position, dir()); return h ? cam.position.clone().addScaledVector(dir(), h.t) : cam.position.clone(); }
+function onScreen(p) { const v = p.g.position.clone().project(cam); return v.z < 1 && Math.abs(v.x) < .8 && v.y > -.75 && v.y < .8 && p.g.position.distanceTo(cam.position) < 9 && castWalls(cam.position, p.g.position.clone().sub(cam.position).normalize())?.wall.id === p.d.wall; }
+const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+function goto(x, z, yaw, pitch = 0, ms = 900) {
+  const far = Math.hypot(x - me.x, z - me.z) > 12 || roomAt(x, z) !== roomAt(me.x, me.z);
+  if (calm || far) { Object.assign(me, { x, z, yaw, pitch, y: groundAt(x, z) }); fly = null; if (far && !calm) { cv.classList.remove('fade'); void cv.offsetWidth; cv.classList.add('fade'); } } else fly = { t: 0, ms, a: { ...me }, x, z, dyaw: turn(me.yaw, yaw), pitch }; dirty();
+}
+function focus(p) {
+  const n = p.g.rotation.y, tan = Math.tan(cam.fov * Math.PI / 360), hh = p.h + 2 * p.b + .5, ww = p.w + 2 * p.b + .3, free = panelShift() ? .5 : .66;
+  let dist = clamp(Math.max(hh / (2 * tan * free), ww / (2 * tan * cam.aspect * .8)), 1.1, 5.5), q = { x: 0, z: 0 };
+  for (; ; dist -= .25) { q.x = p.g.position.x + Math.sin(n) * dist; q.z = p.g.position.z + Math.cos(n) * dist; if (dist < 1.1 || roomAt(q.x, q.z) === wallById(p.d.wall).room) { const c = { ...q }; collide(c); if (dist < 1.1 || Math.hypot(c.x - q.x, c.z - q.z) < .05) break; } }
+  collide(q); goto(q.x, q.z, Math.atan2(q.x - p.g.position.x, q.z - p.g.position.z), Math.atan2(p.g.position.y - F - 1.62, Math.hypot(q.x - p.g.position.x, q.z - p.g.position.z)));
+}
+function teleport(id) { const q = id === 'yard' ? YARD : ROOMS[id], [x, z, yaw] = q.at; goto(x, z, yaw, id === 'yard' ? .04 : .03); hideHint(); }
+
+// ---------- кадр ----------
+let W = 0, HH = 0;
+const panelShift = () => sel && edit && innerWidth < 760 ? $('panel').offsetHeight : 0;
+function resize() {
+  W = innerWidth; HH = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, HH, false); cam.aspect = W / HH; cam.fov = W < HH ? 78 : 62;
+  const s = panelShift(); s ? cam.setViewOffset(W, HH, 0, s / 2, W, HH) : cam.clearViewOffset(); cam.updateProjectionMatrix(); dirty();
+}
+let last = 0, slow = 0, cnt = 0;
+function tick(t) {
+  requestAnimationFrame(tick); const raw = t - last, dt = Math.min(.05, raw / 1000); last = t;
+  if (fly) { fly.t = Math.min(1, fly.t + dt * 1000 / fly.ms); const k = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2, a = fly.a; me.x = a.x + (fly.x - a.x) * k; me.z = a.z + (fly.z - a.z) * k; me.yaw = a.yaw + fly.dyaw * k; me.pitch = a.pitch + (fly.pitch - a.pitch) * k; me.y = groundAt(me.x, me.z); if (fly.t >= 1) fly = null; need = true; }
+  let mx = joy.x, my = joy.y; const K = (...c) => c.some(x => keys.has(x)); if (K('KeyW', 'ArrowUp')) my += 1; if (K('KeyS', 'ArrowDown')) my -= 1; if (K('KeyD')) mx += 1; if (K('KeyA')) mx -= 1; if (K('ArrowLeft')) { me.yaw += dt * 1.9; need = true; } if (K('ArrowRight')) { me.yaw -= dt * 1.9; need = true; }
+  const l = Math.hypot(mx, my); if (l > .05) {
+    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 6.2 : roomAt(me.x, me.z) === 'yard' ? 4.8 : 3.1) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
+    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me); } need = true;
+  }
+  const gy = groundAt(me.x, me.z); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
+  if (!need) { slow = cnt = 0; return; } need = false;
+  cam.position.set(me.x, me.y + 1.62, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); renderer.render(scene, cam); hud();
+  // если устройство не успевает, понижаем чёткость
+  if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
+}
+
+// ---------- указатель ----------
+const ray = new T.Raycaster(), ptr = new Map(); let drag = null, pinch = null;
+const locked = () => document.pointerLockElement === cv;
+function pick(x, y) { ray.setFromCamera(new T.Vector2(x / W * 2 - 1, 1 - y / HH * 2), cam); const { origin: o, direction: d } = ray.ray, wall = castWalls(o, d); let best = null; for (const p of list) { const h = p.hit(o, d); if (h && (!best || h.t < best.t) && (!wall || h.t < wall.t + .05)) best = { p, ...h }; } return { wall: wall && wall.front ? wall : null, hit: best }; }
+cv.addEventListener('pointerdown', e => {
+  if (locked()) { const h = pick(W / 2, HH / 2).hit; if (h && h.t < 9) focus(h.p); return; }
+  if (e.button) return; closeMenus(); document.activeElement?.blur?.(); try { cv.setPointerCapture(e.pointerId); } catch {} ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); fly = null;
+  if (ptr.size === 2 && edit && sel) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: sel.d.w }; drag = null; return; }
+  if (ptr.size > 1) return; const h = pick(e.clientX, e.clientY).hit; drag = { x: e.clientX, y: e.clientY, move: false, hit: h, grab: null };
+  if (edit && h && (h.p === sel || !touch)) { if (h.p !== sel) select(h.p); drag.grab = { x: h.x, y: h.y }; }
+});
+cv.addEventListener('pointermove', e => {
+  if (locked()) { me.yaw -= e.movementX * .0022; me.pitch = clamp(me.pitch - e.movementY * .0022, -1.35, 1.35); dirty(); return; }
+  const q = ptr.get(e.pointerId); if (!q) { if (!touch) { const h = pick(e.clientX, e.clientY).hit; cv.style.cursor = h ? (edit ? 'grab' : 'pointer') : ''; } return; }
+  const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
+  if (pinch) { const [a, b] = [...ptr.values()]; if (a && b) setWidth(pinch.w * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); return; }
+  if (!drag) return; if (!drag.move && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; if (!drag.move) { drag.move = true; hideHint(); }
+  if (drag.grab) { moveTo(e.clientX, e.clientY); cv.style.cursor = 'grabbing'; }
+  else { const k = (touch ? .0052 : .0036); me.yaw += dx * k; me.pitch = clamp(me.pitch + dy * k, -1.35, 1.35); dirty(); }
+});
+function up(e) {
+  if (!ptr.delete(e.pointerId)) return; if (pinch) { if (ptr.size < 2) { pinch = null; drag = null; save(); } return; }
+  const d = drag; drag = null; cv.style.cursor = ''; if (!d || e.type === 'pointercancel') { if (d?.grab) save(); return; }
+  if (d.move) { if (d.grab) save(); return; }
+  if (edit) { if (d.hit) { if (d.hit.p === sel && touch) focus(sel); select(d.hit.p); } else select(null); }
+  else if (d.hit && d.hit.t < 14) focus(d.hit.p);
+  else if (!touch && cv.requestPointerLock) { try { cv.requestPointerLock()?.catch?.(() => {}); } catch {} }
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+document.addEventListener('pointerlockchange', () => { $('cross').hidden = !locked(); if (locked()) hideHint(); });
+function moveTo(x, y) {
+  const w = pick(x, y).wall; if (!w || !sel) return; const W2 = w.wall; let u = w.u - drag.grab.x, v = w.v - drag.grab.y;
+  const lv = list.filter(q => q !== sel && q.d.wall === W2.id).map(q => q.d.v), s = lv.find(a => Math.abs(a - v) < .07); if (s !== undefined) v = s; // ровняем по высоте соседей
+  const f = fit(sel, W2, u, v, list); if (!f) return; Object.assign(sel.d, { wall: W2.id, ...f }); sel.place(); dirty();
+}
+cv.addEventListener('wheel', e => { e.preventDefault(); if (edit && sel) setWidth(sel.d.w * (e.deltaY < 0 ? 1.05 : .952)); }, { passive: false });
+function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = clamp(Math.round(w * 100) / 100, .4, 2.8); if (!reseat(sel) || Math.hypot(sel.d.u - old.u, sel.d.v - old.v) > .8) { sel.d = Object.assign(sel.d, old); sel.refresh(); } $('size').value = sel.d.w; sizeText(); save(); dirty(); }
+
+// джойстик
+{ const j = $('joy'), k = $('knob'); let id = null; const mv = e => { const r = j.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = Math.abs(x) < .12 ? 0 : x; joy.y = Math.abs(y) < .12 ? 0 : -y; k.style.transform = `translate(${x * R * .6}px,${y * R * .6}px)`; };
+  j.addEventListener('pointerdown', e => { id = e.pointerId; try { j.setPointerCapture(id); } catch {} mv(e); e.preventDefault(); }); j.addEventListener('pointermove', e => { if (e.pointerId === id) mv(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; joy.x = joy.y = 0; k.style.transform = ''; }; j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end); if (touch) document.body.classList.add('touch'); }
+
+addEventListener('keydown', e => {
+  if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+  else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+});
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
+addEventListener('dragover', e => { e.preventDefault(); }); addEventListener('drop', e => { e.preventDefault(); if (!e.dataTransfer.files.length) return; const q = pick(e.clientX, e.clientY); useFiles(e.dataTransfer.files, q.hit && !q.hit.p.d.img ? q.hit.p : null, q.wall); });
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) useFiles(f, sel && !sel.d.img ? sel : null); });
+
+// ---------- интерфейс ----------
+let toastT = 0; function toast(s, ms = 4200, act, fn) { const t = $('toast'); t.replaceChildren(s); if (act) { const b = document.createElement('button'); b.textContent = act; b.onclick = () => { t.hidden = true; fn(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
+function hideHint() { $('hint').hidden = true; }
+function closeMenus() { $('menu').hidden = true; $('fileBtn').setAttribute('aria-expanded', 'false'); }
+function setEdit(v) { if (v === edit || (v && !canEdit)) return; edit = v; if (v && locked()) document.exitPointerLock(); document.body.classList.toggle('edit', v); $('editBtn').textContent = v ? 'Готово' : 'Расставить портреты'; $('editBtn').setAttribute('aria-pressed', v); $('addBtn').hidden = !v; if (!v) select(null); else { hideHint(); if (roomAt(me.x, me.z) === 'yard') teleport('hall'); if (!list.length) toast('Стены пустые. Нажмите «Добавить» и выберите картинки.'); } dirty(); }
+function sizeText() { if (sel) $('sizeOut').textContent = `${Math.round(sel.w * 100)} × ${Math.round(sel.h * 100)} см`; }
+function select(p) {
+  if (sel) sel.sel.visible = false; const was = sel; sel = p; $('panel').hidden = !p; document.body.classList.toggle('has-sel', !!p);
+  if (p) { p.sel.visible = true; $('pTitle').value = p.d.title; $('pSub').value = p.d.sub; $('size').value = p.d.w; sizeText(); syncPanel(); } if (!!was !== !!p || p) resize(); dirty();
+}
+function syncPanel() { const p = sel; $('pick').textContent = p.d.img ? 'Заменить картинку' : 'Выбрать картинку'; $('pick').classList.toggle('main', !p.d.img); $('arRow').hidden = !p.d.img; for (const b of $('frames').children) b.setAttribute('aria-checked', b.dataset.id === p.d.frame); for (const b of $('ratios').children) b.setAttribute('aria-checked', b.dataset.id === p.d.ar); const c = p.cropped; $('shiftRow').hidden = !c; $('shiftL').textContent = c === 'x' ? 'Кадр левее или правее' : 'Кадр выше или ниже'; $('shift').value = p.d.shift; }
+for (const f of FRAMES) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = f.id; b.setAttribute('role', 'radio'); b.title = f.name; b.setAttribute('aria-label', f.name); b.innerHTML = `<i style="background:${f.sw}"></i>`; b.onclick = () => { const old = sel.d.frame; sel.d.frame = f.id; if (!reseat(sel)) { sel.d.frame = old; sel.refresh(); toast('С этой рамой портрет здесь не помещается.'); } syncPanel(); save(); dirty(); }; $('frames').append(b); }
+for (const b of $('ratios').children) b.onclick = () => { const old = sel.d.ar; sel.d.ar = b.dataset.id; if (!reseat(sel)) { sel.d.ar = old; sel.refresh(); toast('Так портрет здесь не помещается. Уменьшите его.'); } sizeText(); syncPanel(); save(); dirty(); };
+$('pTitle').oninput = e => { sel.d.title = e.target.value.slice(0, 60); sel.refresh(); save(); dirty(); }; $('pSub').oninput = e => { sel.d.sub = e.target.value.slice(0, 80); sel.refresh(); save(); dirty(); };
+$('size').oninput = e => setWidth(+e.target.value); $('shift').oninput = e => { sel.d.shift = +e.target.value; sel.refresh(); save(); dirty(); };
+let fileFor = null; const ask = p => { fileFor = p; $('file').value = ''; $('file').multiple = !p; $('file').click(); };
+$('pick').onclick = () => ask(sel); $('addBtn').onclick = () => ask(null); $('file').onchange = e => useFiles(e.target.files, fileFor); $('done').onclick = () => select(null);
+function drop(p) { const d = { ...p.d }, src = p.src; removePortrait(p); save(); toast('Портрет убран.', 6000, 'Вернуть', () => { const q = addPortrait(d); if (src) q.setImage(src); reseat(q); setEdit(true); select(q); save(); }); }
+$('del').onclick = () => drop(sel); $('editBtn').onclick = () => setEdit(!edit);
+$('fileBtn').onclick = () => { const m = $('menu'); m.hidden = !m.hidden; $('fileBtn').setAttribute('aria-expanded', !m.hidden); };
+$('mSave').onclick = () => { closeMenus(); const o = { format: 'hoichikov4-dom', version: 1, items: list.map(p => ({ ...p.d, image: p.d.img ? images.get(p.d.id) : undefined })) }, a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.href = u; a.download = 'dom-portrety.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); };
+$('mOpen').onclick = () => { closeMenus(); $('json').value = ''; $('json').click(); };
+$('json').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (o?.format !== 'hoichikov4-dom' || !Array.isArray(o.items)) throw 0; const before = snapshot(); await load(o.items.slice(0, 120), q => q.image); toast('Расстановка открыта.', 7000, 'Вернуть прежнюю', () => restore(before)); } catch { toast('Файл не подошёл. Нужен файл, который сохранила эта страница.'); } };
+$('mReset').onclick = async () => { if (SITE) { closeMenus(); return siteLoad(); } closeMenus(); const b = snapshot(); start(); toast('Развеска как в начале.', 7000, 'Вернуть портреты', () => restore(b)); };
+$('mClear').onclick = () => { closeMenus(); const b = snapshot(); clearAll(); save(); toast('Стены пустые.', 7000, 'Вернуть портреты', () => restore(b)); };
+const start = () => { const p = $('preset'), items = p ? JSON.parse(p.textContent) : defaults(); if (p) return load(items, q => q.image); clearAll(); items.forEach(d => addPortrait({ ...d, id: uid() })); save(); };
+const snapshot = () => list.map(p => ({ d: { ...p.d }, src: p.src }));
+function clearAll() { select(null); while (list.length) removePortrait(list[0]); }
+function restore(b) { clearAll(); for (const { d, src } of b) { const p = addPortrait(d); if (src) { p.setImage(src); p.refresh(); } } save(); }
+async function load(items, url) { // сначала собираем всё, потом меняем стены
+  const ready = []; for (const q of items) { const d = cleanItem(q); if (!d) continue; let c = null; const s = d.img && await url(q); if (typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s)) { try { c = shrink(await loadImage(s), 1280); } catch {} } d.img = !!c; d.k = c ? uid() : undefined; ready.push({ d, c, s }); }
+  clearAll(); for (const { d, c, s } of ready) { const p = addPortrait(d); if (c) { p.setImage(c); saveImg(d.id, s.length < 1.6e6 ? s : c.toDataURL('image/jpeg', .9)); } p.refresh(); } save();
+}
+
+// ---------- сайт: чтение для всех, запись только владельцем ----------
+async function siteLoad() {
+  let r = null; try { r = await Auth.rpc('dom_get'); } catch { toast('Портреты не загрузились. Проверьте интернет и обновите страницу.', 8000); return false; }
+  clearAll(); rev = r?.rev || 0; onServer.clear(); const items = r ? r.items : canEdit ? defaults() : [];
+  for (const q of items) { const d = cleanItem(q); if (!d || (!canEdit && !d.img)) continue; const p = addPortrait(d); if (!d.img) continue; onServer.add(d.k);
+    Auth.rpc('dom_image', { p_key: d.k }).then(async s => { if (!/^data:image\/(jpeg|png|webp);base64,/.test(s || '')) return; const c = shrink(await loadImage(s), 1280); images.set(d.id, s); if (p.d.k === d.k && list.includes(p)) { p.setImage(c); p.refresh(); dirty(); } }).catch(() => {}); }
+  unsaved = false; $('pubBtn').hidden = true; dirty(); return true;
+}
+async function publish() {
+  const b = $('pubBtn'); b.disabled = true; b.textContent = 'Сохраняю…';
+  try {
+    for (const p of list) if (p.d.img && !onServer.has(p.d.k)) {
+      let url = images.get(p.d.id); for (let side = 1280; url && url.length > 1.1e6 && side > 500; side -= 200) url = shrink(p.src, side).toDataURL('image/jpeg', .84);
+      await Auth.rpc('dom_image_put', { p_token: Auth.token, p_key: p.d.k, p_data: url }); onServer.add(p.d.k);
+    }
+    const items = list.map(({ d }) => ({ wall: d.wall, u: d.u, v: d.v, w: d.w, ar: d.ar, frame: d.frame, title: d.title, sub: d.sub, shift: d.shift, ph: d.ph, img: d.img, k: d.img ? d.k : undefined }));
+    const q = await Auth.rpc('dom_save', { p_token: Auth.token, p_items: items, p_rev: rev });
+    if (q.conflict) toast('На сайте уже новая расстановка с другого устройства.', 12000, 'Загрузить её', siteLoad);
+    else { rev = q.rev; unsaved = false; b.hidden = true; toast('Сохранено. Теперь это видят все посетители.'); }
+  } catch (e) { toast('Не сохранилось: ' + String(e.message || e).slice(0, 120), 8000); }
+  b.disabled = false; b.textContent = 'Сохранить на сайте';
+}
+$('pubBtn').onclick = publish;
+function ownerUI() { canEdit = !!(window.Auth && Auth.isOwner); $('editBtn').hidden = $('fileBtn').hidden = !canEdit; if (!canEdit) { setEdit(false); closeMenus(); } }
+if (SITE) { $('home').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
+
+// план дома
+const plan = $('plan'); for (const el of plan.querySelectorAll('[data-room]')) { el.onclick = () => teleport(el.dataset.room); el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); teleport(el.dataset.room); } }; }
+$('enter').onclick = () => teleport('hall');
+let where = '', capT = null;
+function hud() {
+  const r = roomAt(me.x, me.z); if (r !== where) { where = r; $('where').textContent = r === 'yard' ? YARD.name : ROOMS[r].name; for (const el of plan.querySelectorAll('[data-room]')) el.classList.toggle('on', el.dataset.room === r); if (r !== 'yard') hideHint(); }
+  $('dot').setAttribute('transform', `translate(${clamp(me.x, -17, 17)} ${clamp(me.z, -14, 14)}) rotate(${-me.yaw * 180 / Math.PI})`);
+  const h = !edit && pick(W / 2, HH / 2).hit, p = h && h.t < 5.5 && (h.p.d.title || h.p.d.sub || !h.p.d.img) ? h.p : null;
+  if (p !== capT) { capT = p; $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
+}
+$('hang').onclick = () => { const p = capT; if (p) { setEdit(true); select(p); ask(p); } };
+
+// ---------- старт ----------
+addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
+$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Нажмите на портрет, чтобы подойти.' : 'W A S D: идти. Мышь: смотреть. Нажмите на портрет, чтобы подойти.';
+(async () => {
+  if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return; await Auth.ready; ownerUI(); await siteLoad(); let who = canEdit; Auth.onChange(() => { ownerUI(); if (who !== canEdit) { who = canEdit; siteLoad(); } }); return; }
+  let saved = null; try { saved = await store.get('layout'); } catch {}
+  if (Array.isArray(saved)) { for (const d of saved) { if (!wallById(d.wall)) continue; const p = addPortrait(d); if (d.img) store.get('img:' + d.id).then(async s => { if (!s) throw 0; images.set(d.id, s); p.setImage(shrink(await loadImage(s), 1280)); p.refresh(); dirty(); }).catch(() => { d.img = false; dirty(); }); } }
+  else await start();
+  resize(); requestAnimationFrame(tick);
+})();
+if (location.hash === '#test') window.DOM3D = { me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, siteLoad, publish, get canEdit() { return canEdit; } };
