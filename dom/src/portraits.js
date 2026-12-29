@@ -1,7 +1,7 @@
 // Портреты: рамы, картинки, подписи, поиск места на стене
 import * as T from 'three';
 import { canvas, rng } from './kit.js';
-import { F, walls, wallById } from './house.js';
+import { walls, wallById } from './house.js';
 
 export const RATIOS = { '4:5': .8, '1:1': 1 };
 export const FRAMES = [
@@ -92,7 +92,7 @@ export class Portrait {
   }
   place() {
     const W = wallById(this.d.wall); if (!W) return; const p = W.at(this.d.u), o = W.sag(this.w + 2 * this.b) + .004;
-    this.g.position.set(p.x + p.nx * o, F + this.d.v, p.z + p.nz * o); this.g.rotation.y = Math.atan2(p.nx, p.nz);
+    this.g.position.set(p.x + p.nx * o, W.fy + this.d.v, p.z + p.nz * o); this.g.rotation.y = Math.atan2(p.nx, p.nz);
     const pw = Math.min(.62, Math.max(.3, this.w * .56)); this.plate.scale.set(pw, pw * 224 / 1024, 1); this.plate.position.set(0, -this.h / 2 - this.b - .05 - pw * .11, .012);
   }
   // пересечение луча с прямоугольником портрета
@@ -106,9 +106,9 @@ export class Portrait {
 
 // Первая стена на пути луча (проёмы пропускают)
 export function castWalls(o, d) {
-  let best = null; const oy = o.y - F;
+  let best = null;
   for (const w of walls) for (const h of w.hits(o, d)) {
-    const v = oy + d.y * h.t; if (h.u < 0 || h.u > w.L || v < 0 || v > w.H || (best && h.t >= best.t) || w.open.some(q => h.u > q.u0 && h.u < q.u1 && v > q.v0 && v < q.v1)) continue;
+    const v = o.y - w.fy + d.y * h.t; if (h.u < 0 || h.u > w.L || v < 0 || v > w.H || (best && h.t >= best.t) || w.open.some(q => h.u > q.u0 && h.u < q.u1 && v > q.v0 && v < q.v1)) continue;
     best = { wall: w, u: h.u, v, t: h.t, front: h.front };
   }
   return best;
@@ -116,7 +116,7 @@ export function castWalls(o, d) {
 // Ближайшее к (u,v) место, где портрет не задевает окна, двери, мебель и соседей
 export function fit(p, wall, u, v, all) {
   const hw = p.w / 2 + p.b, hh = p.h / 2 + p.b, vMin = hh + .12, vMax = wall.H - hh - .4, G = .06; if (vMin > vMax) return null;
-  const oval = wall.id === 'oval', uMin = oval ? hw : hw + .1, uMax = wall.L - uMin; if (uMin > uMax) return null;
+  const oval = /oval$/.test(wall.id), uMin = oval ? hw : hw + .1, uMax = wall.L - uMin; if (uMin > uMax) return null;
   const cl = (x, a, b) => Math.max(a, Math.min(b, x)); u = cl(u, uMin, uMax); v = cl(v, vMin, vMax);
   const obs = [...wall.block, ...all.filter(q => q !== p && q.d.wall === wall.id).map(q => { const a = q.w / 2 + q.b + G, b = q.h / 2 + q.b + G, pl = q.plate.visible ? .16 : 0; return { u0: q.d.u - a, u1: q.d.u + a, v0: q.d.v - b - pl, v1: q.d.v + b }; })];
   const ok = (a, b) => a >= uMin - 1e-6 && a <= uMax + 1e-6 && b >= vMin - 1e-6 && b <= vMax + 1e-6 && !obs.some(o => a + hw > o.u0 + 1e-4 && a - hw < o.u1 - 1e-4 && b + hh > o.v0 + 1e-4 && b - hh < o.v1 - 1e-4);
@@ -127,7 +127,7 @@ export function fit(p, wall, u, v, all) {
 }
 // Свободное место в зале поближе к точке, куда смотрит посетитель
 export function freeSpot(p, room, near, all) {
-  let best = null, bd = 1e9; for (const w of walls) if (w.room === room) for (let u = .4; u < w.L; u += .35) { const f = fit(p, w, u, 2, all); if (!f || Math.abs(f.v - 2) > .7) continue; const q = w.at(f.u), l = Math.hypot(q.x - near.x, q.z - near.z); if (l < bd - .01) { bd = l; best = { wall: w.id, ...f }; } }
+  let best = null, bd = 1e9; for (const w of walls) if (w.room === room) for (let u = .4; u < w.L; u += .35) { const v0 = Math.max(2, near.y - w.fy), f = fit(p, w, u, v0, all); if (!f || Math.abs(f.v - v0) > .7) continue; const q = w.at(f.u), l = Math.hypot(q.x - near.x, q.z - near.z); if (l < bd - .01) { bd = l; best = { wall: w.id, ...f }; } }
   return best;
 }
 // Начальная развеска: пустые рамы

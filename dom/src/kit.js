@@ -102,6 +102,10 @@ export function makeMaterials() {
   M.wallCab = lam('#d9cfb9'); M.wallCinema = lam('#4a2226');
   M.carpetDark = lam(0xffffff, { map: tex(128, 128, (g, w, h) => { g.fillStyle = '#3a2a2e'; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, .14, r); }, 1.2) });
   M.wallHall = lam('#ece5d6');
+  M.wallUp = lam(0xffffff, { map: tex(256, 256, damask('#5b3b52', '#65435b'), .9) }); M.wallYellow = lam(0xffffff, { map: tex(256, 256, damask('#e3c365', '#ead07c'), .9) });
+  M.wallBed = lam('#c9d6df'); M.wallGarden = lam('#e4ead9'); M.curtainBlue = lam('#48688a', { side: T.DoubleSide }); M.copper = lam('#7fa894'); M.beak = lam('#e08a2c'); M.rosePink = lam('#e59ab0'); M.fir = lam('#35583c'); M.spray = new T.MeshBasicMaterial({ color: '#eef8fc' });
+  M.carpetBed = lam(0xffffff, { map: tex(128, 128, (g, w, h) => { g.fillStyle = '#b9b3a4'; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, .08, r); }, 1.2) });
+  M.tile = lam(0xffffff, { map: tex(256, 256, (g, w, h) => { g.fillStyle = '#dfe3d6'; g.fillRect(0, 0, w, h); g.fillStyle = '#8fa68a'; for (const [x, y] of [[0, 0], [256, 0], [0, 256], [256, 256], [128, 128]]) { g.beginPath(); g.moveTo(x, y - 40); g.lineTo(x + 40, y); g.lineTo(x, y + 40); g.lineTo(x - 40, y); g.fill(); } g.strokeStyle = 'rgba(80,90,70,.35)'; g.lineWidth = 3; g.strokeRect(0, 0, 128, 128); g.strokeRect(128, 128, 128, 128); g.strokeRect(128, 0, 128, 128); g.strokeRect(0, 128, 128, 128); }, 1.2) });
   M.wallOval = lam(0xffffff, { map: tex(128, 16, (g, w, h) => { g.fillStyle = '#eadfc4'; g.fillRect(0, 0, w, h); g.fillStyle = '#e2d5b6'; g.fillRect(0, 0, 64, h); }, .34, 1) });
   M.ceil = lam('#f7f5ef');
   M.sky = new T.MeshBasicMaterial({ color: '#fffdf6' });

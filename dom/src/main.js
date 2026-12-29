@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { F, ROOMS, YARD, LAMPS, buildHouse, collide, groundAt, roomAt, seats, walls, wallById, zoneOf } from './house.js';
+import { F, F2, ROOMS, YARD, SPOTS, DESK, LAMPS, buildHouse, collide, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { stickman, pose } from './people.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cv = $('view');
-// SITE: страница на сайте. Расстановку видят все, меняет её только владелец (права проверяет сервер, supabase/v26.sql)
+// SITE: страница на сайте. Дом открыт только вошедшим, портреты меняют администраторы (права проверяет сервер, supabase/v27.sql)
 const SITE = document.documentElement.hasAttribute('data-site'); let canEdit = !SITE, rev = 0, unsaved = false; const onServer = new Set();
 let renderer;
 try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); }
@@ -15,19 +16,21 @@ renderer.toneMapping = T.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 let pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
 
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, .08, 300); cam.rotation.order = 'YXZ';
-{ const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#5f97cf'); l.addColorStop(.34, '#9cc4e6'); l.addColorStop(.5, '#e2eef4'); l.addColorStop(1, '#cfe0cf'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const s = new T.Mesh(new T.SphereGeometry(180, 24, 16), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, toneMapped: false })); scene.add(s); }
-scene.fog = new T.Fog('#dbe9ee', 45, 150);
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, .08, 420); cam.rotation.order = 'YXZ';
+let sky; { const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#5f97cf'); l.addColorStop(.34, '#9cc4e6'); l.addColorStop(.5, '#e2eef4'); l.addColorStop(1, '#cfe0cf'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; sky = new T.Mesh(new T.SphereGeometry(390, 24, 16), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false })); sky.renderOrder = -1; scene.add(sky); }
+scene.fog = new T.Fog('#dbe9ee', 60, 260);
 const M = makeMaterials(); for (const k of ['facade', 'roof', 'ceil', 'plinth']) M[k].shadowSide = T.DoubleSide; const zones = buildHouse(scene, M);
 scene.add(new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1));
-const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(16, 27, 30); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 26, bottom: -26, near: 1, far: 95 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
+const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 38, bottom: -38, near: 1, far: 175 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
 function view() {
-  LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p] = LAMPS[i]; lamps[n].position.set(x, F + 2.9, z); lamps[n].intensity = p; });
-  const z = zoneOf(roomAt(me.x, me.z)); zones.w.visible = z !== 'e'; zones.e.visible = z !== 'w'; for (const p of list) { const q = zoneOf(wallById(p.d.wall).room); p.g.visible = !(z && q && q !== z); }
+  const room = roomAt(me.x, me.z, me.lv), see = seesFrom(room);
+  LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + (q[3] === 2 || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l] = LAMPS[i]; lamps[n].position.set(x, l === 2 ? F2 + .6 : l ? F2 + 2.6 : F + 2.9, z); lamps[n].intensity = p; });
+  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'ext' && k !== 'drawer') zones[k].visible = all || see.includes(k);
+  for (const p of list) p.g.visible = see.includes(zoneOf(wallById(p.d.wall).room)) && !(far && Math.hypot(p.g.position.x - me.x, p.g.position.z - me.z) > 24); for (const o of others.values()) o.g.visible = seen(o, see);
 }
 
 // ---------- хранение ----------
@@ -73,10 +76,10 @@ async function useFiles(files, target, spot) {
     let p = target; target = null;
     if (!p && spot) { const d = { id: uid(), wall: spot.wall.id, u: spot.u, v: spot.v, w: 1.05, ar: '4:5', frame: 'gold', title: '', sub: '', shift: .5, ph: 0, img: false }; p = addPortrait(d); const s = fit(p, spot.wall, spot.u, spot.v, list); if (s) Object.assign(d, s); else { removePortrait(p); p = null; } spot = null; }
     if (!p) { // сначала пустые рамы рядом, потом свободная стена
-      const room = roomAt(me.x, me.z), near = lookPoint(), empty = list.filter(q => !q.d.img).map(q => ({ q, s: q.g.position.distanceTo(near) + (wallById(q.d.wall).room === room ? 0 : 30) })).sort((a, b) => a.s - b.s)[0];
-      if (empty) p = empty.q; else {
+      const room = roomAt(me.x, me.z, me.lv), near = lookPoint(), empty = list.filter(q => !q.d.img).map(q => ({ q, s: q.g.position.distanceTo(near) + (wallById(q.d.wall).room === room ? 0 : 100) })).sort((a, b) => a.s - b.s)[0];
+      if (empty && (empty.s < 100 || !ROOMS[room])) p = empty.q; else {
         p = addPortrait({ id: uid(), wall: 'gallery-w', u: 1, v: 1.8, w: 1.05, ar: '4:5', frame: 'gold', title: '', sub: '', shift: .5, ph: 0, img: false }); let s = null;
-        for (const q of [room, 'gallery', 'hall', 'oval', 'library']) if (ROOMS[q] && (s = freeSpot(p, q, near, list))) break;
+        for (const q of [room, 'gallery', 'hall', 'oval', 'library', 'ugal', 'uhall', 'big']) if (ROOMS[q] && (s = freeSpot(p, q, near, list))) break;
         if (!s) { removePortrait(p); full++; continue; } Object.assign(p.d, s);
       }
     }
@@ -88,34 +91,35 @@ async function useFiles(files, target, spot) {
 }
 
 // ---------- посетитель ----------
-const me = { x: 0, z: 30, y: 0, yaw: 0, pitch: .04 }, keys = new Set(), joy = { x: 0, y: 0 }; let fly = null, need = true;
+const me = { x: 0, z: 30, y: 0, lv: 0, yaw: 0, pitch: .04 }, keys = new Set(), joy = { x: 0, y: 0 }; let fly = null, need = true;
 const dirty = () => { need = true; };
 const dir = () => new T.Vector3(0, 0, -1).applyEuler(cam.rotation);
 function lookPoint() { const h = castWalls(cam.position, dir()); return h ? cam.position.clone().addScaledVector(dir(), h.t) : cam.position.clone(); }
 function onScreen(p) { const v = p.g.position.clone().project(cam); return v.z < 1 && Math.abs(v.x) < .8 && v.y > -.75 && v.y < .8 && p.g.position.distanceTo(cam.position) < 9 && castWalls(cam.position, p.g.position.clone().sub(cam.position).normalize())?.wall.id === p.d.wall; }
 const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-function goto(x, z, yaw, pitch = 0, ms = 900) {
+function goto(x, z, yaw, pitch = 0, lv = me.lv, ms = 900) {
   seat = null;
-  const far = Math.hypot(x - me.x, z - me.z) > 12 || roomAt(x, z) !== roomAt(me.x, me.z);
-  if (calm || far) { Object.assign(me, { x, z, yaw, pitch, y: groundAt(x, z) }); fly = null; if (far && !calm) { cv.classList.remove('fade'); void cv.offsetWidth; cv.classList.add('fade'); } } else fly = { t: 0, ms, a: { ...me }, x, z, dyaw: turn(me.yaw, yaw), pitch }; dirty();
+  const far = lv !== me.lv || Math.hypot(x - me.x, z - me.z) > 12 || roomAt(x, z, lv) !== roomAt(me.x, me.z, me.lv) || roomAt(x, z, lv) === 'stairs';
+  if (calm || far) { Object.assign(me, { x, z, yaw, pitch, lv, y: groundAt(x, z, lv) }); fly = null; if (far && !calm) { cv.classList.remove('fade'); void cv.offsetWidth; cv.classList.add('fade'); } } else fly = { t: 0, ms, a: { ...me }, x, z, dyaw: turn(me.yaw, yaw), pitch }; dirty();
 }
 function focus(p) {
-  const n = p.g.rotation.y, tan = Math.tan(cam.fov * Math.PI / 360), hh = p.h + 2 * p.b + .5, ww = p.w + 2 * p.b + .3, free = panelShift() ? .5 : .66;
+  const wl = wallById(p.d.wall).lv, lv = wl === 2 ? +(p.g.position.y > F2 && p.g.position.z > -10.8) : wl, n = p.g.rotation.y, tan = Math.tan(cam.fov * Math.PI / 360), hh = p.h + 2 * p.b + .5, ww = p.w + 2 * p.b + .3, free = panelShift() ? .5 : .66;
   let dist = clamp(Math.max(hh / (2 * tan * free), ww / (2 * tan * cam.aspect * .8)), 1.1, 5.5), q = { x: 0, z: 0 };
-  for (; ; dist -= .25) { q.x = p.g.position.x + Math.sin(n) * dist; q.z = p.g.position.z + Math.cos(n) * dist; if (dist < 1.1 || roomAt(q.x, q.z) === wallById(p.d.wall).room) { const c = { ...q }; collide(c); if (dist < 1.1 || Math.hypot(c.x - q.x, c.z - q.z) < .05) break; } }
-  collide(q); goto(q.x, q.z, Math.atan2(q.x - p.g.position.x, q.z - p.g.position.z), Math.atan2(p.g.position.y - F - EYE, Math.hypot(q.x - p.g.position.x, q.z - p.g.position.z)));
+  for (; ; dist -= .25) { q.x = p.g.position.x + Math.sin(n) * dist; q.z = p.g.position.z + Math.cos(n) * dist; if (dist < 1.1 || roomAt(q.x, q.z, lv) === wallById(p.d.wall).room) { const c = { ...q }; collide(c, lv); if (dist < 1.1 || Math.hypot(c.x - q.x, c.z - q.z) < .05) break; } }
+  collide(q, lv); goto(q.x, q.z, Math.atan2(q.x - p.g.position.x, q.z - p.g.position.z), Math.atan2(p.g.position.y - groundAt(q.x, q.z, lv) - EYE, Math.hypot(q.x - p.g.position.x, q.z - p.g.position.z)), lv);
 }
-function teleport(id) { const q = id === 'yard' ? YARD : ROOMS[id], [x, z, yaw] = q.at; goto(x, z, yaw, id === 'yard' ? .04 : .03); hideHint(); }
+const place = id => id === 'yard' ? YARD : ROOMS[id] || SPOTS[id];
+function teleport(id) { const q = place(id), [x, z, yaw] = q.at; goto(x, z, yaw, ROOMS[id] ? .03 : .04, q.lv || 0); hideHint(); }
 
 // ---------- сесть и встать ----------
 const EYE = 1.62; let eye = EYE, seat = null, sitTo = null, seatWas = null;
 function near() { // ближайшее свободное место перед посетителем
-  if (edit || fly) return null; const room = roomAt(me.x, me.z); let best = null, bd = 1.5;
-  for (const s of seats) { const dx = s.x - me.x, dz = s.z - me.z, l = Math.hypot(dx, dz); if (l >= bd || roomAt(s.x, s.z) !== room) continue; if (l > .5 && (-Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz) / l < .25) continue; bd = l; best = s; } return best;
+  if (edit || fly) return null; const room = roomAt(me.x, me.z, me.lv); let best = null, bd = 1.5;
+  for (const s of seats) { const dx = s.x - me.x, dz = s.z - me.z, l = Math.hypot(dx, dz); if (l >= bd || s.lv !== me.lv || roomAt(s.x, s.z, s.lv) !== room || taken(s)) continue; if (l > .5 && (-Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz) / l < .25) continue; bd = l; best = s; } return best;
 }
 const glide = (x, z, yaw, pitch, ms, extra) => { if (calm) { Object.assign(me, { x, z, yaw, pitch }); fly = null; } else fly = { t: 0, ms, a: { ...me }, x, z, dyaw: turn(me.yaw, yaw), pitch, ...extra }; dirty(); };
 function sit(s) { if (edit) return; seat = s; hideHint(); glide(s.x, s.z, s.yaw ?? me.yaw, Math.max(-.25, Math.min(.12, me.pitch)), 650); }
-function stand() { if (!seat) return; const o = { x: seat.out[0], z: seat.out[1] }; collide(o); seat = null; glide(o.x, o.z, me.yaw, me.pitch, 380, { hold: true }); }
+function stand() { if (!seat) return; const o = { x: seat.out[0], z: seat.out[1] }; collide(o, me.lv); seat = null; glide(o.x, o.z, me.yaw, me.pitch, 380, { hold: true }); }
 const sitOrStand = () => { if (seat) stand(); else { const s = near(); if (s) sit(s); } };
 
 // ---------- чувствительность взгляда ----------
@@ -133,16 +137,17 @@ function resize() {
 let last = 0, slow = 0, cnt = 0;
 function tick(t) {
   requestAnimationFrame(tick); const raw = t - last, dt = Math.min(.05, raw / 1000); last = t;
-  if (fly) { fly.t = Math.min(1, fly.t + dt * 1000 / fly.ms); const k = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2, a = fly.a; me.x = a.x + (fly.x - a.x) * k; me.z = a.z + (fly.z - a.z) * k; me.yaw = a.yaw + fly.dyaw * k; me.pitch = a.pitch + (fly.pitch - a.pitch) * k; me.y = groundAt(me.x, me.z); if (fly.t >= 1) fly = null; need = true; }
+  if (fly) { fly.t = Math.min(1, fly.t + dt * 1000 / fly.ms); const k = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2, a = fly.a; me.x = a.x + (fly.x - a.x) * k; me.z = a.z + (fly.z - a.z) * k; me.yaw = a.yaw + fly.dyaw * k; me.pitch = a.pitch + (fly.pitch - a.pitch) * k; me.y = groundAt(me.x, me.z, me.lv); if (fly.t >= 1) fly = null; need = true; }
   let mx = joy.x, my = joy.y; const K = (...c) => c.some(x => keys.has(x)); if (K('KeyW', 'ArrowUp')) my += 1; if (K('KeyS', 'ArrowDown')) my -= 1; if (K('KeyD')) mx += 1; if (K('KeyA')) mx -= 1; if (K('ArrowLeft')) { me.yaw += dt * 1.9; need = true; } if (K('ArrowRight')) { me.yaw -= dt * 1.9; need = true; }
   const l = Math.hypot(mx, my); if (l > .05 && seat) stand(); if (l > .05 && !fly?.hold) {
-    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 6.2 : roomAt(me.x, me.z) === 'yard' ? 4.8 : 3.1) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
-    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me); } need = true;
+    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
+    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me, me.lv); me.lv = levelAt(me.x, me.z, me.lv); } need = true;
   }
-  const gy = groundAt(me.x, me.z); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
+  const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
+  if (people(dt)) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = false; view();
-  cam.position.set(me.x, me.y + eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); renderer.render(scene, cam); hud();
+  cam.position.set(me.x, me.y + eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
   // если устройство не успевает, понижаем чёткость
   if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
 }
@@ -150,7 +155,7 @@ function tick(t) {
 // ---------- указатель ----------
 const ray = new T.Raycaster(), ptr = new Map(); let drag = null, pinch = null;
 const locked = () => document.pointerLockElement === cv;
-function pick(x, y) { ray.setFromCamera(new T.Vector2(x / W * 2 - 1, 1 - y / HH * 2), cam); const { origin: o, direction: d } = ray.ray, wall = castWalls(o, d); let best = null; for (const p of list) { const h = p.hit(o, d); if (h && (!best || h.t < best.t) && (!wall || h.t < wall.t + .05)) best = { p, ...h }; } return { wall: wall && wall.front ? wall : null, hit: best }; }
+function pick(x, y) { ray.setFromCamera(new T.Vector2(x / W * 2 - 1, 1 - y / HH * 2), cam); const { origin: o, direction: d } = ray.ray, wall = castWalls(o, d); let best = null; for (const p of list) { const h = p.g.visible && p.hit(o, d); if (h && (!best || h.t < best.t) && (!wall || h.t < wall.t + .05)) best = { p, ...h }; } return { wall: wall && wall.front ? wall : null, hit: best }; }
 cv.addEventListener('pointerdown', e => {
   if (locked()) { const h = pick(W / 2, HH / 2).hit; if (h && h.t < 9) focus(h.p); return; }
   if (e.button) return; closeMenus(); document.activeElement?.blur?.(); try { cv.setPointerCapture(e.pointerId); } catch {} ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); fly = null;
@@ -191,20 +196,20 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
   const end = e => { if (e.pointerId !== id) return; id = null; joy.x = joy.y = 0; k.style.transform = ''; }; j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end); if (touch) document.body.classList.add('touch'); }
 
 addEventListener('keydown', e => {
-  if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
 addEventListener('dragover', e => { e.preventDefault(); }); addEventListener('drop', e => { e.preventDefault(); if (!e.dataTransfer.files.length) return; const q = pick(e.clientX, e.clientY); useFiles(e.dataTransfer.files, q.hit && !q.hit.p.d.img ? q.hit.p : null, q.wall); });
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) useFiles(f, sel && !sel.d.img ? sel : null); });
+addEventListener('paste', e => { if (e.target.closest?.('input,textarea')) return; const f = [...(e.clipboardData?.files || [])]; if (f.length) useFiles(f, sel && !sel.d.img ? sel : null); });
 
 // ---------- интерфейс ----------
 let toastT = 0; function toast(s, ms = 4200, act, fn) { const t = $('toast'); t.replaceChildren(s); if (act) { const b = document.createElement('button'); b.textContent = act; b.onclick = () => { t.hidden = true; fn(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
 function hideHint() { $('hint').hidden = true; }
-function closeMenus() { $('menu').hidden = true; $('look').hidden = true; $('setBtn').setAttribute('aria-expanded', 'false'); $('fileBtn').setAttribute('aria-expanded', 'false'); }
-function setEdit(v) { if (v === edit || (v && !canEdit)) return; edit = v; if (v) stand(); if (v && locked()) document.exitPointerLock(); document.body.classList.toggle('edit', v); $('editBtn').textContent = v ? 'Готово' : 'Расставить портреты'; $('editBtn').setAttribute('aria-pressed', v); $('addBtn').hidden = !v; if (!v) select(null); else { hideHint(); if (roomAt(me.x, me.z) === 'yard') teleport('hall'); if (!list.length) toast('Стены пустые. Нажмите «Добавить» и выберите картинки.'); } dirty(); }
+function closeMenus() { $('big').hidden = true; $('menu').hidden = true; $('look').hidden = true; $('setBtn').setAttribute('aria-expanded', 'false'); $('fileBtn').setAttribute('aria-expanded', 'false'); }
+function setEdit(v) { if (v === edit || (v && !canEdit)) return; edit = v; if (v) stand(); if (v && locked()) document.exitPointerLock(); document.body.classList.toggle('edit', v); $('editBtn').textContent = v ? 'Готово' : 'Расставить портреты'; $('editBtn').setAttribute('aria-pressed', v); $('addBtn').hidden = !v; if (!v) select(null); else { hideHint(); if (['yard', 'balcony'].includes(roomAt(me.x, me.z, me.lv))) teleport('hall'); if (!list.length) toast('Стены пустые. Нажмите «Добавить» и выберите картинки.'); } dirty(); }
 function sizeText() { if (sel) $('sizeOut').textContent = `${Math.round(sel.w * 100)} × ${Math.round(sel.h * 100)} см`; }
 function select(p) {
   if (sel) sel.sel.visible = false; const was = sel; sel = p; $('panel').hidden = !p; document.body.classList.toggle('has-sel', !!p);
@@ -239,12 +244,12 @@ async function load(items, url) { // сначала собираем всё, п�
   clearAll(); for (const { d, c, s } of ready) { const p = addPortrait(d); if (c) { p.setImage(c); saveImg(d.id, s.length < 1.6e6 ? s : c.toDataURL('image/jpeg', .9)); } p.refresh(); } for (const p of list) reseat(p); save();
 }
 
-// ---------- сайт: чтение для всех, запись только владельцем ----------
+// ---------- сайт: чтение для вошедших, запись для администраторов ----------
 async function siteLoad() {
-  let r = null; try { r = await Auth.rpc('dom_get'); } catch { toast('Портреты не загрузились. Проверьте интернет и обновите страницу.', 8000); return false; }
+  let r = null; try { r = await Auth.rpc('dom_get', { p_token: Auth.token }); } catch { toast('Портреты не загрузились. Проверьте интернет и обновите страницу.', 8000); return false; }
   clearAll(); rev = r?.rev || 0; onServer.clear(); const items = r ? r.items : canEdit ? defaults() : [];
   for (const q of items) { const d = cleanItem(q); if (!d || (!canEdit && !d.img)) continue; const p = addPortrait(d); if (!d.img) continue; onServer.add(d.k);
-    Auth.rpc('dom_image', { p_key: d.k }).then(async s => { if (!/^data:image\/(jpeg|png|webp);base64,/.test(s || '')) return; const c = shrink(await loadImage(s), 1280); images.set(d.id, s); if (p.d.k === d.k && list.includes(p)) { p.setImage(c); p.refresh(); dirty(); } }).catch(() => {}); }
+    Auth.rpc('dom_image', { p_token: Auth.token, p_key: d.k }).then(async s => { if (!/^data:image\/(jpeg|png|webp);base64,/.test(s || '')) return; const c = shrink(await loadImage(s), 1280); images.set(d.id, s); if (p.d.k === d.k && list.includes(p)) { p.setImage(c); p.refresh(); dirty(); } }).catch(() => {}); }
   for (const p of list) reseat(p); // если дом перестроили, портрет отодвинется от новой двери
   unsaved = false; $('pubBtn').hidden = true; dirty(); return true;
 }
@@ -258,35 +263,107 @@ async function publish() {
     const items = list.map(({ d }) => ({ wall: d.wall, u: d.u, v: d.v, w: d.w, ar: d.ar, frame: d.frame, title: d.title, sub: d.sub, shift: d.shift, ph: d.ph, img: d.img, k: d.img ? d.k : undefined }));
     const q = await Auth.rpc('dom_save', { p_token: Auth.token, p_items: items, p_rev: rev });
     if (q.conflict) toast('На сайте уже новая расстановка с другого устройства.', 12000, 'Загрузить её', siteLoad);
-    else { rev = q.rev; unsaved = false; b.hidden = true; toast('Сохранено. Теперь это видят все посетители.'); }
+    else { rev = q.rev; unsaved = false; b.hidden = true; toast('Сохранено. Теперь это видят все, кто заходит в дом.'); }
   } catch (e) { toast('Не сохранилось: ' + String(e.message || e).slice(0, 120), 8000); }
   b.disabled = false; b.textContent = 'Сохранить на сайте';
 }
 $('pubBtn').onclick = publish;
-function ownerUI() { canEdit = !!(window.Auth && Auth.isOwner); $('editBtn').hidden = $('fileBtn').hidden = !canEdit; if (!canEdit) { setEdit(false); closeMenus(); } }
+function ownerUI() { canEdit = !!(window.Auth && Auth.isAdmin); $('editBtn').hidden = $('fileBtn').hidden = !canEdit; if (!canEdit) { setEdit(false); closeMenus(); } }
 if (SITE) { $('home').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
 
-// план дома
-const plan = $('plan'); for (const el of plan.querySelectorAll('[data-room]')) { el.onclick = () => teleport(el.dataset.room); el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); teleport(el.dataset.room); } }; }
+// ---------- план: маленький всегда на экране, большой по нажатию ----------
+const NS = 'http://www.w3.org/2000/svg', el = (t, a, to, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; to?.append(e); return e; };
+const HOUSE = '-32 -19.5 64 35', LAND = '-75 -75 150 152', SHORT = { stairs: 'Лестница', cab: 'Зал заседаний', oval: 'Овальный кабинет', uoval: 'Жёлтая гостиная', hall: 'Парадный холл' };
+function makePlan(svg, names) {
+  const go = (e, id, name) => { e.dataset.room = id; e.setAttribute('tabindex', 0); e.setAttribute('role', 'button'); e.setAttribute('aria-label', name); const f = () => { bigMap(false); teleport(id); }; e.onclick = ev => { ev.stopPropagation(); f(); }; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); f(); } }; };
+  const text = (x, z, s, size, to) => { const w = s.split(' '), e = el('text', { x, y: z - (w.length - 1) * size * .55, 'font-size': size }, to); w.forEach((q, i) => el('tspan', { x, dy: i ? size * 1.1 : 0 }, e, q)); };
+  go(el('rect', { x: -75, y: -75, width: 150, height: 152, class: 'land' }, svg), 'yard', 'Двор'); const land = el('g', { class: 'deco' }, svg);
+  for (const [x, y, width, height] of [[-2.8, 15, 5.6, 59], [-37, 15.6, 74, 3.4], [-36.5, -26, 3, 42], [33.5, -26, 3, 42], [-41.5, -28, 78, 3], [-1.5, -45, 3, 17], [-41.5, -33, 3, 5], [-26, 37, 52, 2], [25, 31, 14, 14], [-38.5, 31.5, 13, 13]]) el('rect', { x, y, width, height }, land); el('circle', { cx: 0, cy: 50, r: 9.5 }, land); el('rect', { x: -72, y: -72, width: 144, height: 146, class: 'fence' }, land);
+  const wet = el('g', { class: 'wet' }, svg); el('ellipse', { cx: 34, cy: -47, rx: 13, ry: 8.5 }, wet); for (const [cx, cy, r] of [[0, 50, 4.6], [-11.5, 26, 2.7], [11.5, 26, 2.7]]) el('circle', { cx, cy, r }, wet); el('rect', { x: -51.9, y: -55.8, width: 23.8, height: 23.8, class: 'maze' }, svg); el('circle', { cx: 0, cy: -48, r: 4.3, class: 'maze' }, svg);
+  if (names) { for (const [id, x, z] of [['gate', 0, 70], ['maze', -40, -44], ['pond', 34, -47], ['rotunda', 0, -56]]) { const g = el('g', { class: 'spot' }, svg); go(g, id, SPOTS[id].name); el('rect', { x: x - 13, y: z - 5, width: 26, height: 10, class: 'hit' }, g); text(x, z + 1, SPOTS[id].name, 6, g); } el('g', { class: 'only-land' }, svg); }
+  const fl = [0, 1].map(lv => { const g = el('g', {}, svg); el('path', { d: 'M-30.5-8.5H-15.5V-17.5H-6.1V-8.5H6.1V-17.5H15.5V-8.5H30.5V8.5H-30.5z', class: 'body' }, g);
+    for (const id in ROOMS) { const q = ROOMS[id]; if (!q.both && (q.lv || 0) !== lv) continue; const e = q.a ? el('ellipse', { cx: q.cx, cy: q.cz, rx: q.a, ry: q.b }, g) : id === 'balcony' ? el('rect', { x: -5.4, y: 8.6, width: 10.8, height: 2.3 }, g) : el('rect', { x: q.x0, y: q.z0, width: q.x1 - q.x0, height: q.z1 - q.z0 }, g); go(e, id, q.name); if (names && id !== 'balcony') text(q.a ? q.cx : (q.x0 + q.x1) / 2, (q.a ? q.cz : (q.z0 + q.z1) / 2) + .6, SHORT[id] || q.name, 1.75, g); else if (names) text(0, 10.3, 'Балкон', 1.6, g); }
+    return g; });
+  const ppl = el('g', { class: 'ppl' }, svg), dot = el('path', { d: 'M0-3L2.1 2.1L0 1L-2.1 2.1z', class: 'dot' }, svg);
+  return { svg, fl, ppl, dot, view(v) { this.v = v; svg.setAttribute('viewBox', v === 'land' ? LAND : HOUSE); fl[0].style.display = v === 1 ? 'none' : ''; fl[1].style.display = v === 1 ? '' : 'none'; svg.classList.toggle('island', v === 'land'); } };
+}
+const mini = makePlan($('plan'), false), bigP = makePlan($('bigPlan'), true); let tab = 0;
+function setTab(v) { tab = v; bigP.view(v); for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); dirty(); }
+for (const b of $('tabs').children) b.onclick = () => setTab(b.dataset.v === 'land' ? 'land' : +b.dataset.v);
+function bigMap(v) { if (v) { closeMenus(); if (locked()) document.exitPointerLock(); setTab(roomAt(me.x, me.z, me.lv) === 'yard' ? 'land' : me.lv); } $('big').hidden = !v; }
+$('mapBtn').onclick = () => bigMap(true); $('bigX').onclick = () => bigMap(false); $('big').onclick = e => { if (e.target === $('big')) bigMap(false); };
 $('enter').onclick = () => teleport('hall');
 let where = '', capT = null;
 function hud() {
-  const r = roomAt(me.x, me.z); if (r !== where) { where = r; $('where').textContent = r === 'yard' ? YARD.name : ROOMS[r].name; for (const el of plan.querySelectorAll('[data-room]')) el.classList.toggle('on', el.dataset.room === r); if (r !== 'yard') hideHint(); }
-  $('dot').setAttribute('transform', `translate(${clamp(me.x, -32, 32)} ${clamp(me.z, -14, 14)}) rotate(${-me.yaw * 180 / Math.PI})`);
+  const r = roomAt(me.x, me.z, me.lv); if (r !== where) { where = r; $('where').textContent = r === 'yard' ? YARD.name : ROOMS[r].name; for (const e of document.querySelectorAll('#plan [data-room], #bigPlan [data-room]')) e.classList.toggle('on', e.dataset.room === r); if (r !== 'yard') hideHint(); }
+  mini.view(r === 'yard' && Math.max(Math.abs(me.x) / 31, me.z / 15, -me.z / 19) > 1 ? 'land' : me.lv);
+  for (const m of $('big').hidden ? [mini] : [mini, bigP]) { const k = m.v === 'land' ? 2.3 : 1; m.dot.setAttribute('transform', `translate(${clamp(me.x, -73, 73)} ${clamp(me.z, -73, 75)}) scale(${m === bigP ? k * .6 : k}) rotate(${-me.yaw * 180 / Math.PI})`); m.dot.style.display = m === bigP && m.v !== 'land' && (m.v !== me.lv || r === 'yard') ? 'none' : ''; const q = m.ppl; while (q.childNodes.length > others.size) q.lastChild.remove(); while (q.childNodes.length < others.size) el('circle', {}, q); let i = 0; for (const o of others.values()) { const c = q.childNodes[i++]; c.setAttribute('cx', o.x.toFixed(1)); c.setAttribute('cy', o.z.toFixed(1)); c.setAttribute('r', k * .9); c.style.display = m.v === 'land' || o.lv === m.v ? '' : 'none'; } }
   const h = !edit && pick(W / 2, HH / 2).hit, p = h && h.t < 5.5 && (h.p.d.title || h.p.d.sub || !h.p.d.img) ? h.p : null;
   if (p !== capT) { capT = p; $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
   const s = seat ? null : near(); if (s !== sitTo || seatWas !== seat) { sitTo = s; seatWas = seat; const b = $('sit'); b.hidden = !(s || seat); b.textContent = seat ? 'Встать' : 'Сесть'; }
+  $('drawer').hidden = !SITE || edit || r !== 'oval' || Math.hypot(me.x - DESK.x, me.z - DESK.z) > 1.35;
 }
 $('hang').onclick = () => { const p = capT; if (p) { setEdit(true); select(p); ask(p); } };
 
+// ---------- вход только с аккаунтом ----------
+let gated = false; if (SITE) window.Site ||= { toast: s => toast(s) }; // auth.js показывает свои сообщения через Site.toast
+function gate(v) { if (v === gated) return; gated = v; $('gate').hidden = !v; document.body.classList.toggle('gated', v); if (v) { keys.clear(); joy.x = joy.y = 0; $('note').hidden = true; bye(); } else { netAt = 0; dirty(); } }
+$('gIn').onclick = () => window.Auth ? Auth.openLogin('login') : location.reload(); $('gNew').onclick = () => window.Auth ? Auth.openLogin('register') : location.reload();
+
+// ---------- другие посетители: полупрозрачные человечки с именем ----------
+// Место отправляем на сервер раз в 1-5 секунд, в ответ приходят остальные. Имя подставляет сервер по входу.
+const others = new Map(), seen = (o, see) => { const r = roomAt(o.x, o.z, o.lv); return r === 'yard' || r === 'balcony' ? see.includes('front') || see.includes('rear') : see.includes(zoneOf(r)); };
+const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
+let netAt = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
+function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
+function bye() { for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
+function who() { const n = others.size; $('who').hidden = !n; $('who').textContent = 'Рядом: ' + n; }
+async function net() {
+  if (busy || !SITE || gated || !window.Auth?.me || document.hidden) return; busy = true; const p = seat ? 1 : 0, here = [me.x.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(1), me.lv, p].join(), mv = here !== sent; sent = here; const t0 = Date.now();
+  try {
+    const r = await Auth.rpc('dom_tick', { p_token: Auth.token, p_x: +me.x.toFixed(2), p_z: +me.z.toFixed(2), p_yaw: +(me.yaw % (2 * Math.PI)).toFixed(2), p_lv: me.lv, p_pose: p }); fails = 0; if (gated || document.hidden) { busy = false; return; }
+    const now = new Set(); let run = mv;
+    for (const q of Array.isArray(r) ? r.slice(0, 24) : []) {
+      if (typeof q.n !== 'string' || ![q.x, q.z, q.r].every(Number.isFinite)) continue; const n = q.n.slice(0, 24), lv = q.l === 1 ? 1 : 0; now.add(n); let o = others.get(n);
+      if (!o) { o = stickman(n); Object.assign(o, { x: q.x, z: q.z, yaw: q.r, tx: q.x, tz: q.z, tr: q.r, lv, k: 1, walk: 0 }); others.set(n, o); scene.add(o.g); o.dt = 1; }
+      const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && d > 7)) { o.x = q.x; o.z = q.z; }
+      Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p === 1 ? 1 : 0, lv, k: 0 }); o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
+    }
+    for (const n of [...others.keys()]) if (!now.has(n)) forget(n); who(); dirty(); netAt = Date.now() + (others.size ? run ? 1000 : 2500 : mv ? 4000 : 6000);
+  } catch (e) { if (/Войдите/.test(e.message || '')) { for (const n of [...others.keys()]) forget(n); sent = ''; gate(true); } netAt = Date.now() + Math.min(60000, 5000 * 2 ** fails++); }
+  busy = false;
+}
+setInterval(() => { const idle = Date.now() - lastAct > 6e5; if (idle) { if (sent) bye(); return; } if (Date.now() >= netAt) net(); }, 250);
+addEventListener('pagehide', () => { if (SITE) bye(); }); document.addEventListener('visibilitychange', () => { if (!SITE) return; if (document.hidden) bye(); else netAt = 0; });
+function people(dt) { // плавно ведём каждого к последнему известному месту
+  let any = false; for (const o of others.values()) {
+    if (o.k >= 1 && o.done) continue; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
+    const st = Math.hypot(o.x - px, o.z - pz), sits = o.p && o.k >= 1, s = sits && seats.find(s => s.lv === o.lv && Math.hypot(s.x - o.x, s.z - o.z) < .3); o.walk = st > .002 ? o.walk + st * 3.4 : 0; o.done = o.k >= 1;
+    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv), o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk); any = true;
+  } return any;
+}
+
+// ---------- записка в ящике стола: читает и пишет только администратор, проверяет сервер ----------
+let slideTo = 0, noteRev = 0, noteWas = '', draft = null; const D0 = zones.drawer.position.z;
+function slide(dt) { const g = zones.drawer, z = D0 - slideTo * .3, d = z - g.position.z; if (Math.abs(d) < .001) return false; g.position.z += calm ? d : d * Math.min(1, dt * 7); if (slideTo === .08 && Math.abs(d) < .006) slideTo = 0; return true; }
+async function openDrawer() {
+  if (!window.Auth?.isAdmin) { slideTo = .08; dirty(); return toast('Ящик заперт. Ключ есть только у администраторов сайта.'); }
+  if (locked()) document.exitPointerLock(); let r; try { r = await Auth.rpc('dom_note_get', { p_token: Auth.token }); } catch (e) { return toast(String(e.message || e).slice(0, 120)); }
+  slideTo = 1; dirty(); noteRev = r.rev || 0; noteWas = r.body || ''; $('noteT').value = draft ?? noteWas; $('noteBy').textContent = r.by ? `Последним писал ${r.by}, ${new Date(r.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : 'Записка пустая'; count(); $('note').hidden = false; keys.clear(); if (!touch) $('noteT').focus();
+}
+const count = () => { $('noteN').textContent = $('noteT').value.length + ' из 4000'; $('noteOk').disabled = $('noteT').value === noteWas; };
+function closeNote() { const t = $('noteT').value; draft = t !== noteWas ? t : null; $('note').hidden = true; slideTo = 0; dirty(); if (draft !== null) toast('Записка не сохранена. Текст останется в ящике, пока открыта страница.'); }
+$('noteT').oninput = count; $('noteX').onclick = closeNote; $('drawer').onclick = openDrawer; $('note').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeNote(); } });
+$('noteOk').onclick = async () => { const b = $('noteOk'), t = $('noteT').value; b.disabled = true; try { const r = await Auth.rpc('dom_note_save', { p_token: Auth.token, p_body: t, p_rev: noteRev }); if (r.conflict) { toast('Записку уже переписал другой администратор. Скопируйте свой текст, закройте ящик и откройте его снова.', 9000); draft = null; b.disabled = false; return; } noteRev = r.rev; noteWas = t; draft = null; closeNote(); toast('Записка лежит в ящике.'); } catch (e) { toast('Не сохранилось: ' + String(e.message || e).slice(0, 120), 7000); b.disabled = false; } };
+
 // ---------- старт ----------
 addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
-$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. F: сесть или встать. Нажмите на портрет, чтобы подойти.';
+$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. F: сесть или встать. M: карта. Нажмите на портрет, чтобы подойти.';
 (async () => {
-  if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return; await Auth.ready; ownerUI(); await siteLoad(); let who = canEdit; Auth.onChange(() => { ownerUI(); if (who !== canEdit) { who = canEdit; siteLoad(); } }); return; }
+  if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
   let saved = null; try { saved = await store.get('layout'); } catch {}
   if (Array.isArray(saved)) { for (const d of saved) { if (!wallById(d.wall)) continue; const p = addPortrait(d); reseat(p); if (d.img) store.get('img:' + d.id).then(async s => { if (!s) throw 0; images.set(d.id, s); p.setImage(shrink(await loadImage(s), 1280)); p.refresh(); dirty(); }).catch(() => { d.img = false; dirty(); }); } }
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; } };
+if (location.hash === '#test') window.DOM3D = { me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, get noteText() { return $('noteT').value; } };

@@ -20,11 +20,23 @@ button:hover{background:var(--soft)}button.main{background:var(--blue);border-co
 #menu button{border:0;border-radius:0;text-align:left;font-weight:500;min-height:44px}
 #look{position:absolute;right:0;top:48px;width:270px;max-width:calc(100vw - 20px);display:grid;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}#look .lab{display:grid;gap:4px;font-size:13px;color:var(--dim)}.chk{display:flex;gap:9px;align-items:center;min-height:36px;color:var(--dim);font-size:13px}.chk input{width:18px;height:18px;accent-color:var(--blue2);margin:0}#setBtn{padding:0 10px;display:grid;place-items:center}
 #sit{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);min-width:120px;min-height:46px;z-index:3}.edit #sit{display:none}.touch #sit{left:auto;right:16px;transform:none;bottom:calc(112px + env(safe-area-inset-bottom))}
-#map{position:fixed;top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));z-index:2;background:rgba(22,22,22,.9);border:1px solid var(--line);border-radius:var(--r);padding:6px 8px 5px;width:236px}
-#where{font-size:12px;font-weight:600;text-align:center;padding-top:3px}
+#map{position:fixed;top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));z-index:2;background:rgba(22,22,22,.9);border:1px solid var(--line);border-radius:var(--r);padding:8px;width:300px}
+#where{font-size:13px;font-weight:600}
 #home{display:block;text-align:center;font-size:12px;color:#93b6fb;text-decoration:none;padding:5px 0 3px}#home:hover{text-decoration:underline}button:disabled{opacity:.6;cursor:default}
-#plan{display:block;width:100%;height:auto}#plan [data-room]{fill:#333;stroke:#8a8a8a;stroke-width:.35;cursor:pointer}#plan [data-room]:hover{fill:#4a4a4a}#plan [data-room].on{fill:var(--blue)}#plan [data-room=yard]{fill:transparent;stroke:none}#plan [data-room=yard]:hover{fill:#242424}#dot{fill:#fff;pointer-events:none}
-#plan :focus-visible{outline:none;stroke:#93b6fb;stroke-width:.9}
+#plan,#bigPlan{display:block;width:100%;height:auto}#map [data-room],#big [data-room]{cursor:pointer}.body{fill:#101010}
+#map g>[data-room]:not(.spot),#big g>[data-room]:not(.spot){fill:#333;stroke:#8a8a8a;stroke-width:.3}#map g>[data-room]:hover,#big g>[data-room]:hover{fill:#4a4a4a}#map g>[data-room].on,#big g>[data-room].on{fill:var(--blue)}
+.land{fill:#1d2a1c;stroke:none}.deco{pointer-events:none;fill:#4c463a}.fence{fill:none!important;stroke:#777;stroke-width:.8}.wet{fill:#3c6f86;pointer-events:none}.maze{fill:#2f5a2c;pointer-events:none}svg text{fill:#fff;text-anchor:middle;pointer-events:none;font-weight:600}.spot{display:none}.island .spot{display:block}.hit{fill:rgba(12,12,12,.62)}.spot:hover .hit{fill:var(--blue)}.island g>text{display:none}.island .spot text{display:block}
+.dot{fill:#fff;pointer-events:none;stroke:#000;stroke-width:.25}.ppl{fill:#8fb8ff;pointer-events:none}svg :focus-visible{outline:none;stroke:#93b6fb!important;stroke-width:.9!important}
+.mrow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-top:5px}#mapBtn{min-height:32px;padding:0 10px;font-size:12px}#who{font-size:12px;color:var(--dim);padding-top:3px}
+.modal{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.62);display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
+.modal>div{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:10px;max-height:100%;overflow:auto}
+#big>div{width:min(100%,900px)}#bigPlan{max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px)}.bar{display:flex;gap:6px;flex-wrap:wrap}.bar .sp{flex:1}#tabs{display:flex;gap:6px}#tabs button[aria-pressed=true]{border-color:#6292f5;box-shadow:inset 0 0 0 1px #6292f5}
+#note>div{width:min(100%,480px);background:#f3ecd9;color:#2b2417;border-color:#c9bb95}#noteT{width:100%;height:min(46vh,340px);resize:vertical;border:0;border-radius:0;background:repeating-linear-gradient(#f3ecd9 0 27px,#c8d3da 27px 28px);background-attachment:local;color:#1f2a44;font:17px/28px Georgia,'Times New Roman',serif;padding:0 4px}#note b{font:700 18px Georgia,serif}#noteBy,#noteN{font-size:12px;color:#6b5f45}#note button{background:#e4d9bb;border-color:#b9a97d}#note button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+#gate{z-index:5;background:var(--bg)}#gate>div{width:min(100%,400px);padding:22px;gap:14px}#gate h1{font-size:21px;margin:0}#gate p{margin:0;color:var(--dim)}#gate a{color:#93b6fb;padding:8px 0;text-align:center}#gate button{min-height:46px}
+.gated .top,.gated #map,.gated #hint,.gated #joy,.gated #sit,.gated #cap,.gated #drawer{display:none!important}
+#drawer{position:fixed;left:50%;bottom:calc(158px + env(safe-area-inset-bottom));transform:translateX(-50%);min-height:46px;z-index:3}.touch #drawer{left:auto;right:16px;transform:none;bottom:calc(166px + env(safe-area-inset-bottom))}
+/* окно входа из /js/auth.js: те же поля, вид этой страницы */
+.hidden{display:none!important}[class*="z-[90]"]{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px}[class*="z-[90]"] form{width:100%;max-width:370px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:12px}[class*="z-[90]"] input{width:100%;min-height:46px;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:0 12px}[class*="z-[90]"] form>div{display:flex;gap:8px;justify-content:flex-end}[class*="z-[90]"] [data-tab]{flex:1}[class*="z-[90]"] [data-tab][class*="bg-indigo"],[class*="z-[90]"] [data-submit]{background:var(--blue);border-color:var(--blue)}[class*="z-[90]"] p{margin:0;font-size:13px;color:var(--dim)}[class*="z-[90]"] [data-error]{color:#f3a49c}
 #hint{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100vw - 28px));background:rgba(22,22,22,.94);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;gap:14px;align-items:center;z-index:3}
 #hint p{margin:0;color:var(--dim);flex:1}
 #cap{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(420px,calc(100vw - 28px));background:rgba(22,22,22,.92);border:1px solid var(--line);border-radius:var(--r);padding:9px 16px;text-align:center;z-index:2}
@@ -36,7 +48,7 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 .seg{display:flex;gap:6px}.seg button{flex:1;padding:0 4px;min-height:36px;font-weight:500;font-size:13px}.seg button[aria-checked=true]{border-color:#6292f5;box-shadow:inset 0 0 0 1px #6292f5}
 #frames button{display:grid;place-items:center}#frames i{width:22px;height:22px;border-radius:2px;border:1px solid #777;display:block}
 .row button{flex:1}#del{color:#f3a49c}
-#toast{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:min(430px,calc(100vw - 24px));background:#f0f0f0;color:#161616;border-radius:var(--r);padding:10px 14px;z-index:6;display:flex;gap:12px;align-items:center}
+#toast{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:min(430px,calc(100vw - 24px));background:#f0f0f0;color:#161616;border-radius:var(--r);padding:10px 14px;z-index:8;display:flex;gap:12px;align-items:center}
 #toast button{background:transparent;border:0;color:var(--blue);padding:0 4px;min-height:30px}
 #joy{display:none;position:fixed;left:calc(20px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;background:rgba(12,12,12,.34);border:2px solid rgba(255,255,255,.55);z-index:2;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,255,255,.86);pointer-events:none}
@@ -45,23 +57,24 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 #nogl a{display:inline-block;padding:12px;color:#93b6fb}html:not([data-site]) #nogl a{display:none}
 #nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg);z-index:9}
 @media(max-width:759px){
- #map{top:calc(58px + env(safe-area-inset-top));width:172px;padding:5px 6px 4px}#where{font-size:11px;line-height:1.25}.top{gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px)}.top #pubBtn{order:9}.top button{padding:0 11px}
+ #map{top:calc(58px + env(safe-area-inset-top));width:196px;padding:6px}#where{font-size:12px;line-height:1.25}.top{gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px)}.top #pubBtn{order:9}.top button{padding:0 11px}
  #panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:56vh;border-width:1px 0 0;border-radius:0;padding:11px 14px calc(11px + env(safe-area-inset-bottom));gap:8px}
  .names{grid-template-columns:1fr 1fr}.has-sel #joy{display:none}
  .touch #cap{left:auto;right:14px;transform:none;max-width:calc(100vw - 176px)}
 }
 .names{display:grid;gap:8px}
-@media(max-height:480px){#map{width:172px}#panel{max-height:calc(100% - 66px)}}
+@media(max-height:480px){#map{width:190px}#panel{max-height:calc(100% - 66px)}}
 @media(prefers-reduced-motion:reduce){#view.fade{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="Дом в 3D. Ходить: W A S D, поворачиваться: стрелки влево и вправо"></canvas>
-<div id="map"><svg id="plan" viewBox="-33 -14 66 31" role="group" aria-label="План дома"><rect data-room="yard" tabindex="0" role="button" aria-label="Двор" x="-33" y="-14" width="66" height="31"/><path data-room="oval" tabindex="0" role="button" aria-label="Овальный кабинет" d="M-4.7-6.5a4.7 6 0 0 1 9.4 0a4.7 6 0 0 1-9.4 0"/><rect data-room="hall" tabindex="0" role="button" aria-label="Парадный холл" x="-4.75" y="0" width="9.5" height="8"/><rect data-room="gallery" tabindex="0" role="button" aria-label="Галерея" x="-15" y="-8" width="9.75" height="16"/><rect data-room="library" tabindex="0" role="button" aria-label="Библиотека" x="5.25" y="-8" width="9.75" height="16"/><rect data-room="big" tabindex="0" role="button" aria-label="Большой зал" x="-30" y="-8" width="14" height="9"/><rect data-room="cab" tabindex="0" role="button" aria-label="Зал заседаний" x="-30" y="1.5" width="14" height="6.5"/><rect data-room="cinema" tabindex="0" role="button" aria-label="Кинозал" x="16" y="-8" width="14" height="5.75"/><rect data-room="dining" tabindex="0" role="button" aria-label="Столовая" x="16" y="-1.75" width="14" height="9.75"/><path id="dot" d="M0-3L2.1 2.1L0 1L-2.1 2.1z"/></svg><div id="where"></div><a id="home" href="/" hidden>hoichikov4.org</a></div>
+<div id="map"><svg id="plan" role="group" aria-label="План дома"></svg><div class="mrow"><div id="where"></div><button id="mapBtn" type="button">Карта</button></div><div id="who" hidden></div><a id="home" href="/" hidden>hoichikov4.org</a></div>
 <div class="top"><button id="pubBtn" class="main" type="button" hidden>Сохранить на сайте</button><button id="addBtn" type="button" hidden>Добавить</button><button id="editBtn" class="main" type="button" aria-pressed="false">Расставить портреты</button><button id="fileBtn" type="button" aria-expanded="false" aria-controls="menu">Файл</button><button id="setBtn" type="button" aria-label="Настройки взгляда" title="Настройки взгляда" aria-expanded="false" aria-controls="look"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 <div id="look" hidden><b>Чувствительность взгляда</b><label class="lab"><span>Влево и вправо<output id="lxo"></output></span><input id="lx" type="range" min="0.3" max="3" step="0.05"></label><label class="lab"><span>Вверх и вниз<output id="lyo"></output></span><input id="ly" type="range" min="0.3" max="3" step="0.05"></label><label class="chk"><input id="lf" type="checkbox">Поворачивать в другую сторону</label><button id="lr" type="button">Как было</button></div>
 <div id="menu" hidden><button id="mSave" type="button">Сохранить в файл</button><button id="mOpen" type="button">Открыть файл</button><button id="mReset" type="button">Вернуть начальную развеску</button><button id="mClear" type="button">Убрать всё со стен</button></div></div>
 <button id="sit" class="main" type="button" hidden>Сесть</button>
+<button id="drawer" type="button" hidden>Открыть ящик стола</button>
 <div id="hint"><p></p><button id="enter" class="main" type="button">Войти в дом</button></div>
 <div id="cap" hidden><div id="capT"></div><div id="capS"></div><button id="hang" type="button">Повесить портрет сюда</button></div>
 <div id="panel" hidden>
@@ -73,6 +86,9 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
  <label class="lab" id="shiftRow"><span id="shiftL">Кадр выше или ниже</span><input id="shift" type="range" min="0" max="1" step="0.01"></label>
  <div class="row"><button id="del" type="button">Убрать</button><button id="done" type="button">Закрыть</button></div>
 </div>
+<div id="big" class="modal" hidden><div role="dialog" aria-label="Карта"><div class="bar"><div id="tabs"><button type="button" data-v="0">1 этаж</button><button type="button" data-v="1">2 этаж</button><button type="button" data-v="land">Двор</button></div><span class="sp"></span><button id="bigX" type="button">Закрыть</button></div><svg id="bigPlan" role="group" aria-label="Большая карта"></svg></div></div>
+<div id="note" class="modal" hidden><div role="dialog" aria-label="Записка в ящике стола"><b>Записка в ящике</b><textarea id="noteT" maxlength="4000" aria-label="Текст записки"></textarea><div class="bar"><span id="noteBy"></span><span class="sp"></span><span id="noteN"></span></div><div class="bar"><button id="noteOk" class="main" type="button">Сохранить</button><button id="noteX" type="button">Закрыть ящик</button></div></div></div>
+<div id="gate" class="modal" hidden><div><h1>Белый дом открыт только для своих</h1><p>Чтобы войти, нужен аккаунт hoichikov4.org. Внутри вас увидят другие посетители: человечек с именем вашего аккаунта.</p><button id="gIn" class="main" type="button">Войти в аккаунт</button><button id="gNew" type="button">Создать аккаунт</button><a href="/">На главную</a></div></div>
 <div id="toast" role="status" hidden></div>
 <div id="joy" aria-hidden="true"><div id="knob"></div></div><div id="cross" hidden></div>
 <div id="nogl" hidden><p>Этот браузер не показывает 3D. Откройте страницу в свежем Chrome или Firefox.<br><a href="/">На главную hoichikov4.org</a></p></div>
