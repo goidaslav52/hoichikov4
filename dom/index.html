@@ -50,6 +50,7 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 #knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,255,255,.86);pointer-events:none}
 .touch #joy{display:block}.touch #hint{bottom:calc(160px + env(safe-area-inset-bottom))}
 #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.45);pointer-events:none;z-index:2}
+#nogl a{display:inline-block;padding:12px;color:#93b6fb}html:not([data-site]) #nogl a{display:none}
 #nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg);z-index:9}
 @media(max-width:759px){
  #map{top:calc(58px + env(safe-area-inset-top));width:112px;padding:5px 6px 4px}#where{font-size:11px;line-height:1.25}.top{gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px)}.top #pubBtn{order:9}.top button{padding:0 11px}
@@ -80,7 +81,7 @@ input[type=range]{width:100%;accent-color:var(--blue2);height:26px;margin:0}
 </div>
 <div id="toast" role="status" hidden></div>
 <div id="joy" aria-hidden="true"><div id="knob"></div></div><div id="cross" hidden></div>
-<div id="nogl" hidden><p>Этот браузер не показывает 3D. Откройте страницу в свежем Chrome или Firefox.</p></div>
+<div id="nogl" hidden><p>Этот браузер не показывает 3D. Откройте страницу в свежем Chrome или Firefox.<br><a href="/">На главную hoichikov4.org</a></p></div>
 <input id="file" type="file" accept="image/*" hidden><input id="json" type="file" accept=".json,application/json" hidden>
 <script src="/js/auth.js?v=13"></script>
 <script src="/dom/dom.js?v=1"></script>
