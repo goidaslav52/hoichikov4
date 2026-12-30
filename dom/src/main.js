@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose, bubble } from './people.js';
 import { initTalk } from './talk.js';
 import { initBook } from './book.js';
@@ -29,11 +29,11 @@ const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54)
 Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 46, bottom: -46, near: 1, far: 195 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
-let platesAt = -1; function view() {
+let platesAt = -1; const camAt = { x: 0, z: 0, lv: 0 }; function view() {
   if (platesAt !== Portrait.ver) { Portrait.plates(list); platesAt = Portrait.ver; }
-  const room = roomAt(me.x, me.z, me.lv), see = seesFrom(room);
+  const room = roomAt(me.x, me.z, me.lv); let see = seesFrom(room); if (back > 0) { const q = roomAt(camAt.x, camAt.z, camAt.lv); if (q !== room) see = [...new Set([...see, ...seesFrom(q)])]; }
   LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + ((q[3] === 2 && me.lv >= 0) || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l, y] = LAMPS[i]; lamps[n].position.set(x, y || (l === 2 ? F2 + .6 : l < 0 ? FB + 2.7 : l ? F2 + 2.6 : F + 2.9), z); lamps[n].intensity = p; });
-  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'drawer') zones[k].visible = all || (k === 'ext' ? see[0] !== 'dn' : see.includes(k)); hemi.intensity = DIM[room] || 2.1;
+  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'drawer') zones[k].visible = all || (k === 'ext' ? see.some(q => q !== 'dn') : see.includes(k)); hemi.intensity = DIM[room] || 2.1;
   for (const p of list) p.g.visible = see.includes(zoneOf(wallById(p.d.wall).room)) && !(far && Math.hypot(p.g.position.x - me.x, p.g.position.z - me.z) > 24); for (const o of others.values()) o.g.visible = seen(o, see);
 }
 
@@ -132,7 +132,28 @@ const sitOrStand = () => { if (seat) stand(); else { const s = near(); if (s) si
 const JUMP = 4.6, GRAV = 9, AIR = 4.2, SPRING = 7.6;
 let hop = 0, vy = 0, jumps = 0;
 const under = () => seat || fly ? 0 : supAt(me.x, me.z, me.lv, hop);
+// шаг: в воздухе держим настоящую высоту, поэтому за перилами падаем до того пола, который внизу
+function step(dx, dz) {
+  const fx = me.x, fz = me.z, g0 = groundAt(fx, fz, me.lv), air = !!vy || hop > under() + .01; me.x += dx; me.z += dz; collide(me, me.lv, hop);
+  let lv = levelAt(me.x, me.z, me.lv); if (lv === 1 && !onUpper(me.x, me.z)) lv = 0;
+  const g1 = groundAt(me.x, me.z, lv), d = g0 - g1; // d > 0: пол ушёл вниз
+  if (d < -.62 && hop + d < -STEPUP || (!lv && hop > 3 && onBalcony(me.x, me.z) && !onBalcony(fx, fz))) { me.x = fx; me.z = fz; return; }
+  me.lv = lv; if (air || d > .3) { const all = me.y + hop; hop = Math.max(0, hop + d); me.y = all - hop; if (lv === 0 && d > 3) collide(me, 0, hop); }
+}
+const STEPUP = .06, onBalcony = (x, z) => Math.abs(x) < 5.6 && z > 8.3 && z < 11.1;
 function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = onTramp(me.x, me.z, me.lv, hop) ? SPRING : JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
+
+// ---------- вид со стороны: камера за спиной своего человечка, у стен и мебели подъезжает ближе ----------
+const FAR = 2.7, self = stickman(' '); self.tag.visible = self.g.visible = false; scene.add(self.g); let third = false, back = 0, selfAt = [0, 0]; try { third = localStorage.getItem('hoichikov4_dom_view') === '3'; } catch {}
+function setThird(v) { third = v; $('cam').setAttribute('aria-pressed', v); $('cam').lastElementChild.textContent = v ? 'Вид из глаз' : 'Вид со стороны'; try { localStorage.setItem('hoichikov4_dom_view', v ? '3' : '1'); } catch {} dirty(); }
+function follow(dt) { // где стоит камера; true: ещё отъезжает
+  const x = me.x, z = me.z, y = me.y + eye + hop, on = third && !edit && !gated, sn = Math.sin(me.yaw) * Math.cos(me.pitch), cs = Math.cos(me.yaw) * Math.cos(me.pitch), up = -Math.sin(me.pitch); let want = 0;
+  if (on) { let lv = me.lv, was = roomAt(x, z, lv); for (let d = .15; d <= FAR; d += .15) { const px = x + sn * d, pz = z + cs * d; lv = levelAt(px, pz, lv); if (lv === 1 && !onUpper(px, pz)) lv = 0; if (!clear(px, y + up * d + .1 * d, pz, lv, was)) break; was = roomAt(px, pz, lv); want = d; camAt.lv = lv; } }
+  back = want < back || calm ? want : Math.min(want, back + (want - back) * Math.min(1, dt * 7) + .002); camAt.x = x + sn * back; camAt.z = z + cs * back;
+  cam.position.set(camAt.x, y + (up + .1) * back, camAt.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld();
+  self.g.visible = back > .75; const st = Math.hypot(x - selfAt[0], z - selfAt[1]), was = self.walk; selfAt = [x, z]; self.walk = st > .002 && st < 1 ? (was || 0) + st * 3.4 : 0;
+  if (self.g.visible) { self.g.position.set(x, me.y + hop, z); self.g.rotation.y = me.yaw; pose(self, seat ? seat.h : 0, self.walk, vy ? Math.max(.01, hop - under()) : 0); } return want - back > .003 || (self.g.visible && !!self.walk);
+}
 
 // ---------- чувствительность взгляда ----------
 const LOOK0 = { x: 1, y: 1, flip: false }, look = { ...LOOK0 };
@@ -153,14 +174,13 @@ function tick(t) {
   let mx = joy.x, my = joy.y; const K = (...c) => c.some(x => keys.has(x)); if (K('KeyW', 'ArrowUp')) my += 1; if (K('KeyS', 'ArrowDown')) my -= 1; if (K('KeyD')) mx += 1; if (K('KeyA')) mx -= 1; if (K('ArrowLeft')) { me.yaw += dt * 1.9; need = true; } if (K('ArrowRight')) { me.yaw -= dt * 1.9; need = true; }
   const l = Math.hypot(mx, my); if (l > .05 && seat) stand(); if (l > .05 && !fly?.hold) {
     fly = null; hideHint(); const s = (inPool(me.x, me.z, me.lv) && hop < .3 ? 2 : K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : hop > 0 && hop > under() + .01 ? AIR : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
-    for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me, me.lv, hop); me.lv = levelAt(me.x, me.z, me.lv); } need = true;
+    for (let i = 0; i < n; i++) step(dx / n, dz / n); need = true;
   }
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
-  if (vy || hop > 0) { const s = under(); if (vy || hop > s) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; const TOP = capAt(roomAt(me.x, me.z, me.lv)); if (hop > TOP) { hop = TOP; vy = Math.min(0, vy); } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
+  if (vy || hop > 0) { const s = under(); if (vy || hop > s) { const h0 = hop; hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; const TOP = capAt(roomAt(me.x, me.z, me.lv)); if (hop > TOP && vy > 0) { hop = Math.max(TOP, h0); vy = 0; } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
   if (people(dt)) need = true; if (slide(dt)) need = true;
-  if (!need) { slow = cnt = 0; return; } need = false; view();
-  cam.position.set(me.x, me.y + eye + hop, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
+  if (!need) { slow = cnt = 0; return; } need = follow(dt); view(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
   // если устройство не успевает, понижаем чёткость
   if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
 }
@@ -211,7 +231,7 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
 addEventListener('keydown', e => {
   if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyV' && !e.repeat) setThird(!third); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
@@ -237,7 +257,7 @@ let fileFor = null; const ask = p => { fileFor = p; $('file').value = ''; $('fil
 $('pick').onclick = () => ask(sel); $('addBtn').onclick = () => ask(null); $('file').onchange = e => useFiles(e.target.files, fileFor); $('done').onclick = () => select(null);
 function drop(p) { const d = { ...p.d }, src = p.src; removePortrait(p); save(); toast('Портрет убран.', 6000, 'Вернуть', () => { const q = addPortrait(d); if (src) q.setImage(src); reseat(q); setEdit(true); select(q); save(); }); }
 $('del').onclick = () => drop(sel); $('editBtn').onclick = () => setEdit(!edit);
-$('sit').onclick = sitOrStand; $('jump').onpointerdown = e => { e.preventDefault(); jump(); }; $('jump').onclick = e => { if (!e.detail) jump(); };
+$('sit').onclick = sitOrStand; $('cam').onclick = () => { hideHint(); setThird(!third); }; setThird(third); $('jump').onpointerdown = e => { e.preventDefault(); jump(); }; $('jump').onclick = e => { if (!e.detail) jump(); };
 function lookUI() { $('lx').value = look.x; $('ly').value = look.y; $('lf').checked = look.flip; $('lxo').textContent = Math.round(look.x * 100) + '%'; $('lyo').textContent = Math.round(look.y * 100) + '%'; }
 function lookSet(q) { Object.assign(look, q); lookUI(); try { localStorage.setItem('hoichikov4_dom_look', JSON.stringify(look)); } catch {} }
 $('lx').oninput = e => lookSet({ x: +e.target.value }); $('ly').oninput = e => lookSet({ y: +e.target.value }); $('lf').onchange = e => lookSet({ flip: e.target.checked }); $('lr').onclick = () => lookSet(LOOK0); lookUI();
@@ -344,8 +364,8 @@ async function net() {
     for (const q of Array.isArray(r) ? r.slice(0, 24) : []) {
       if (typeof q.n !== 'string' || ![q.x, q.z, q.r].every(Number.isFinite)) continue; const n = q.n.slice(0, 24), lv = q.l === 1 || q.l === -1 ? q.l : 0; now.add(n); let o = others.get(n);
       if (!o) { o = stickman(n); Object.assign(o, { x: q.x, z: q.z, yaw: q.r, tx: q.x, tz: q.z, tr: q.r, lv, k: 1, walk: 0 }); others.set(n, o); scene.add(o.g); o.dt = 1; }
-      const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && (d > 7 || o.lv + lv < 0 && !isStairs(roomAt(q.x, q.z, lv))))) { o.x = q.x; o.z = q.z; }
-      Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p & 1, lv, k: 0 }); const j = (q.p >> 1) & 7; if (o.j !== undefined && j !== o.j) { o.left = Math.min(3, (j - o.j + 8) % 8); o.done = false; } o.j = j; o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
+      const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && (d > 7 || o.lv + lv < 0 && !isStairs(roomAt(q.x, q.z, lv))))) { o.x = q.x; o.z = q.z; o.lv = lv; o.gy = undefined; }
+      Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p & 1, lt: lv, k: 0 }); const j = (q.p >> 1) & 7; if (o.j !== undefined && j !== o.j) { o.left = Math.min(3, (j - o.j + 8) % 8); o.done = false; } o.j = j; o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
     }
     for (const n of [...others.keys()]) if (!now.has(n)) forget(n); who(); dirty(); netAt = Date.now() + (others.size ? run ? 1000 : 2500 : mv ? 4000 : 6000);
   } catch (e) { if (hops && /Неверное место/.test(e.message || '')) { hops = false; netAt = 0; busy = false; return; } if (/Войдите/.test(e.message || '')) { for (const n of [...others.keys()]) forget(n); sent = ''; gate(true); } netAt = Date.now() + Math.min(60000, 5000 * 2 ** fails++); }
@@ -356,10 +376,13 @@ addEventListener('pagehide', () => { if (SITE) bye(); }); document.addEventListe
 function people(dt) { // плавно ведём каждого к последнему известному месту
   let any = false; for (const o of others.values()) {
     if (o.k >= 1 && o.done && !o.left && !o.v && !o.move) continue; o.h ??= 0; o.v ??= 0; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
+    // прыгнул через перила: пока над вторым этажом, остаётся на нём, дальше падает
+    if (o.lt !== undefined && o.lt !== o.lv && !(o.lv === 1 && o.lt === 0 && o.k < 1 && onUpper(o.x, o.z) && !onUpper(o.tx, o.tz))) { if (o.lv > o.lt && onUpper(o.tx, o.tz) && !isStairs(roomAt(o.tx, o.tz, o.lt))) o.gy = undefined; o.lv = o.lt; }
+    const gy = groundAt(o.x, o.z, o.lv); if (o.gy - gy > .3) { o.h += o.gy - gy; o.v ||= -1e-3; } o.gy = gy;
     const top = o.p ? 0 : topAt(o.x, o.z, o.lv, .1); if (o.left && !o.v) { o.v = onTramp(o.x, o.z, o.lv, o.h) ? SPRING : JUMP; o.left--; }
-    if (o.v || o.h > top) { o.h += o.v * dt - GRAV * dt * dt / 2; o.v = (o.v - GRAV * dt) || -1e-3; const TOP = capAt(roomAt(o.x, o.z, o.lv)); if (o.h > TOP) { o.h = TOP; o.v = Math.min(-1e-3, o.v); } } if (o.v <= 0 && o.h <= top) { o.v = 0; o.h = top - o.h > .002 ? o.h + (top - o.h) * Math.min(1, dt * 10) : top; } o.move = o.h !== top; const up = o.v ? Math.max(.01, o.h - top) : 0;
+    if (o.v || o.h > top) { o.h += o.v * dt - GRAV * dt * dt / 2; o.v = (o.v - GRAV * dt) || -1e-3; const TOP = capAt(roomAt(o.x, o.z, o.lv)); if (o.h > TOP && o.v > 0) o.v = -1e-3; } if (o.v <= 0 && o.h <= top) { o.v = 0; o.h = top - o.h > .002 ? o.h + (top - o.h) * Math.min(1, dt * 10) : top; } o.move = o.h !== top; const up = o.v ? Math.max(.01, o.h - top) : 0;
     const st = Math.hypot(o.x - px, o.z - pz), sits = o.p && o.k >= 1, s = sits && seats.find(s => s.lv === o.lv && Math.hypot(s.x - o.x, s.z - o.z) < .3); o.walk = st > .002 ? o.walk + st * 3.4 : 0; o.done = o.k >= 1;
-    o.g.position.set(o.x, groundAt(o.x, o.z, o.lv) + o.h, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
+    o.g.position.set(o.x, gy + o.h, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
   } return any;
 }
 
@@ -378,7 +401,7 @@ $('noteOk').onclick = async () => { const b = $('noteOk'), t = $('noteT').value;
 
 // ---------- старт ----------
 addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
-$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. M: карта. T: чат. Нажмите на портрет, чтобы подойти.';
+$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок, человечек слева: вид со стороны. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. V: вид со стороны. M: карта. T: чат. Нажмите на портрет, чтобы подойти.';
 (async () => {
   if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; chat.reset(); m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
   let saved = null; try { saved = await store.get('layout'); } catch {}
@@ -386,4 +409,4 @@ $('hint').querySelector('p').textContent = touch ? 'Джойстик слева:
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, chat, book, roomsOf: ROOMS, levelAt, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, chat, book, roomsOf: ROOMS, levelAt, get hop() { return hop; }, get back() { return back; }, get third() { return third; }, setThird, self, camAt, clear, zoneVis: () => Object.keys(zones).filter(k => zones[k].visible), get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
