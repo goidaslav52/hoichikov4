@@ -72,7 +72,7 @@ for (const a of arts) {
 if (latest) urls[1].lastmod = latest;
 // Разделы «Из Википедии» — списки закрытых от индексации копий, в карту сайта не идут
 const ownSec = s => /^[a-z0-9_-]{1,80}$/.test(s.id) && !/^(wp-|iz-vikipedii$)/.test(s.id);
-for (const s of secs) if (ownSec(s)) add('/wiki/s/' + encodeURIComponent(s.id), { changefreq: 'weekly', priority: '0.6' });
+for (const s of secs) if (ownSec(s)) add('/wiki/s/' + encodeURIComponent(s.id) + '/', { changefreq: 'weekly', priority: '0.6' });
 for (const u of users) if (u.edits > 0) add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
 
 // ===================== Готовые страницы статей =====================
@@ -130,7 +130,15 @@ function renderBody(html) {
 function introOf(body) {
     const b = body.cloneNode(true);
     b.querySelectorAll('sup, table, figure, .wk-gallery, pre, .wk-tags').forEach(x => x.remove());
-    const p = [...b.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || b;
+    // Вступление — всё до первого заголовка (бывает и без <p>); если его нет, первый содержательный абзац
+    let lead = '';
+    for (const n of b.childNodes) {
+        if (n.nodeType === 1 && /^(H[1-6])$/.test(n.tagName)) break;
+        if (lead.length > 30 && n.nodeType === 1 && /^(P|UL|OL|DIV)$/.test(n.tagName)) break;
+        lead += ' ' + n.textContent.trim();
+        lead = lead.trim();
+    }
+    const p = lead.length > 30 ? { textContent: lead } : [...b.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || b;
     // Знаки ударения (U+0301) мешают поиску по словам: в описании их не оставляем
     let d = p.textContent.replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
     if (d.length > 200) d = d.slice(0, 200).replace(/\s+\S*$/, '') + '…';
@@ -197,7 +205,9 @@ for (const a of arts) {
     h = setMeta(h, 'property', 'og:title', title);
     h = setMeta(h, 'property', 'og:description', desc);
     h = setMeta(h, 'property', 'og:url', url);
-    if (image) h = setMeta(h, 'property', 'og:image', image);
+    // Картинка для ссылки в мессенджере: своя у статьи (SVG они не показывают) или карточка og/<id>.jpg, её рисует og.py
+    const card = image && !/\.svg$/i.test(image) ? image : SITE + '/og/' + a.id + '.jpg';
+    h = setMeta(h, 'property', 'og:image', card);
     h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ldOut).replace(/</g, '\\u003c')}</script>\n</head>`);
     const cats = secNames.length
         ? '<div class="wx-catlinks">Разделы: ' + secNames.map(x => `<a href="/wiki/s/${encodeURIComponent(x)}/">${ent(secTitle.get(x))}</a>`).join(' · ') + '</div>' : '';

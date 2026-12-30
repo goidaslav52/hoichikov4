@@ -27,9 +27,13 @@ jobs:
         run: npm install --no-save --no-package-lock linkedom@0.18.15
       - name: Build sitemap.xml and article pages
         run: node .github/scripts/sitemap.mjs sitemap.xml
+      - name: Draw link preview pictures
+        run: |
+          python3 -m pip install --quiet pillow==11.0.0
+          python3 .github/scripts/og.py
       - name: Commit if changed
         run: |
-          git add -A sitemap.xml wiki/a wiki/s
+          git add -A sitemap.xml wiki/a wiki/s og
           if git diff --cached --quiet; then
             echo "Без изменений"
             exit 0
