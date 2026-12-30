@@ -353,6 +353,7 @@ export function buildHouse(scene, M) {
       for (const [A, C] of [[[b.x0, b.z0], [b.x1, b.z0]], [[b.x1, b.z0], [b.x1, b.z1]], [[b.x1, b.z1], [b.x0, b.z1]]]) surface(M.azure, new FlatWall('x', 'x', A, C, 1), d, F, []);
       for (const z of [b.z0 - .15, b.z1 + .15]) B.slab(M.trim, (b.x0 + b.x1) / 2, F, z, b.x1 - b.x0 + .6, .03, .3); B.slab(M.trim, b.x1 + .15, F, 1.5, .3, .03, b.z1 - b.z0); for (const z of [-.5, 1.5, 3.5]) B.floor(M.navy, xs, b.x1, z - .1, z + .1, d + .01); B.floor(M.pool, b.x0 + .3, b.x1, b.z0, b.z1, F - .12); }
   }
+  B = Z_.low; // дальше снова прежний первый этаж
   // лестницы корпусов: два марша вверх, между ними марш в подвал
   function stairwell(t, z_, side) {
     B = z_; const n = 15, dz = (t.z0 - t.z1) / n, dh = t.h / n, w = t.xa - t.x0, xw = t.x0 + w / 2, xe = t.x1 - w / 2, cx = (t.x0 + t.x1) / 2, m = t.xb - t.xa;
@@ -476,6 +477,7 @@ export function buildHouse(scene, M) {
     const [q0, q1] = [at(-w / 2, 0), at(w / 2, D + .03)]; boxes.push([Math.min(q0[0], q1[0]), Math.max(q0[0], q1[0]), Math.min(q0[1], q1[1]), Math.max(q0[1], q1[1])]);
   }
   for (const z of [-6.35, -3.15, 3.25, 6.1]) bookcase(15, z, z > 6 ? 2.45 : 3.15, -Math.PI / 2);
+  for (const z of [-4.75, 4.85]) B.slab(M.wood, 14.84, Y, z, .34, 3.3, .09); // щели между шкафами
   lib.e.block.push({ u0: 0, u1: lib.e.L, v0: 0, v1: 3.5 });
   bookcase(6.95, -8, 2.9, 0); { const u = lib.n.uOf(6.95, -8); lib.n.block.push({ u0: u - 1.6, u1: u + 1.6, v0: 0, v1: 3.5 }); } bookcase(11.88, -8, .95, 0); { const u = lib.n.uOf(11.88, -8); lib.n.block.push({ u0: u - .55, u1: u + .55, v0: 0, v1: 3.5 }); }
   { // камин
