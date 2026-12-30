@@ -4,8 +4,8 @@ import { canvas } from './kit.js';
 const mat = new T.MeshLambertMaterial({ color: '#4d86d8', transparent: true, opacity: .5, depthWrite: false });
 const rod = (l, r) => { const g = new T.CapsuleGeometry(r, l - 2 * r, 3, 8); g.translate(0, -l / 2, 0); return g; };
 const G = { head: new T.SphereGeometry(.15, 16, 12), body: rod(.6, .06), limb: rod(.42, .042), arm: rod(.31, .036) };
-export function stickman(name) {
-  const g = new T.Group(), hip = new T.Group(); g.add(hip); const put = (geo, to, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.renderOrder = 3; to.add(m); return m; };
+export function stickman(name, own) { const M = own || mat;
+  const g = new T.Group(), hip = new T.Group(); g.add(hip); const put = (geo, to, x, y, z) => { const m = new T.Mesh(geo, M); m.position.set(x, y, z); m.renderOrder = 3; to.add(m); return m; };
   put(G.body, hip, 0, .6, 0); put(G.head, hip, 0, .75, 0);
   const joint = (geo, x, y, l) => { const a = new T.Group(); a.position.set(x, y, 0); hip.add(a); put(geo, a, 0, 0, 0); const b = new T.Group(); b.position.y = -l; a.add(b); put(geo, b, 0, 0, 0); return [a, b]; };
   const legs = [-1, 1].map(k => joint(G.limb, k * .09, 0, .41)), arms = [-1, 1].map(k => joint(G.arm, k * .13, .53, .3));

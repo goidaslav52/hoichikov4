@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { wakeSheets, ANIM } from './museum.js';
+import { wakeSheets, onRepaint, ANIM } from './museum.js';
 import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LIFT, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose, bubble } from './people.js';
 import { initTalk } from './talk.js';
@@ -146,14 +146,15 @@ const STEPUP = .06, onBalcony = (x, z) => Math.abs(x) < 5.6 && z > 8.3 && z < 11
 function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = onTramp(me.x, me.z, me.lv, hop) ? SPRING : JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
 
 // ---------- вид со стороны: камера за спиной своего человечка, у стен и мебели подъезжает ближе ----------
-const FAR = 2.7, self = stickman(' '); self.tag.visible = self.g.visible = false; scene.add(self.g); let third = false, back = 0, selfAt = [0, 0]; try { third = localStorage.getItem('hoichikov4_dom_view') === '3'; } catch {}
+const FAR = 2.7, selfMat = new T.MeshLambertMaterial({ color: '#4d86d8', transparent: true }), self = stickman(' ', selfMat); self.tag.visible = self.g.visible = false; scene.add(self.g); let third = false, back = 0, selfAt = [0, 0]; try { third = localStorage.getItem('hoichikov4_dom_view') === '3'; } catch {}
+onRepaint(() => dirty());
 function setThird(v) { third = v; $('cam').setAttribute('aria-pressed', v); $('cam').lastElementChild.textContent = v ? 'Вид из глаз' : 'Вид со стороны'; try { localStorage.setItem('hoichikov4_dom_view', v ? '3' : '1'); } catch {} dirty(); }
 function follow(dt) { // где стоит камера; true: ещё отъезжает
   const x = me.x, z = me.z, y = me.y + eye + hop, on = third && !edit && !gated, sn = Math.sin(me.yaw) * Math.cos(me.pitch), cs = Math.cos(me.yaw) * Math.cos(me.pitch), up = -Math.sin(me.pitch); let want = 0;
   if (on) { let lv = me.lv, was = roomAt(x, z, lv); for (let d = .15; d <= FAR; d += .15) { const px = x + sn * d, pz = z + cs * d; lv = levelAt(px, pz, lv); if (lv === 1 && !onUpper(px, pz)) lv = 0; if (!clear(px, y + up * d + .1 * d, pz, lv, was)) break; was = roomAt(px, pz, lv); want = d; camAt.lv = lv; } }
   back = want < back || calm ? want : Math.min(want, back + (want - back) * Math.min(1, dt * 7) + .002); camAt.x = x + sn * back; camAt.z = z + cs * back;
   cam.position.set(camAt.x, y + (up + .1) * back, camAt.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld();
-  self.g.visible = back > .75; const st = Math.hypot(x - selfAt[0], z - selfAt[1]), was = self.walk; selfAt = [x, z]; self.walk = st > .002 && st < 1 ? (was || 0) + st * 3.4 : 0;
+  self.g.visible = back > .75; { const o = Math.min(1, .35 + (back - .75) * .9), t = o < 1; selfMat.opacity = o; if (selfMat.transparent !== t) { selfMat.transparent = t; selfMat.needsUpdate = true; } } /* у самой стены камера вплотную: человечек просвечивает, чтобы не закрывать вид */ const st = Math.hypot(x - selfAt[0], z - selfAt[1]), was = self.walk; selfAt = [x, z]; self.walk = st > .002 && st < 1 ? (was || 0) + st * 3.4 : 0;
   if (self.g.visible) { self.g.position.set(x, me.y + hop, z); self.g.rotation.y = me.yaw; pose(self, seat ? seat.h : 0, self.walk, vy ? Math.max(.01, hop - under()) : 0); } return want - back > .003 || (self.g.visible && !!self.walk);
 }
 
