@@ -5,10 +5,13 @@
 // Здесь же: поиск по сайту, уведомления (колокольчик + push), светлая тема, предупреждение «сайт обновился».
 (function () {
     const NAV = [
-        { id: 'home', href: '/', label: 'Главная', icon: 'ph-house' },
-        { id: 'parlament', href: '/parlament', label: 'Парламент', icon: 'ph-chart-pie-slice' },
-        { id: 'diagram', href: '/diagram/', label: 'Схемы', icon: 'ph-flow-arrow' },
+        { id: 'home', href: '/', label: 'Главная', icon: 'ph-house', mobile: true },
         { id: 'wiki', href: '/wiki/', label: 'Вики', icon: 'ph-book-open-text' },
+        // tool: на компьютере эти страницы собраны в меню «Инструменты»
+        { id: 'parlament', href: '/parlament', label: 'Парламент', icon: 'ph-chart-pie-slice', tool: 'Диаграммы парламента до 5000 мест' },
+        { id: 'diagram', href: '/diagram/', label: 'Схемы', icon: 'ph-flow-arrow', tool: 'Союзы, структура власти, родословные' },
+        { id: 'editor', href: '/editor/', label: 'Фронт', icon: 'ph-map-trifold', tool: 'Анимированные военные карты и видео' },
+        { id: 'dom', href: '/dom/', label: 'Белый дом', icon: 'ph-buildings' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
         { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
         { id: 'author', href: '/wiki/a/avtor/', label: 'Автор', icon: 'ph-user-circle' },
@@ -22,7 +25,7 @@
 
     // Встроенная страница (схема парламента в вики): без шапки, уведомлений и проверок
     if (document.documentElement.classList.contains('embed')) {
-        window.Site = { toast() {}, openSearch() {}, enablePush() {}, timeAgo: String };
+        window.Site = { toast() {}, openSearch() {}, fuzzy: null, enablePush() {}, timeAgo: String };
         return;
     }
 
@@ -53,7 +56,7 @@ html.light .text-slate-100,html.light .text-slate-200{color:#1f1f1f!important}
 html.light .text-slate-300{color:#333333!important}
 html.light .text-slate-400{color:#4a4a4a!important}
 html.light .text-slate-500{color:#666666!important}
-html.light .text-slate-600{color:#999999!important}
+html.light .text-slate-600{color:#6b6b6b!important}
 html.light .hover\\:text-white:hover,html.light .hover\\:text-slate-200:hover{color:#111111!important}
 html.light .border-slate-700,html.light .border-slate-700\\/70{border-color:#d0d0d0!important}
 html.light .border-slate-800{border-color:#e3e3e3!important}
@@ -120,12 +123,19 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     const cur = n => n.id === page ? ' aria-current="page"' : '';
     const ICON_BTN = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center';
 
-    const desktopLinks = NAV.map(n =>
+    const TOOLS = NAV.filter(n => n.tool);
+    const onTool = TOOLS.some(n => n.id === page);
+    const toolsMenu = `<div class="relative" id="toolsSlot">
+<button type="button" id="toolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu" class="px-2.5 xl:px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1 ${onTool ? ACTIVE : IDLE}">Инструменты <i class="ph ph-caret-down"></i></button>
+<div id="toolsMenu" class="site-pop hidden absolute right-0 mt-2 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50">${TOOLS.map(n =>
+        `<a href="${n.href}"${cur(n)} class="flex items-start gap-3 px-3.5 py-2.5 hover:bg-slate-800 transition"><i class="ph ${n.icon} text-indigo-400 text-lg mt-0.5"></i><span><span class="block text-sm font-semibold text-slate-100">${n.label}</span><span class="block text-xs text-slate-400">${n.tool}</span></span></a>`).join('')}</div></div>`;
+    const desktopLinks = NAV.filter(n => !n.mobile).map(n => n.tool ? (n === TOOLS[0] ? toolsMenu : '') :
         `<a href="${n.href}"${cur(n)} class="px-2.5 xl:px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
     const mobileLinks = NAV.map(n =>
         `<a href="${n.href}"${cur(n)} style="--i:${NAV.indexOf(n)}" class="mn-item px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${n.id === page ? ACTIVE : IDLE}"><i class="ph ${n.icon} text-base"></i>${n.label}</a>`).join('');
 
     const header = `
+<a href="#main" id="siteSkip" class="site-skip">К содержанию</a>
 <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
   <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
     <a href="/" class="flex items-center gap-3 group min-w-0">
@@ -177,6 +187,37 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     if (script) script.insertAdjacentHTML('beforebegin', header);
     else document.body.insertAdjacentHTML('afterbegin', header);
     const $ = id => document.getElementById(id);
+
+    // «К содержанию» для тех, кто ходит по странице с клавиатуры
+    $('siteSkip').addEventListener('click', e => {
+        const m = document.querySelector('main');
+        if (!m) return;
+        e.preventDefault();
+        if (!m.hasAttribute('tabindex')) m.tabIndex = -1;
+        m.focus();
+        m.scrollIntoView();
+    });
+
+    // Меню «Инструменты»
+    const toolsBtn = $('toolsBtn'), toolsEl = $('toolsMenu');
+    function setTools(open) {
+        toolsEl.classList.toggle('hidden', !open);
+        toolsBtn.setAttribute('aria-expanded', String(open));
+    }
+    toolsBtn.addEventListener('click', () => setTools(toolsEl.classList.contains('hidden')));
+    document.addEventListener('click', e => { if (!e.target.closest('#toolsSlot')) setTools(false); });
+    $('toolsSlot').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('#toolsSlot')) setTools(false); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !toolsEl.classList.contains('hidden')) { setTools(false); toolsBtn.focus(); }
+    });
+
+    // Страницы сайта загружаются заранее, пока палец или мышь на ссылке: переход почти мгновенный
+    if (window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules')) {
+        const r = document.createElement('script');
+        r.type = 'speculationrules';
+        r.textContent = JSON.stringify({ prefetch: [{ where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/admin/*' } }, { not: { href_matches: '/dom/*' } }] }, eagerness: 'moderate' }] });
+        document.head.append(r);
+    }
 
     // Мобильное меню
     const toggle = $('navToggle');
@@ -261,11 +302,12 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     // Браузер может показывать страницу из кэша до 10 минут. Сравниваем время изменения страницы на сервере
     // с тем, что открыто, и предлагаем обновить.
     const docTime = Date.parse(document.lastModified);
+    const docPath = location.pathname; // вики меняет адрес без перезагрузки: сверяем ту страницу, что открыли
     let updateShown = false;
     async function checkUpdate() {
         if (updateShown || document.hidden || !navigator.onLine) return;
         try {
-            const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+            const r = await fetch(docPath, { method: 'HEAD', cache: 'no-store' });
             const lm = Date.parse(r.headers.get('last-modified') || '');
             if (lm && docTime && lm - docTime > 5000) {
                 updateShown = true;
@@ -288,100 +330,238 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
         const A = window.Auth;
         // Статьи из Википедии («wp-…») большие — ищем по ним только по названию
         const [own, wp, topics, users] = await Promise.all([
-            A.select('wiki_articles?select=id,title,category,content&id=not.like.wp-*').catch(() => []),
+            A.select('wiki_articles?select=id,title,category,content,created_at&id=not.like.wp-*').catch(() => []),
             // статьи из Википедии (их тысячи) не скачиваем, а ищем на сервере по названию и меткам
             Promise.resolve([]),
             A.select('forum_topics?select=id,title,author,category&order=last_post_at.desc&limit=500').catch(() => []),
             A.rpc('users_list').catch(() => [])
         ]);
         searchData = {
-            arts: own.concat(wp).map(a => ({ id: a.id, title: a.title, category: a.category, text: plain(a.content) })),
+            arts: own.concat(wp).filter(a => !/^\s*(?:<p>)?\s*#?\s*(?:ПЕРЕНАПР|REDIRECT)/i.test(a.content || '')).map(a => {
+                // Ударения мешают найти слово, [[ссылки]] показываем текстом
+                const text = plain(a.content).replace(/\u0301/g, '').replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (m, id, t) => t || id);
+                return { id: a.id, title: a.title, category: a.category, created_at: a.created_at, text, low: text.toLowerCase().replace(/ё/g, 'е') };
+            }),
             topics, users, wpHits: {}
         };
         return searchData;
     }
-    function snippet(text, q) {
-        const i = text.toLowerCase().indexOf(q);
-        if (i < 0) return '';
-        const start = Math.max(0, i - 40);
-        return (start ? '…' : '') + text.slice(start, i + q.length + 60).replace(/\s+/g, ' ') + '…';
+    // ---------- Сравнение с учётом опечаток ----------
+    const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/\u0301/g, '').normalize('NFC').replace(/ё/g, 'е').replace(/[«»"“”„]/g, '').trim();
+    const LAT = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", CYR = 'йцукенгшщзхъфывапролджэячсмитьбюё';
+    const relayout = t => [...t].map(c => { const i = LAT.indexOf(c); return i < 0 ? c : CYR[i]; }).join('').replace(/ё/g, 'е');
+    // Расстояние правок не больше max (перестановка соседних букв считается за одну)
+    function dist(a, b, max) {
+        if (Math.abs(a.length - b.length) > max) return 9;
+        let p2 = null, p = Array.from({ length: b.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= a.length; i++) {
+            const r = [i];
+            for (let j = 1; j <= b.length; j++) {
+                r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+                if (p2 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) r[j] = Math.min(r[j], p2[j - 2] + 1);
+            }
+            p2 = p;
+            p = r;
+        }
+        return p[b.length];
     }
+    // Насколько название подходит к запросу: 100 — точно, 0 — не подходит. id — адрес латиницей
+    function scoreTitle(q, title, id) {
+        const t = norm(title);
+        if (t === q) return 100;
+        if (t.startsWith(q)) return 80;
+        const words = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        const qs = q.split(/\s+/).filter(Boolean);
+        if (qs.every(x => words.some(w => w.startsWith(x)))) return 60;
+        if (qs.every(x => t.includes(x))) return 40;
+        if (id && q.length > 2 && String(id).startsWith(q.replace(/\s+/g, '-'))) return 40;
+        if (q.length >= 4 && dist(q, t, q.length >= 7 ? 2 : 1) <= (q.length >= 7 ? 2 : 1)) return 35;
+        if (qs.every(x => words.some(w => {
+            const max = x.length >= 7 ? 2 : x.length >= 4 ? 1 : 0;
+            return max && (dist(x, w, max) <= max || (w.length > x.length && dist(x, w.slice(0, x.length), 1) <= 1));
+        }))) return 20;
+        return 0;
+    }
+    function fuzzy(query, title, id) {
+        const q = norm(query);
+        if (!q) return 0;
+        return scoreTitle(q, title, id) || (/[a-z]/.test(q) && !/[а-я]/.test(q) ? scoreTitle(relayout(q), title, '') * 0.9 : 0);
+    }
+
+    // Страницы сайта, которые находятся поиском по названию и смыслу
+    const PLACES = [
+        ['/wiki/', 'Вики', 'энциклопедия статьи страны', 'ph-book-open-text'],
+        ['/wiki/?p=sections', 'Все разделы вики', 'категории список', 'ph-tree-structure'],
+        ['/wiki/?p=random', 'Случайная статья', 'наугад', 'ph-shuffle'],
+        ['/parlament', 'Генератор парламента', 'диаграмма выборы партии места', 'ph-chart-pie-slice'],
+        ['/diagram/', 'Редактор схем', 'диаграмма союзы стрелки родословная структура', 'ph-flow-arrow'],
+        ['/diagram/guide/', 'Гайд по редактору схем', 'инструкция помощь', 'ph-info'],
+        ['/editor/', 'Редактор фронта', 'карта война анимация видео юниты', 'ph-map-trifold'],
+        ['/dom/', 'Белый дом', '3d игра музей портреты', 'ph-buildings'],
+        ['/forum/', 'Форум', 'обсуждения темы', 'ph-chats-circle'],
+        ['/chat/', 'Чаты', 'сообщения голосовой', 'ph-chats-teardrop'],
+        ['/register/', 'Регистрация', 'аккаунт создать войти', 'ph-user-circle'],
+        ['/about/', 'О сайте', '', 'ph-info'],
+        ['/wiki/a/avtor/', 'Автор', '', 'ph-user-circle'],
+        ['/contact', 'Связь', 'почта телеграм контакты', 'ph-paper-plane-tilt']
+    ];
+    // Адрес статьи: у собранных страниц в мессенджере есть превью (новые собираются в течение 6 часов)
+    const artHref = a => /^wp-/.test(a.id) || !a.created_at || Date.now() - new Date(a.created_at) < 7 * 3600000 ? '/wiki/?a=' + encodeURIComponent(a.id) : '/wiki/a/' + encodeURIComponent(a.id) + '/';
+
+    // Подсветка найденных слов: текст всегда экранируется по кускам
+    function mark(text, words) {
+        const src = String(text), low = src.toLowerCase().replace(/ё/g, 'е');
+        if (low.length !== src.length) return esc(src);
+        const hit = new Array(src.length).fill(false);
+        words.forEach(w => { if (w) for (let k = low.indexOf(w); k >= 0; k = low.indexOf(w, k + w.length)) hit.fill(true, k, k + w.length); });
+        let out = '';
+        for (let i = 0; i < src.length;) {
+            let j = i;
+            while (j < src.length && hit[j] === hit[i]) j++;
+            out += hit[i] ? '<mark class="site-hit">' + esc(src.slice(i, j)) + '</mark>' : esc(src.slice(i, j));
+            i = j;
+        }
+        return out;
+    }
+    function snippet(text, i, len) {
+        const start = Math.max(0, i - 40);
+        return (start ? '…' : '') + text.slice(start, i + len + 70).replace(/\s+/g, ' ') + '…';
+    }
+    let searchFrom = null, sel = 0;
     function openSearch() {
         if (!searchModal) {
             searchModal = document.createElement('div');
             searchModal.className = 'fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm p-3 sm:p-10 hidden';
             searchModal.innerHTML = `
-<div class="site-pop max-w-2xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+<div class="site-pop max-w-2xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden" role="dialog" aria-modal="true" aria-label="Поиск по сайту">
   <div class="flex items-center gap-2 px-4 border-b border-slate-800">
     <i class="ph ph-magnifying-glass text-slate-400 text-lg"></i>
-    <input id="siteSearchInput" type="search" placeholder="Статьи, темы форума, участники..." autocomplete="off"
-      class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 py-4 text-sm outline-none">
-    <button type="button" id="siteSearchClose" class="text-slate-400 hover:text-white p-1" aria-label="Закрыть"><i class="ph ph-x text-lg"></i></button>
+    <input id="siteSearchInput" type="search" placeholder="Страна, статья, инструмент, участник…" autocomplete="off" enterkeyhint="search"
+      role="combobox" aria-expanded="true" aria-controls="siteSearchResults" aria-label="Поиск по сайту"
+      class="flex-1 min-w-0 bg-transparent text-slate-100 placeholder-slate-500 py-4 text-base outline-none">
+    <button type="button" id="siteSearchClose" class="text-slate-400 hover:text-white p-2 -mr-2" aria-label="Закрыть"><i class="ph ph-x text-lg"></i></button>
   </div>
-  <div id="siteSearchResults" class="max-h-[65vh] overflow-y-auto p-2 text-sm"></div>
+  <div id="siteSearchResults" role="listbox" aria-label="Результаты" class="max-h-[65vh] overflow-y-auto p-2 text-sm"></div>
+  <div class="hidden sm:flex gap-4 px-4 py-2 border-t border-slate-800 text-[11px] text-slate-400"><span>↑ ↓ — выбрать</span><span>Enter — открыть</span><span>Esc — закрыть</span></div>
 </div>`;
             document.body.append(searchModal);
             searchModal.addEventListener('click', e => { if (e.target === searchModal) closeSearch(); });
             $('siteSearchClose').onclick = closeSearch;
-            $('siteSearchInput').addEventListener('input', renderSearch);
-            $('siteSearchInput').addEventListener('keydown', e => {
-                if (e.key === 'Enter') { const a = $('siteSearchResults').querySelector('a'); if (a) a.click(); }
+            $('siteSearchInput').addEventListener('input', () => { sel = 0; renderSearch(); });
+            searchModal.addEventListener('keydown', e => {
+                const items = [...$('siteSearchResults').querySelectorAll('a')];
+                if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
+                    e.preventDefault();
+                    sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                    paintSel(true);
+                } else if (e.key === 'Enter' && e.target.id === 'siteSearchInput') {
+                    if (items[sel]) { e.preventDefault(); items[sel].click(); }
+                } else if (e.key === 'Tab') {
+                    // Клавиша Tab не уводит за окно поиска
+                    const f = [...searchModal.querySelectorAll('input, button, a')];
+                    const first = f[0], last = f[f.length - 1];
+                    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+                }
             });
         }
+        searchFrom = document.activeElement;
         searchModal.classList.remove('hidden');
         document.body.style.overflow = 'hidden';
         $('siteSearchInput').value = '';
         $('siteSearchInput').focus();
-        $('siteSearchResults').innerHTML = '<div class="p-4 text-xs text-slate-500">Начните вводить запрос</div>';
+        sel = 0;
+        renderSearch();
         loadSearchData().then(renderSearch).catch(() => {});
     }
     function closeSearch() {
-        if (!searchModal) return;
+        if (!searchModal || searchModal.classList.contains('hidden')) return;
         searchModal.classList.add('hidden');
         document.body.style.overflow = '';
+        if (searchFrom && document.contains(searchFrom)) searchFrom.focus({ preventScroll: true });
+    }
+    function paintSel(scroll) {
+        const items = [...$('siteSearchResults').querySelectorAll('a')];
+        if (sel >= items.length) sel = 0;
+        items.forEach((a, i) => {
+            a.id = 'siteSr' + i;
+            a.setAttribute('aria-selected', String(i === sel));
+        });
+        const a = items[sel];
+        if (a) { $('siteSearchInput').setAttribute('aria-activedescendant', a.id); if (scroll) a.scrollIntoView({ block: 'nearest' }); }
+        else $('siteSearchInput').removeAttribute('aria-activedescendant');
     }
     function renderSearch() {
         const box = $('siteSearchResults');
-        const q = $('siteSearchInput').value.trim().toLowerCase();
-        if (!q) { box.innerHTML = '<div class="p-4 text-xs text-slate-500">Начните вводить запрос</div>'; return; }
-        if (!searchData) { box.innerHTML = '<div class="p-4 text-xs text-slate-500">Загрузка...</div>'; return; }
+        const raw = $('siteSearchInput').value.trim();
+        const item = (href, icon, title, sub, words) =>
+            `<a href="${esc(href)}" role="option" class="site-sr flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800"><i class="ph ${icon} text-indigo-400 text-lg mt-0.5"></i><span class="min-w-0"><span class="block font-semibold text-slate-100 truncate">${mark(title, words || [])}</span>${sub ? `<span class="block text-xs text-slate-400 truncate">${mark(sub, words || [])}</span>` : ''}</span></a>`;
+        const group = (name, html) => html ? `<div class="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">${name}</div>${html}` : '';
+        const done = html => {
+            box.innerHTML = html;
+            box.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { searchFrom = null; closeSearch(); }));
+            paintSel(false);
+        };
+        if (!raw) {
+            const quick = ['/wiki/', '/wiki/?p=random', '/parlament', '/diagram/', '/editor/', '/dom/', '/forum/'];
+            done(group('Куда пойти', PLACES.filter(p => quick.includes(p[0])).map(p => item(p[0], p[3], p[1], '')).join('')));
+            return;
+        }
+        const nq = norm(raw);
+        // Английская раскладка: «rbhkfylbz» → «кирландия»
+        const alt = /[a-z]/.test(nq) && !/[а-я]/.test(nq) ? relayout(nq) : '';
+        const forms = alt ? [nq, alt] : [nq];
+        const words = [...new Set(forms.join(' ').split(/\s+/).filter(w => w.length > 1))];
+        const places = PLACES.map(p => [p, Math.max(fuzzy(raw, p[1]), forms.some(f => f.length > 2 && norm(p[2]).split(' ').some(w => w.startsWith(f))) ? 30 : 0)])
+            .filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]);
+        const placesHtml = group('Страницы сайта', places.map(p => item(p[0], p[3], p[1], '', words)).join(''));
+        if (!searchData) { done(placesHtml + '<div class="p-4 text-xs text-slate-500">Ищу в статьях…</div>'); return; }
         const arts = searchData.arts.map(a => {
-            const inTitle = a.title.toLowerCase().includes(q);
-            const inText = !inTitle && a.text.toLowerCase().includes(q);
-            const wpHit = !inTitle && !inText && (searchData.wpHits[q] || []).includes(a.id);
-            return (inTitle || inText || wpHit) ? { a, score: inTitle ? 2 : 1, snip: inText ? snippet(a.text, q) : wpHit ? 'Найдено в тексте статьи' : (a.category || '') } : null;
-        }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
+            let score = fuzzy(raw, a.title, a.id), snip = a.category || '';
+            if (score < 40) for (const f of forms) {
+                const fw = f.split(/\s+/);
+                if (!fw.every(w => a.low.includes(w))) continue;
+                const whole = a.low.indexOf(f);
+                score = Math.max(score, whole >= 0 ? 15 : 10);
+                snip = snippet(a.text, whole >= 0 ? whole : a.low.indexOf(fw[0]), f.length);
+                break;
+            }
+            if (!score && (searchData.wpHits[nq] || []).includes(a.id)) { score = 5; snip = 'Найдено в тексте статьи'; }
+            return score ? { a, score, snip } : null;
+        }).filter(Boolean).sort((x, y) => y.score - x.score || x.a.title.localeCompare(y.a.title, 'ru')).slice(0, 8);
         // Текст статей из Википедии не загружен — ищем в нём (и в метках) на сервере, с задержкой
-        if (q.length >= 2 && !searchData.wpHits[q]) {
+        if (nq.length >= 2 && !searchData.wpHits[nq] && !window.Auth.WP_HIDDEN) {
             clearTimeout(wpTimer);
             wpTimer = setTimeout(() => {
-                window.Auth.findWp(q, 20)
+                window.Auth.findWp(raw, 20)
                     .then(rows => {
                         const have = new Set(searchData.arts.map(a => a.id));
-                        rows.forEach(r => { if (!have.has(r.id)) searchData.arts.push({ id: r.id, title: r.title, category: 'Из Википедии', text: '' }); });
-                        searchData.wpHits[q] = rows.map(r => r.id); if ($('siteSearchInput').value.trim().toLowerCase() === q) renderSearch(); })
-                    .catch(() => { searchData.wpHits[q] = []; });
+                        rows.forEach(r => { if (!have.has(r.id)) searchData.arts.push({ id: r.id, title: r.title, category: 'Из Википедии', text: '', low: '' }); });
+                        searchData.wpHits[nq] = rows.map(r => r.id);
+                        if (norm($('siteSearchInput').value) === nq) renderSearch();
+                    })
+                    .catch(() => { searchData.wpHits[nq] = []; });
             }, 350);
         }
-        const topics = searchData.topics.filter(t => t.title.toLowerCase().includes(q)).slice(0, 8);
-        const users = searchData.users.filter(u => u.username.toLowerCase().includes(q)).slice(0, 6);
-        const item = (href, icon, title, sub) =>
-            `<a href="${href}" class="flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition"><i class="ph ${icon} text-indigo-400 text-lg mt-0.5"></i><span class="min-w-0"><span class="block font-semibold text-slate-100 truncate">${esc(title)}</span>${sub ? `<span class="block text-xs text-slate-500 truncate">${esc(sub)}</span>` : ''}</span></a>`;
-        const group = (name, html) => html ? `<div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">${name}</div>${html}` : '';
-        const html =
-            group('Статьи вики', arts.map(x => item('/wiki/?a=' + encodeURIComponent(x.a.id), 'ph-book-open-text', x.a.title, x.snip)).join('') +
-                item('/wiki/?p=search&q=' + encodeURIComponent($('siteSearchInput').value.trim()), 'ph-magnifying-glass', 'Искать «' + $('siteSearchInput').value.trim() + '» во всех статьях вики', 'по названиям, тексту и меткам')) +
-            group('Темы форума', topics.map(t => item('/forum/#topic-' + t.id, 'ph-chat-text', t.title, t.author)).join('')) +
-            group('Участники', users.map(u => item('/forum/#user-' + encodeURIComponent(u.username), 'ph-user', u.username, (u.posts || 0) + ' сообщ.')).join(''));
-        box.innerHTML = html || '<div class="p-4 text-xs text-slate-500">Ничего не найдено</div>';
-        box.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
-            closeSearch();
-            // На той же странице меняется только #адрес — даём странице самой перейти
-        }));
+        const best = (list, title) => list.map(x => [x, fuzzy(raw, title(x))]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).map(x => x[0]);
+        const topics = best(searchData.topics, t => t.title).slice(0, 6);
+        const users = best(searchData.users, u => u.username).slice(0, 6);
+        const artsHtml = arts.map(x => item(artHref(x.a), 'ph-book-open-text', x.a.title, x.snip, words)).join('');
+        // Страница сайта выше статей, только если её назвали прямо
+        const placeFirst = places.length && fuzzy(raw, places[0][1]) >= 60 && !(arts[0] && arts[0].score >= 80);
+        const none = !arts.length && !places.length && !topics.length && !users.length;
+        done((placeFirst ? placesHtml : '') +
+            (none ? '<div class="px-3 py-4 text-sm text-slate-400">Ничего не нашлось. Попробуйте одно слово из названия.</div>' : '') +
+            group('Статьи вики', artsHtml) +
+            group('Темы форума', topics.map(t => item('/forum/#topic-' + t.id, 'ph-chat-text', t.title, t.author, words)).join('')) +
+            group('Участники', users.map(u => item('/forum/#user-' + encodeURIComponent(u.username), 'ph-user', u.username, (u.posts || 0) + ' сообщ.', words)).join('')) +
+            (placeFirst ? '' : placesHtml) +
+            group('Ещё', item('/wiki/?p=search&q=' + encodeURIComponent(raw), 'ph-magnifying-glass', 'Искать «' + raw + '» во всей вики', 'по названиям, тексту и меткам')));
     }
     $('siteSearchBtn').addEventListener('click', openSearch);
     document.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+        else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && page !== 'diagram' && !e.target.closest('input, textarea, select, [contenteditable]')) { e.preventDefault(); openSearch(); }
         else if (e.key === 'Escape') closeSearch();
     });
 
@@ -779,7 +959,7 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
     else setTimeout(setupNotifications, 0);
 
     window.Site = {
-        toast, openSearch, enablePush, stopRing, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
+        toast, openSearch, fuzzy, artHref, enablePush, stopRing, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
         NOTIF_ICON, NOTIF_TITLE, soundOn, setSound(on) { ls.set(SOUND_KEY, on ? '1' : '0'); if (on) { unlockAudio(); beep('message'); } }
     };
 })();

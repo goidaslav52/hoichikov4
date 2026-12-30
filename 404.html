@@ -14,18 +14,23 @@
     </script>
     <meta name="theme-color" content="#0c0c0c">
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <script src="/js/tw.js?v=1"></script>
+    <link rel="stylesheet" href="/css/icons.css?v=1">
+    <link rel="preload" href="/css/icons-main.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tw.css?v=1">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
 
-    <script src="/js/site.js?v=18" data-subtitle="Страница не найдена"></script>
+    <script src="/js/site.js?v=19" data-subtitle="Страница не найдена"></script>
 
     <main class="flex-1 max-w-xl w-full mx-auto p-6 flex flex-col items-center justify-center text-center gap-5">
         <div class="text-7xl font-extrabold text-slate-200">404</div>
         <h1 class="text-2xl font-bold text-white">Такой страницы нет</h1>
         <p class="text-sm text-slate-400">Возможно, адрес набран с ошибкой или страницу удалили. Попробуйте один из разделов:</p>
+        <div id="nfGuess" class="hidden w-full text-left bg-slate-900 border border-slate-800 rounded-lg p-4">
+            <h2 class="text-sm font-bold text-white mb-2">Возможно, вы искали</h2>
+            <ul id="nfList" class="space-y-1"></ul>
+        </div>
+        <button type="button" id="nfSearch" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-200 text-sm font-semibold rounded-xl border border-slate-700 transition flex items-center gap-2"><i class="ph ph-magnifying-glass"></i> Найти на сайте</button>
         <div class="flex flex-wrap justify-center gap-2">
             <a href="/" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl transition flex items-center gap-2"><i class="ph ph-house"></i> На главную</a>
             <a href="/wiki/" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl border border-slate-700 transition flex items-center gap-2"><i class="ph ph-book-open-text"></i> Вики</a>
@@ -36,5 +41,32 @@
     <div id="siteFooter"></div>
 
     <script src="/js/auth.js?v=13"></script>
+    <script>
+        document.getElementById('nfSearch').onclick = () => Site.openSearch();
+        // Похожие статьи по последнему слову адреса: /wiki/a/kirlandia → Кирландия
+        (async () => {
+            let slug = location.pathname.replace(/\/+$/, '').split('/').pop();
+            try { slug = decodeURIComponent(slug); } catch (e) { /* как есть */ }
+            slug = slug.replace(/\.html?$/, '').toLowerCase();
+            if (slug.length < 3) return;
+            try {
+                const rows = await Auth.select('wiki_articles?select=id,title,created_at&id=not.like.wp-*');
+                const words = slug.replace(/[-_]+/g, ' ');
+                const best = rows.map(r => [r, Math.max(Site.fuzzy(words, r.title, r.id), Site.fuzzy(words, r.id.replace(/[-_]+/g, ' ')))])
+                    .filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 5);
+                if (!best.length) return;
+                const list = document.getElementById('nfList');
+                best.forEach(([r]) => {
+                    const li = document.createElement('li'), a = document.createElement('a');
+                    a.href = Site.artHref(r);
+                    a.textContent = r.title;
+                    a.className = 'block py-1 text-sm text-indigo-300 hover:text-indigo-200';
+                    li.append(a);
+                    list.append(li);
+                });
+                document.getElementById('nfGuess').classList.remove('hidden');
+            } catch (e) { /* база недоступна */ }
+        })();
+    </script>
 </body>
 </html>

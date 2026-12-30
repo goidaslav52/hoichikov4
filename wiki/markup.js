@@ -247,7 +247,7 @@
                 case 'A': {
                     const href = n.getAttribute('href') || '';
                     const text = inner();
-                    const wm = href.match(/^\/wiki\/\?a=([^&#]+)$/);
+                    const wm = href.match(/^\/wiki\/(?:\?a=|a\/)([^&#/]+)\/?$/);
                     if (wm) { const id = decodeURIComponent(wm[1]); return text === id ? `[[${id}]]` : `[[${id}|${text}]]`; }
                     if (/^https?:\/\//i.test(href)) return text === href ? `[${href}]` : `[${href} ${text}]`;
                     return `<a href="${escHtml(href)}">${text}</a>`;

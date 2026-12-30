@@ -4,40 +4,42 @@
     <meta charset="UTF-8">
     <meta name="google-site-verification" content="k5W_KeEhoDaCR0pMvbSCWWEkjNfpQ0xGGr_zHXzdvS8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>hoichikov4.org — база знаний и парламент</title>
-    <meta name="description" content="Вики-энциклопедия, генератор диаграмм парламента, форум и контакты hoichikov4.org.">
+    <title>hoichikov4.org — энциклопедия мира Афина</title>
+    <meta name="description" content="Афина — вымышленный мир со своими странами, войнами и выборами. Вики, генератор парламента, редакторы схем и военных карт, форум.">
     <meta name="theme-color" content="#0c0c0c">
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="hoichikov4.org">
-    <meta property="og:title" content="hoichikov4.org — база знаний и парламент">
-    <meta property="og:description" content="Вики-энциклопедия, генератор диаграмм парламента, форум и контакты hoichikov4.org.">
+    <meta property="og:title" content="hoichikov4.org — энциклопедия мира Афина">
+    <meta property="og:description" content="Афина — вымышленный мир со своими странами, войнами и выборами. Вики, генератор парламента, редакторы схем и военных карт, форум.">
     <meta property="og:url" content="https://hoichikov4.org/">
     <link rel="canonical" href="https://hoichikov4.org/">
     <meta property="og:image" content="https://hoichikov4.org/og.png?v=2">
     <meta name="twitter:card" content="summary_large_image">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.2/src/regular/style.css">
-    <script src="/js/tw.js?v=1"></script>
+    <link rel="stylesheet" href="/css/icons.css?v=1">
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #161616; }
         ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #525252; }
     </style>
+    <link rel="preload" href="/css/icons-main.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/tw.css?v=1">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=18" data-page="home" data-subtitle="База знаний"></script>
+    <script src="/js/site.js?v=19" data-page="home" data-subtitle="База знаний"></script>
 
     <!-- Main Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10">
         <!-- Приветствие -->
         <section class="pt-4 pb-2 max-w-2xl space-y-4">
-            <h1 class="text-2xl sm:text-3xl font-bold text-white leading-snug">Энциклопедия государств, городов и истории</h1>
-            <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Вики о странах, армиях и законах, генератор диаграмм парламента, редактор военных карт и форум сообщества. <a href="/wiki/a/avtor/" class="text-indigo-300 hover:text-indigo-200">Автор</a></p>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white leading-snug">Энциклопедия мира Афина</h1>
+            <p class="text-sm sm:text-base text-slate-400 leading-relaxed">Афина — вымышленный мир со своими странами, войнами и выборами. Здесь его вики, инструменты для парламентов, схем и военных карт и форум сообщества. <a href="/wiki/a/avtor/" class="text-indigo-300 hover:text-indigo-200">Автор</a></p>
+            <button type="button" id="heroSearch" class="w-full max-w-xl flex items-center gap-3 px-4 py-3 text-left text-sm sm:text-base text-slate-400 bg-slate-900 hover:bg-slate-850 border border-slate-700 rounded-md transition-colors">
+                <i class="ph ph-magnifying-glass text-lg" aria-hidden="true"></i> Найти страну, статью или инструмент
+            </button>
             <div class="flex flex-wrap gap-3 pt-1">
                 <a href="/wiki/" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-md transition-colors">Открыть вики</a>
                 <a href="/parlament" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-sm font-semibold rounded-md border border-slate-700 transition-colors">Собрать парламент</a>
@@ -81,14 +83,112 @@
             </ul>
         </section>
 
-        <!-- Статья дня (скрыта, пока не загрузится) -->
-        <section id="articleOfDay" class="hidden relative overflow-hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <!-- Страны с флагами: img/flags/<id статьи>.webp, только настоящие флаги. Новую страну добавлять сюда же, по алфавиту -->
+        <section aria-labelledby="countriesTitle">
+            <div class="flex items-center justify-between mb-3">
+                <h2 id="countriesTitle" class="text-base font-bold text-white">Страны Афины</h2>
+                <a href="/wiki/s/gosudarstva/" class="text-xs text-indigo-400 hover:text-indigo-300 py-1">Все государства →</a>
+            </div>
+            <ul class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-3">
+                <li><a href="/wiki/a/andros/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/andros.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Андрос</span>
+                </a></li>
+                <li><a href="/wiki/a/artostan/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/artostan.webp" width="400" height="240" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Артостан</span>
+                </a></li>
+                <li><a href="/wiki/a/vineziya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/vineziya.webp" width="400" height="266" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Винезия</span>
+                </a></li>
+                <li><a href="/wiki/a/dakart/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/dakart.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Дакарт</span>
+                </a></li>
+                <li><a href="/wiki/a/danorisiya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/danorisiya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Данорисия</span>
+                </a></li>
+                <li><a href="/wiki/a/inarf/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/inarf.webp" width="400" height="276" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Инарф</span>
+                </a></li>
+                <li><a href="/wiki/a/kadima/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kadima.webp" width="400" height="217" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Кадима</span>
+                </a></li>
+                <li><a href="/wiki/a/kalambiya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kalambiya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Каламбия</span>
+                </a></li>
+                <li><a href="/wiki/a/kvaslend/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kvaslend.webp" width="400" height="400" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Квасленд</span>
+                </a></li>
+                <li><a href="/wiki/a/kimoniya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kimoniya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Кимония</span>
+                </a></li>
+                <li><a href="/wiki/a/kirlandiya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kirlandiya.webp" width="400" height="278" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Кирландия</span>
+                </a></li>
+                <li><a href="/wiki/a/kudriya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/kudriya.webp" width="400" height="253" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Кудрия</span>
+                </a></li>
+                <li><a href="/wiki/a/lamariya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/lamariya.webp" width="400" height="262" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Ламария</span>
+                </a></li>
+                <li><a href="/wiki/a/respublika-lersika/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/respublika-lersika.webp" width="400" height="217" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Лерсика</span>
+                </a></li>
+                <li><a href="/wiki/a/meyva/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/meyva.webp" width="400" height="199" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Мейва</span>
+                </a></li>
+                <li><a href="/wiki/a/meneziya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/meneziya.webp" width="400" height="266" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Менесия</span>
+                </a></li>
+                <li><a href="/wiki/a/mirniya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/mirniya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Мирния</span>
+                </a></li>
+                <li><a href="/wiki/a/motivistan/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/motivistan.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Мотивистан</span>
+                </a></li>
+                <li><a href="/wiki/a/navakimoniya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/navakimoniya.webp" width="400" height="266" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Навакимония</span>
+                </a></li>
+                <li><a href="/wiki/a/nazilandiya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/nazilandiya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Назиландия</span>
+                </a></li>
+                <li><a href="/wiki/a/narviya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/narviya.webp" width="400" height="279" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Нарвия</span>
+                </a></li>
+                <li><a href="/wiki/a/esmeniya/" class="group block">
+                    <span class="flex items-center justify-center aspect-[3/2] bg-slate-900 border border-slate-800 group-hover:border-slate-600 rounded-md overflow-hidden transition-colors"><img src="/img/flags/esmeniya.webp" width="400" height="240" alt="" loading="lazy" decoding="async" class="w-full h-full object-contain"></span>
+                    <span class="block mt-1.5 text-xs sm:text-sm font-semibold text-slate-300 group-hover:text-indigo-300 truncate transition-colors">Эсмения</span>
+                </a></li>
+            </ul>
+        </section>
+
+        <!-- Статья дня (пока грузится, на её месте заготовка; без базы блок скрывается) -->
+        <section id="articleOfDay" class="relative overflow-hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
             
             <div class="relative flex flex-col sm:flex-row sm:items-start gap-5">
                 <div class="flex-1 min-w-0">
                     <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-2"><i id="aodIcon" class="ph ph-star"></i> Статья дня <span id="aodCat" class="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400 normal-case tracking-normal font-semibold"></span></div>
-                    <a id="aodTitle" class="text-xl font-bold text-white hover:text-indigo-300 transition break-words"></a>
-                    <p id="aodText" class="text-sm text-slate-400 mt-2 leading-relaxed"></p>
+                    <a id="aodTitle" class="text-xl font-bold text-white hover:text-indigo-300 transition break-words"><span class="site-skel block h-6 w-2/3 mt-1"></span></a>
+                    <p id="aodText" class="text-sm text-slate-400 mt-2 leading-relaxed min-h-[4.5rem]"><span class="site-skel block h-4 mt-3"></span><span class="site-skel block h-4 w-5/6 mt-2"></span></p>
                     <div class="flex flex-wrap gap-2 mt-4">
                         <a id="aodLink" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-md transition-colors">Читать</a>
                         <button type="button" id="aodRandom" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold rounded-md transition-colors">Случайная статья</button>
@@ -127,21 +227,21 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             <!-- Новые статьи вики (скрыт, если база недоступна) -->
-            <section id="latestArticles" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <section id="latestArticles" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-clock-counter-clockwise text-indigo-400"></i> Новые статьи</h2>
                     <a href="/wiki/" class="text-xs text-indigo-400 hover:text-indigo-300">Все статьи →</a>
                 </div>
-                <div id="latestList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                <div id="latestList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"><span class="site-skel block h-[58px]"></span><span class="site-skel block h-[58px]"></span><span class="site-skel block h-[58px]"></span><span class="site-skel block h-[58px]"></span><span class="site-skel block h-[58px]"></span><span class="site-skel block h-[58px]"></span></div>
             </section>
 
             <!-- Новое на форуме (скрыт, если тем нет) -->
-            <section id="latestTopics" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <section id="latestTopics" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="ph ph-chats-circle text-slate-400"></i> Новое на форуме</h2>
                     <a href="/forum/" class="text-xs text-indigo-400 hover:text-indigo-300">Весь форум →</a>
                 </div>
-                <div id="topicsList" class="divide-y divide-slate-800"></div>
+                <div id="topicsList" class="divide-y divide-slate-800"><span class="site-skel block h-10 my-2"></span><span class="site-skel block h-10 my-2"></span></div>
             </section>
         </div>
     </main>
@@ -398,19 +498,23 @@
         loadMedia();
         Auth.onChange(renderMedia);
 
+        document.getElementById('heroSearch').onclick = () => Site.openSearch();
+        const hideBlock = id => document.getElementById(id).classList.add('hidden');
+
         // ---------- Новые статьи вики ----------
         (async () => {
             try {
-                const res = await fetch(`${Auth.SUPABASE_URL}/rest/v1/wiki_articles?select=id,title,category&order=created_at.desc&limit=6`, {
+                const res = await fetch(`${Auth.SUPABASE_URL}/rest/v1/wiki_articles?select=id,title,category,created_at&id=not.like.wp-*&order=created_at.desc&limit=6`, {
                     headers: { apikey: Auth.SUPABASE_KEY }
                 });
-                if (!res.ok) return;
+                if (!res.ok) throw new Error(res.status);
                 const rows = await res.json();
-                if (!rows.length) return;
+                if (!rows.length) return hideBlock('latestArticles');
                 const list = document.getElementById('latestList');
+                list.innerHTML = '';
                 rows.forEach(row => {
                     const a = document.createElement('a');
-                    a.href = '/wiki/?a=' + encodeURIComponent(row.id);
+                    a.href = Site.artHref(row);
                     a.className = 'block bg-slate-950 border border-slate-800 hover:border-indigo-500/50 rounded-xl px-4 py-3 transition';
                     const t = document.createElement('div');
                     t.className = 'text-sm font-semibold text-slate-200 truncate';
@@ -421,25 +525,24 @@
                     a.append(t, c);
                     list.append(a);
                 });
-                document.getElementById('latestArticles').classList.remove('hidden');
-            } catch (e) { /* база недоступна — блок остаётся скрытым */ }
+            } catch (e) { hideBlock('latestArticles'); /* база недоступна */ }
         })();
 
         // ---------- Статья дня: одна и та же весь день для всех, меняется в полночь ----------
         (async () => {
             try {
                 // Сначала только список id (несколько байт на статью), потом текст одной выбранной статьи
-                const rows = await Auth.select('wiki_articles?select=id&order=id.asc');
-                if (!rows.length) return;
+                const rows = await Auth.select('wiki_articles?select=id&id=not.like.wp-*&order=id.asc');
+                if (!rows.length) return hideBlock('articleOfDay');
                 const day = new Date().toLocaleDateString('sv-SE'); // ГГГГ-ММ-ДД по местному времени
                 let h = 0;
                 for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-                const [art] = await Auth.select('wiki_articles?select=id,title,category,content,infobox&id=eq.' + encodeURIComponent(rows[h % rows.length].id));
-                if (!art) return;
+                const [art] = await Auth.select('wiki_articles?select=id,title,category,content,infobox,created_at&id=eq.' + encodeURIComponent(rows[h % rows.length].id));
+                if (!art) return hideBlock('articleOfDay');
                 const show = art => {
                     const text = (new DOMParser().parseFromString(art.content || '', 'text/html').body.textContent || '')
                         .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (m, id, label) => label || id).replace(/\s+/g, ' ').trim();
-                    const href = '/wiki/?a=' + encodeURIComponent(art.id);
+                    const href = Site.artHref(art);
                     document.getElementById('aodTitle').textContent = art.title;
                     document.getElementById('aodTitle').href = href;
                     document.getElementById('aodLink').href = href;
@@ -452,15 +555,14 @@
                 document.getElementById('aodRandom').onclick = () => {
                     location.href = '/wiki/?a=' + encodeURIComponent(rows[Math.floor(Math.random() * rows.length)].id);
                 };
-                document.getElementById('articleOfDay').classList.remove('hidden');
-            } catch (e) { /* база недоступна */ }
+            } catch (e) { hideBlock('articleOfDay'); /* база недоступна */ }
         })();
 
         // ---------- Новое на форуме ----------
         (async () => {
             try {
                 const topics = await Auth.select('forum_topics?select=id,title,author,posts_count,last_post_at&order=last_post_at.desc&limit=5');
-                if (!topics.length) return;
+                if (!topics.length) return hideBlock('latestTopics');
                 const ago = iso => {
                     const s = (Date.now() - new Date(iso)) / 1000;
                     if (s < 3600) return Math.max(1, Math.floor(s / 60)) + ' мин назад';
@@ -469,6 +571,7 @@
                     return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
                 };
                 const list = document.getElementById('topicsList');
+                list.innerHTML = '';
                 topics.forEach(t => {
                     const a = el('a', 'flex items-center justify-between gap-3 py-2.5 group');
                     a.href = '/forum/#topic-' + t.id;
@@ -479,8 +582,7 @@
                     a.append(left, cnt);
                     list.append(a);
                 });
-                document.getElementById('latestTopics').classList.remove('hidden');
-            } catch (e) { /* форум недоступен — блок скрыт */ }
+            } catch (e) { hideBlock('latestTopics'); /* форум недоступен */ }
         })();
     </script>
 </body>

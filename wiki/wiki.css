@@ -435,3 +435,13 @@ html.light .wx-body div[style*="width:100px"] > div[style*="height:1.15em"] { ba
 .wk-gallery.wk-certs img { height: auto; object-fit: contain; }
 .wk-gallery.wk-portraits figure { width: min(190px, calc(50% - 5px)); }
 .wk-gallery.wk-portraits img { height: auto; object-fit: contain; }
+
+/* Поделиться и «Ещё в разделе» */
+.wx-share { float: right; display: inline-flex; align-items: center; gap: 6px; margin: -5px 0 0 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--soft); color: var(--ink2); font: 600 13px var(--sans); cursor: pointer; }
+.wx-share:hover { background: var(--soft2); color: var(--ink); }
+.wx-more { clear: both; margin: 18px 0 0; padding: 12px 14px; border: 1px solid var(--line2); background: var(--soft); }
+.wx-more h2 { margin: 0 0 8px; font: 600 15px var(--sans); }
+.wx-more ul { list-style: none; margin: 0; padding: 0; columns: 2 240px; column-gap: 24px; }
+.wx-more li { padding: 4px 0; break-inside: avoid; }
+@media print { .wx-share, .wx-more { display: none !important; } }
+@media (max-width: 900px) { .wx-more li { padding: 7px 0; } }

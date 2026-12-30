@@ -1,5 +1,5 @@
 // Вики hoichikov4.org: статьи, разделы, карточки, редактор (визуально / код), права, обсуждения, участники.
-// Адреса: /wiki/?a=статья  ?s=раздел  ?u=участник  ?p=служебная  &action=edit|history|rights  &talk=1
+// Адреса: /wiki/a/<id>/ и /wiki/s/<id>/ (чтение), остальное через параметры: /wiki/?a=статья  ?s=раздел  ?u=участник  ?p=служебная  &action=edit|history|rights  &talk=1
 (function () {
     'use strict';
     const M = window.WikiMarkup;
@@ -30,8 +30,21 @@
         const s = u.toString();
         return '/wiki/' + (s ? '?' + s : '');
     }
-    const artUrl = id => link({ a: id });
-    const secUrl = id => link({ s: id });
+    // Чтение своей статьи и своего раздела — адрес готовой страницы (/wiki/a/<id>/, /wiki/s/<id>/): у такой ссылки
+    // в Telegram есть название, описание и картинка. Страницы собираются раз в 6 часов, поэтому у новых — старый адрес ?a=
+    const BUILT_MS = 7 * 3600 * 1000;
+    const built = o => !!o && ID_RE.test(o.id) && !/^(wp-|iz-vikipedii$)/.test(o.id) && !!o.created_at && Date.now() - new Date(o.created_at) > BUILT_MS;
+    const artUrl = id => built(S.arts[id]) && !isRedir(S.arts[id]) ? '/wiki/a/' + id + '/' : link({ a: id });
+    const secUrl = id => built(S.secs[id]) ? '/wiki/s/' + id + '/' : link({ s: id });
+    const PATH_RE = /^\/wiki\/([as])\/([a-z0-9_-]{1,80})\/?$/;
+    // Параметры открытой страницы: у /wiki/a/<id>/ это a=<id>
+    function qp(u) {
+        u = u || location;
+        const p = new URLSearchParams(u.search);
+        const m = u.pathname.match(PATH_RE);
+        if (m && !p.has(m[1])) p.set(m[1], m[2]);
+        return p;
+    }
     const userUrl = n => link({ u: n });
     const userLink = n => n ? `<a href="${esc(userUrl(n))}">${esc(n)}</a>` : '—';
     // ---------- Для поисковиков: заголовок, описание, канонический адрес, noindex ----------
@@ -68,7 +81,14 @@
         const d = document.createElement('div');
         d.innerHTML = M.sanitize(html || '');
         d.querySelectorAll('sup, table, figure, .wk-gallery, pre').forEach(x => x.remove());
-        const p = [...d.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || d;
+        // Всё до первого заголовка (бывает и без <p>); если его нет — первый содержательный абзац
+        let lead = '';
+        for (const n of d.childNodes) {
+            if (n.nodeType === 1 && /^H[1-6]$/.test(n.tagName)) break;
+            if (lead.length > 30 && n.nodeType === 1 && /^(P|UL|OL|DIV)$/.test(n.tagName)) break;
+            lead = (lead + ' ' + n.textContent.trim()).trim();
+        }
+        const p = lead.length > 30 ? { textContent: lead } : [...d.querySelectorAll('p')].find(x => x.textContent.trim().length > 30) || d;
         return p.textContent.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\u0301/g, '').replace(/\s+/g, ' ').trim();
     }
 
@@ -268,9 +288,9 @@
             if (!a || !root.contains(a) || a.classList.contains('wx-red') || a.closest('.wx-toc, .wx-tabs')) return;
             let u;
             try { u = new URL(a.href); } catch (er) { return; }
-            if (u.origin !== location.origin || u.pathname !== '/wiki/') return;
-            const id = u.searchParams.get('a');
-            if (!id || u.searchParams.has('action') || u.searchParams.has('talk') || id === new URLSearchParams(location.search).get('a')) return;
+            if (u.origin !== location.origin || !(u.pathname === '/wiki/' || PATH_RE.test(u.pathname))) return;
+            const id = qp(u).get('a');
+            if (!id || u.searchParams.has('p') || u.searchParams.has('action') || u.searchParams.has('talk') || id === qp().get('a')) return;
             if (popFor === a) { clearTimeout(popTimer); return; }
             clearTimeout(popTimer);
             popFor = a;
@@ -420,8 +440,8 @@
     // свёрнутые вручную разделы (даже если открыт раздел внутри них)
     const treeClosed = new Set(JSON.parse(ls.get('wiki_tree_closed') || '[]'));
     function renderTree() {
-        const cur = new URLSearchParams(location.search).get('s');
-        const curArt = S.arts[new URLSearchParams(location.search).get('a')];
+        const cur = qp().get('s');
+        const curArt = S.arts[qp().get('a')];
         const active = new Set();
         (cur ? chain(cur) : []).forEach(s => active.add(s.id));
         (curArt ? curArt.sections : []).forEach(id => chain(id).forEach(s => active.add(s.id)));
@@ -825,7 +845,7 @@
         try { S.watch = new Set((await Auth.rpc('wiki_watch_list', { p_token: Auth.token })).map(r => r.article_id)); }
         catch (e) { S.watch = null; }
         const t = $('wxWatchTab');
-        if (t) { const id = new URLSearchParams(location.search).get('a'); if (id) t.textContent = watchLabel(id); }
+        if (t) { const id = qp().get('a'); if (id) t.textContent = watchLabel(id); }
     }
     async function toggleWatch(id) {
         if (!me) { Auth.openLogin('login'); return; }
@@ -1369,7 +1389,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
             return;
         }
         // Перенаправление: «#ПЕРЕНАПРАВЛЕНИЕ [[Статья]]» в начале текста
-        const qs = new URLSearchParams(location.search);
+        const qs = qp();
         const rd = redirOf(art);
         if (rd && qs.get('redirect') !== 'no') {
             const to = findArt(rd.target);
@@ -1383,12 +1403,12 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         setTitle(art.title, id);
         const lvl = artLevel(id);
         page.innerHTML = artTabs(id, 'read') +
-            `<h1 class="wx-h1 wx-nt">${esc(art.title)}</h1><div class="wx-from">${isWp(id) ? 'Материал из Википедии — свободной энциклопедии' : 'Материал из Вики hoichikov4.org'}${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}</div>` +
+            `<h1 class="wx-h1 wx-nt">${esc(art.title)}</h1><div class="wx-from">${isWp(id) ? 'Материал из Википедии — свободной энциклопедии' : 'Материал из Вики hoichikov4.org'}${art.pinned_at ? ' · <span class="wx-pin-mark"><i class="ph ph-push-pin"></i> закреплена</span>' : ''}${isWp(id) ? '' : '<button type="button" class="wx-share" id="wxShare"><i class="ph ph-share-network"></i> Поделиться</button>'}</div>` +
             (fromArt ? `<div class="wx-redirfrom">(Перенаправлено с «<a href="${esc(link({ a: from, redirect: 'no' }))}">${esc(fromArt.title)}</a>»)</div>` : '') +
             (rd ? `<div class="wx-note"><i class="ph ph-arrow-bend-down-right"></i> Это страница-перенаправление на «<a href="${esc(artUrl(findArt(rd.target) || M.slug(rd.target)))}">${esc(rd.target)}</a>».${findArt(rd.target) ? '' : ' Такой статьи пока нет.'}</div>` : '') +
             (isOwner() ? `<div class="wx-row" style="margin:6px 0 12px"><button type="button" class="wx-btn wx-sm" id="wxPin"><i class="ph ph-push-pin${art.pinned_at ? '-slash' : ''}"></i> ${art.pinned_at ? 'Открепить' : 'Закрепить'}</button></div>` : '') +
             (art.protected ? '<div class="wx-note warn"><i class="ph ph-lock-simple"></i> Статья защищена: править её могут только администраторы. Остальные могут предложить правку.</div>' : '') +
-            '<div class="wx-body" id="wxBody"></div>' + catlinks(art.sections) +
+            '<div class="wx-body" id="wxBody"></div>' + catlinks(art.sections) + moreBlock(id) +
             (art.updated_at ? `<div class="wx-lastmod">Последняя правка: ${fmtDT(art.updated_at)}${art.updated_by ? ' · ' + userLink(art.updated_by) : ''}</div>` : '');
         const body = $('wxBody');
         const content = document.createElement('div');
@@ -1400,6 +1420,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
         wikiLinks(body);
         const ib = renderInfobox(art.infobox, art.title);
         if (ib) body.prepend(ib);
+        if ($('wxShare')) $('wxShare').onclick = () => shareArticle(id);
         const pinBtn = $('wxPin');
         if (pinBtn) pinBtn.onclick = () => setPin(id, !art.pinned_at, () => viewArticle(id));
         if (!can(lvl)) body.querySelectorAll('.wx-editsec').forEach(e => { e.title = 'Предложить правку этого раздела'; });
@@ -1418,6 +1439,31 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
             image: image || undefined, articleSection: secNames.length ? secNames : undefined,
             publisher: { '@type': 'Organization', name: 'hoichikov4.org', url: SITE + '/' }
         });
+    }
+    // «Поделиться»: на телефоне системное окно, на компьютере ссылка копируется
+    async function shareArticle(id) {
+        const url = SITE + (built(S.arts[id]) ? pageUrl(id) : artUrl(id));
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+            try { await navigator.share({ title: S.arts[id].title, url }); return; }
+            catch (e) { if (e && e.name === 'AbortError') return; }
+        }
+        try { await navigator.clipboard.writeText(url); toast('Ссылка на статью скопирована'); }
+        catch (e) { prompt('Ссылка на статью:', url); }
+    }
+    // «Ещё в разделе»: другие статьи самого узкого раздела, чтобы читатель не упирался в конец страницы
+    function moreBlock(id) {
+        const secs = (S.arts[id].sections || []).filter(x => S.secs[x] && !isMedia(x));
+        let best = null;
+        secs.forEach(x => {
+            const list = shownArts().filter(a => a.id !== id && !isWp(a.id) && !isRedir(a) && (a.sections || []).includes(x));
+            if (list.length && (!best || list.length < best.list.length)) best = { x, list };
+        });
+        if (!best) return '';
+        // Начинаем с соседних по алфавиту: у каждой статьи свой набор
+        const all = best.list.concat(S.arts[id]).sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+        const at = all.findIndex(a => a.id === id);
+        const pick = all.slice(at + 1).concat(all.slice(0, at)).slice(0, 6);
+        return `<nav class="wx-more" aria-label="Ещё в разделе"><h2>Ещё в разделе «<a href="${esc(secUrl(best.x))}">${esc(S.secs[best.x].title)}</a>»</h2><ul>${pick.map(a => `<li><a href="${esc(artUrl(a.id))}">${esc(a.title)}</a></li>`).join('')}</ul></nav>`;
     }
     // Картинка статьи: из карточки или первая в тексте
     function artImage(art) {
@@ -1447,7 +1493,7 @@ ${pinnedBlock(pinnedOf(arts), 'Закреплённые статьи')}
     function viewMissing(id) {
         setTitle('Нет статьи');
         seo({ noindex: true });
-        const title = new URLSearchParams(location.search).get('title') || id;
+        const title = qp().get('title') || id;
         page.innerHTML = `<h1 class="wx-h1 wx-nt">${esc(title)}</h1><div class="wx-from">Материал из Вики hoichikov4.org</div>
 <div class="wx-note">В вики пока нет статьи с таким названием.</div>
 <div class="wx-row">
@@ -2098,7 +2144,7 @@ ${free.length ? `<h2 class="wx-sec-h">Статьи без раздела (${free
 <form id="mvForm" class="wx-box">
   <label class="wx-lbl" for="mvTitle">Новое название</label><input type="text" id="mvTitle" maxlength="200" value="${esc(art.title)}">
   <label class="wx-lbl" for="mvId" style="margin-top:10px">Новый адрес</label><input type="text" id="mvId" maxlength="80" value="${esc(id)}">
-  <div class="wx-small wx-muted">Латиница в нижнем регистре, цифры, _ и -. Адрес статьи: /wiki/?a=<b id="mvIdShow">${esc(id)}</b></div>
+  <div class="wx-small wx-muted">Латиница в нижнем регистре, цифры, _ и -. Адрес статьи: /wiki/a/<b id="mvIdShow">${esc(id)}</b></div>
   <label style="display:block;margin-top:10px"><input type="checkbox" id="mvRedir" checked> Оставить на старом адресе перенаправление</label>
   <label class="wx-lbl" for="mvReason" style="margin-top:10px">Причина</label><input type="text" id="mvReason" maxlength="200" placeholder="Видна в истории и журнале">
   <div id="mvErr" class="wx-note err" hidden style="margin-top:10px"></div>
@@ -2425,7 +2471,9 @@ ${list.length ? `<ul class="wx-cols">${list.map(a => artLi(a, isWp(a.id) ? ' <sp
             const text = loaded ? textOf(a) : '';
             const pos = loaded ? text.toLowerCase().indexOf(low) : -1;
             const tagHit = loaded && tagsOf(a).some(x => x.toLowerCase().includes(low));
-            const score = t === low ? 3 : t.includes(low) ? 2 : tagHit ? 1.5 : pos >= 0 ? 1 : 0;
+            let score = t === low ? 3 : t.includes(low) ? 2 : tagHit ? 1.5 : pos >= 0 ? 1 : 0;
+            // «е» вместо «ё», опечатка, слова в другом порядке, английская раскладка
+            if (score < 2 && window.Site && Site.fuzzy) { const f = Site.fuzzy(q, a.title, a.id); if (f > 0) score = Math.max(score, f >= 40 ? 2 : 1.2); }
             if (score) res.push({ a, score, tag: tagHit, snip: !loaded ? null : pos >= 0 ? text.slice(Math.max(0, pos - 60), pos + 140) : text.slice(0, 160) });
         });
         // Подсветка: экранируем по кускам, чтобы не ломать &amp; и т. п.
@@ -3065,7 +3113,7 @@ ${pending ? `<div class="wx-row" style="margin-bottom:0">${s.kind === 'section'
             if (id) out.add(id); else red.add(t);
             return m;
         });
-        c.replace(/href="\/wiki\/\?a=([^"&#]+)/g, (m, id) => { try { id = decodeURIComponent(id); } catch (e) { /* как есть */ } if (S.arts[id]) out.add(id); return m; });
+        c.replace(/href="\/wiki\/(?:\?a=|a\/)([^"&#/]+)/g, (m, id) => { try { id = decodeURIComponent(id); } catch (e) { /* как есть */ } if (S.arts[id]) out.add(id); return m; });
         c.replace(/href="https:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/([^"#?]+)/g, (m, l, t) => {
             try { t = decodeURIComponent(t); } catch (e) { /* как есть */ }
             const id = S.wpIdx[l + ':' + t.replace(/_/g, ' ')];
@@ -3394,7 +3442,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
     function updatePageTools() {
         const box = $('wxPageTools');
         if (!box) return;
-        const p = new URLSearchParams(location.search);
+        const p = qp();
         const id = p.get('a');
         const art = id && S.arts[id];
         box.hidden = !art;
@@ -3461,7 +3509,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         if (!href || href.startsWith('#')) return;
         let u;
         try { u = new URL(href, location.href); } catch (er) { return; }
-        if (u.origin !== location.origin || u.pathname !== '/wiki/') return;
+        if (u.origin !== location.origin || !(u.pathname === '/wiki/' || PATH_RE.test(u.pathname))) return;
         e.preventDefault();
         go(u.pathname + u.search + u.hash);
     });
@@ -3473,7 +3521,7 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
         const n = ++routing;
         jsonLd(null);
         hidePop();
-        const p = new URLSearchParams(location.search);
+        const p = qp();
         $('wxSide').classList.remove('open');
         $('wxMenuBtn').setAttribute('aria-expanded', 'false');
         if (!location.hash) window.scrollTo(0, 0);
@@ -3573,7 +3621,8 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
     function suggest() {
         const q = sInput.value.trim().toLowerCase();
         if (!q) { sBox.hidden = true; return; }
-        const list = shownArts().filter(a => a.title.toLowerCase().includes(q))
+        const F = window.Site && Site.fuzzy;
+        const list = F ? shownArts().map(a => [a, F(sInput.value, a.title, a.id)]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1] || x[0].title.localeCompare(y[0].title, 'ru')).slice(0, 8).map(x => x[0]) : shownArts().filter(a => a.title.toLowerCase().includes(q))
             .sort((a, b) => (a.title.toLowerCase().startsWith(q) ? 0 : 1) - (b.title.toLowerCase().startsWith(q) ? 0 : 1) || a.title.localeCompare(b.title, 'ru')).slice(0, 8);
         sIdx = -1;
         sBox.innerHTML = list.map(a => `<a href="${esc(artUrl(a.id))}">${esc(a.title)}${a.sections[0] && S.secs[a.sections[0]] ? `<small>${esc(S.secs[a.sections[0]].title)}</small>` : ''}</a>`).join('') +
@@ -3606,19 +3655,13 @@ ${row('Создана', art.created_at ? fmtDT(art.created_at) : '—')}${row('�
     // ===================== Старт =====================
     // Старые ссылки вида /wiki/#id → /wiki/?a=id
     function legacyHash() {
-        if (!location.hash || location.search) return false;
+        if (!location.hash || location.search || location.pathname !== '/wiki/') return false;
         let raw = location.hash.slice(1);
         try { raw = decodeURIComponent(raw); } catch (e) { /* как есть */ }
         if (!raw || raw === 'login' || /^(sec|ref|cite)-\d+$/.test(raw) || raw === 'contribs') return false;
         history.replaceState(null, '', artUrl(raw));
         return true;
     }
-    // Готовая страница статьи /wiki/a/<id>/: текст уже в HTML для поисковиков, дальше работает обычная вики по ?a=<id>
-    function staticPath() {
-        const m = location.pathname.match(/^\/wiki\/([as])\/([a-z0-9_-]{1,80})\/?$/);
-        if (m) history.replaceState(null, '', (m[1] === 'a' ? artUrl(m[2]) : secUrl(m[2])) + location.hash);
-    }
-    staticPath();
     legacyHash();
     window.addEventListener('hashchange', () => { if (legacyHash()) route(); });
 
