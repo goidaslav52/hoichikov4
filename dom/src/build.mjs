@@ -13,6 +13,6 @@ const head = `<title>Белый дом — hoichikov4.org</title>
 <meta property="og:url" content="https://hoichikov4.org/dom/">
 <meta property="og:image" content="https://hoichikov4.org/og.png?v=2">`;
 const old = fs.existsSync(out + '/index.html') && fs.readFileSync(out + '/index.html', 'utf8').match(/dom\.js\?v=(\d+)/), v = process.argv[2] || (old ? old[1] : 1);
-for (const f of fs.readdirSync(out)) if (/^flags-.*\.webp$/.test(f)) fs.unlinkSync(out + '/' + f); // старый лист флагов
+for (const f of fs.readdirSync(out)) if (/^(flags|zahvat)-.*\.webp$/.test(f)) fs.unlinkSync(out + '/' + f); // старый лист флагов
 await build({ entryPoints: [src + '/main.js'], outfile: out + '/dom.js', bundle: true, minify: true, format: 'iife', target: 'es2020', charset: 'utf8', legalComments: 'none', loader: { '.webp': 'file' }, assetNames: '[name]-[hash]', publicPath: '/dom', banner: { js: '/* Собрано из dom/src. three.js: MIT, threejs.org */' } });
 fs.writeFileSync(out + '/index.html', fs.readFileSync(src + '/page.html', 'utf8').replace('<html lang="ru">', '<html lang="ru" data-site>').replace(/<title>.*?<\/title>/, () => head).replace('<!--PRESET-->', '').replace('<script>/*BUNDLE*/</script>', `<script src="/js/auth.js?v=13"></script>\n<script src="/dom/dom.js?v=${v}"></script>`));

@@ -801,5 +801,7 @@ export function buildHouse(scene, M) {
   return zones;
 }
 export const LIFT = [{ x: 3.9, z: 6.55, lv: 0, room: 'hall', to: [-6, -20, 0, -1], text: 'В музей' }, { x: -6, z: -19.4, lv: -1, room: 'mhall', to: [3.4, 6.55, 1.57, 0], text: 'В холл' }]; // лифт: где стоять и куда приедет
+// что можно открыть с места: адреса только проверенные, со страницы самого профиля или видео
+export const WATCH = [{ room: 'mroad', x: 9.5, z: -25.2, r: 2.6, url: 'https://www.tiktok.com/@rp_mir_afina', text: 'Открыть ТикТок' }, { room: 'mroad', x: 23.6, z: -21.2, r: 1.5, url: 'https://www.tiktok.com/@rp_mir_afina', text: 'Смотреть в ТикТоке, часть' }, { room: 'mmod', x: -12.3, z: -20, r: 2.1, film: '/dom/video/zahvat-2.mp4', title: 'Захват карты', text: 'Смотреть эдит' }];
 export const BOOK = { x: -48, z: -10.75 }; // где стоять, чтобы открыть книгу
 export const DESK = { x: .76, z: -10.5 }; // где стоять, чтобы открыть ящик

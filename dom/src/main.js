@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
 import { wakeSheets, onRepaint, ANIM } from './museum.js';
-import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LIFT, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LIFT, WATCH, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose, bubble } from './people.js';
 import { initTalk } from './talk.js';
 import { initBook } from './book.js';
+import { initVideo } from './video.js';
 import { noGL } from './nogl.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
 
@@ -234,7 +235,7 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
 addEventListener('keydown', e => {
   if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyV' && !e.repeat) setThird(!third); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden || !$('film').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyV' && !e.repeat) setThird(!third); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); else if (!$('play').hidden) $('play').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
@@ -339,6 +340,7 @@ function hud() {
   const s = seat ? null : near(); if (s !== sitTo || seatWas !== seat) { sitTo = s; seatWas = seat; const b = $('sit'); b.hidden = !(s || seat); b.textContent = seat ? 'Встать' : 'Сесть'; }
   $('read').hidden = edit || r !== 'book' || Math.hypot(me.x - BOOK.x, me.z - BOOK.z - .4) > 2.1 || !$('book').hidden;
   const lf = edit ? null : LIFT.find(q => q.room === r && Math.hypot(me.x - q.x, me.z - q.z) < 1.5); $('lift').hidden = !lf; if (lf) $('lift').textContent = lf.text;
+  const wt = edit ? null : WATCH.find(q => q.room === r && (!q.film || SITE) && Math.hypot(me.x - q.x, me.z - q.z) < q.r); $('watch').hidden = !wt?.url; $('play').hidden = !wt?.film || film.on; if (wt?.url) { $('watch').textContent = wt.text; $('watch').href = wt.url; } if (wt?.film) $('play').textContent = wt.text;
   $('drawer').hidden = !SITE || edit || r !== 'oval' || Math.hypot(me.x - DESK.x, me.z - DESK.z) > 1.35;
 }
 $('hang').onclick = () => { const p = capT; if (p) { setEdit(true); select(p); ask(p); } };
@@ -354,7 +356,7 @@ const OPEN = ['yard', 'balcony', 'terw', 'tere'], others = new Map(), seen = (o,
 const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
 let hops = true; // база до v28 счётчик прыжков не принимает: тогда шлём без него
 let inside = false; const chat = initTalk($, { touch, near: () => others.size, unlock: () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); hideHint(); }, bubble: (n, t) => { const o = others.get(n); if (o) bubble(o, t, dirty); } });
-$('lift').onclick = () => { const r = roomAt(me.x, me.z, me.lv), q = LIFT.find(l => l.room === r); if (q) goto(q.to[0], q.to[1], q.to[2], 0, q.to[3]); }; const book = initBook($); $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
+$('lift').onclick = () => { const r = roomAt(me.x, me.z, me.lv), q = LIFT.find(l => l.room === r); if (q) goto(q.to[0], q.to[1], q.to[2], 0, q.to[3]); }; const book = initBook($); const film = initVideo($, () => { keys.clear(); joy.x = joy.y = 0; if (locked()) document.exitPointerLock(); closeMenus(); }); $('play').onclick = () => { const q = WATCH.find(q => q.film && q.room === roomAt(me.x, me.z, me.lv)); if (q) film.open(q.title, q.film); }; $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
 let netAt = 0, netLast = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
 function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
 function bye() { inside = false; for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
