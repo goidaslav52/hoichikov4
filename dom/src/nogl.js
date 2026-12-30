@@ -1,5 +1,7 @@
 // Браузер без 3D: дом не показать, но администратор может добавить картины из файла (права проверяет сервер)
+import { initBook } from './book.js';
 export async function noGL() {
+  { const b = initBook(id => document.getElementById(id)); document.getElementById('nglBook').onclick = b.open; } // книгу можно читать и без 3D
   if (!document.documentElement.hasAttribute('data-site') || !window.Auth) return;
   const $ = id => document.getElementById(id), say = s => { $('impS').textContent = s; }, inp = $('json'); let fresh = null; window.Site ||= { toast: say };
   $('imp').hidden = false; $('impIn').onclick = () => Auth.openLogin('login'); $('impOut').onclick = () => Auth.logout(); $('impAdd').onclick = () => { inp.value = ''; inp.click(); };

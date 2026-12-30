@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { F, F2, ROOMS, YARD, SPOTS, DESK, LAMPS, buildHouse, collide, topAt, supAt, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
-import { stickman, pose } from './people.js';
+import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { stickman, pose, bubble } from './people.js';
+import { initTalk } from './talk.js';
+import { initBook } from './book.js';
 import { noGL } from './nogl.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
 
@@ -22,16 +24,16 @@ let sky; { const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGrad
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; sky = new T.Mesh(new T.SphereGeometry(390, 24, 16), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false })); sky.renderOrder = -1; scene.add(sky); }
 scene.fog = new T.Fog('#dbe9ee', 60, 260);
 const M = makeMaterials(); for (const k of ['facade', 'roof', 'ceil', 'plinth']) M[k].shadowSide = T.DoubleSide; const zones = buildHouse(scene, M);
-scene.add(new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1));
-const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 38, bottom: -38, near: 1, far: 175 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
+const hemi = new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1), DIM = { club: .75, obs: 1, safe: 1.5, tun: 1.6, sit: 1.6, gar: 1.7 }; scene.add(hemi);
+const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 2048 : 3072, touch ? 2048 : 3072);
+Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 46, bottom: -46, near: 1, far: 195 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
 let platesAt = -1; function view() {
   if (platesAt !== Portrait.ver) { Portrait.plates(list); platesAt = Portrait.ver; }
   const room = roomAt(me.x, me.z, me.lv), see = seesFrom(room);
-  LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + (q[3] === 2 || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l] = LAMPS[i]; lamps[n].position.set(x, l === 2 ? F2 + .6 : l ? F2 + 2.6 : F + 2.9, z); lamps[n].intensity = p; });
-  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'ext' && k !== 'drawer') zones[k].visible = all || see.includes(k);
+  LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + ((q[3] === 2 && me.lv >= 0) || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l, y] = LAMPS[i]; lamps[n].position.set(x, y || (l === 2 ? F2 + .6 : l < 0 ? FB + 2.7 : l ? F2 + 2.6 : F + 2.9), z); lamps[n].intensity = p; });
+  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'drawer') zones[k].visible = all || (k === 'ext' ? see[0] !== 'dn' : see.includes(k)); hemi.intensity = DIM[room] || 2.1;
   for (const p of list) p.g.visible = see.includes(zoneOf(wallById(p.d.wall).room)) && !(far && Math.hypot(p.g.position.x - me.x, p.g.position.z - me.z) > 24); for (const o of others.values()) o.g.visible = seen(o, see);
 }
 
@@ -102,11 +104,11 @@ function onScreen(p) { const v = p.g.position.clone().project(cam); return v.z <
 const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 function goto(x, z, yaw, pitch = 0, lv = me.lv, ms = 900) {
   seat = null;
-  const far = lv !== me.lv || Math.hypot(x - me.x, z - me.z) > 12 || roomAt(x, z, lv) !== roomAt(me.x, me.z, me.lv) || roomAt(x, z, lv) === 'stairs';
+  const far = lv !== me.lv || Math.hypot(x - me.x, z - me.z) > 12 || roomAt(x, z, lv) !== roomAt(me.x, me.z, me.lv) || isStairs(roomAt(x, z, lv));
   if (calm || far) { Object.assign(me, { x, z, yaw, pitch, lv, y: groundAt(x, z, lv) }); fly = null; if (far && !calm) { cv.classList.remove('fade'); void cv.offsetWidth; cv.classList.add('fade'); } } else fly = { t: 0, ms, a: { ...me }, x, z, dyaw: turn(me.yaw, yaw), pitch }; dirty();
 }
 function focus(p) {
-  const wl = wallById(p.d.wall).lv, lv = wl === 2 ? +(p.g.position.y > F2 && p.g.position.z > -10.8) : wl, n = p.g.rotation.y, tan = Math.tan(cam.fov * Math.PI / 360), hh = p.h + 2 * p.b + .5, ww = p.w + 2 * p.b + .3, free = panelShift() ? .5 : .66;
+  const wl = wallById(p.d.wall).lv, lv = wl === 2 ? upperAt(wallById(p.d.wall).room, p.g.position.y, p.g.position.z) : wl, n = p.g.rotation.y, tan = Math.tan(cam.fov * Math.PI / 360), hh = p.h + 2 * p.b + .5, ww = p.w + 2 * p.b + .3, free = panelShift() ? .5 : .66;
   let dist = clamp(Math.max(hh / (2 * tan * free), ww / (2 * tan * cam.aspect * .8)), 1.1, 5.5), q = { x: 0, z: 0 };
   for (; ; dist -= .25) { q.x = p.g.position.x + Math.sin(n) * dist; q.z = p.g.position.z + Math.cos(n) * dist; if (dist < 1.1 || roomAt(q.x, q.z, lv) === wallById(p.d.wall).room) { const c = { ...q }; collide(c, lv); if (dist < 1.1 || Math.hypot(c.x - q.x, c.z - q.z) < .05) break; } }
   collide(q, lv); goto(q.x, q.z, Math.atan2(q.x - p.g.position.x, q.z - p.g.position.z), Math.atan2(p.g.position.y - groundAt(q.x, q.z, lv) - EYE, Math.hypot(q.x - p.g.position.x, q.z - p.g.position.z)), lv);
@@ -127,10 +129,10 @@ const sitOrStand = () => { if (seat) stand(); else { const s = near(); if (s) si
 
 // ---------- прыжок: стены и перила держат всегда, а низкую мебель можно перелететь или встать на неё ----------
 // hop: высота ног над полом. На стуле или столе она равна его высоте
-const JUMP = 4.6, GRAV = 9, AIR = 4.2, TOP = 1.3; // TOP: выше люстры и косяки
+const JUMP = 4.6, GRAV = 9, AIR = 4.2, SPRING = 7.6;
 let hop = 0, vy = 0, jumps = 0;
 const under = () => seat || fly ? 0 : supAt(me.x, me.z, me.lv, hop);
-function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
+function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = onTramp(me.x, me.z, me.lv, hop) ? SPRING : JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
 
 // ---------- чувствительность взгляда ----------
 const LOOK0 = { x: 1, y: 1, flip: false }, look = { ...LOOK0 };
@@ -150,12 +152,12 @@ function tick(t) {
   if (fly) { fly.t = Math.min(1, fly.t + dt * 1000 / fly.ms); const k = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2, a = fly.a; me.x = a.x + (fly.x - a.x) * k; me.z = a.z + (fly.z - a.z) * k; me.yaw = a.yaw + fly.dyaw * k; me.pitch = a.pitch + (fly.pitch - a.pitch) * k; me.y = groundAt(me.x, me.z, me.lv); if (fly.t >= 1) fly = null; need = true; }
   let mx = joy.x, my = joy.y; const K = (...c) => c.some(x => keys.has(x)); if (K('KeyW', 'ArrowUp')) my += 1; if (K('KeyS', 'ArrowDown')) my -= 1; if (K('KeyD')) mx += 1; if (K('KeyA')) mx -= 1; if (K('ArrowLeft')) { me.yaw += dt * 1.9; need = true; } if (K('ArrowRight')) { me.yaw -= dt * 1.9; need = true; }
   const l = Math.hypot(mx, my); if (l > .05 && seat) stand(); if (l > .05 && !fly?.hold) {
-    fly = null; hideHint(); const s = (K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : hop > 0 && hop > under() + .01 ? AIR : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
+    fly = null; hideHint(); const s = (inPool(me.x, me.z, me.lv) && hop < .3 ? 2 : K('ShiftLeft', 'ShiftRight') ? 7.5 : roomAt(me.x, me.z, me.lv) === 'yard' ? 5.4 : hop > 0 && hop > under() + .01 ? AIR : 3.2) * dt / Math.max(1, l), sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), dx = (mx * cs - my * sn) * s, dz = (-mx * sn - my * cs) * s, n = Math.ceil(Math.hypot(dx, dz) / .12);
     for (let i = 0; i < n; i++) { me.x += dx / n; me.z += dz / n; collide(me, me.lv, hop); me.lv = levelAt(me.x, me.z, me.lv); } need = true;
   }
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
-  if (vy || hop > 0) { const s = under(); if (vy || hop > s) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; if (hop > TOP) { hop = TOP; vy = Math.min(0, vy); } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
+  if (vy || hop > 0) { const s = under(); if (vy || hop > s) { hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; const TOP = capAt(roomAt(me.x, me.z, me.lv)); if (hop > TOP) { hop = TOP; vy = Math.min(0, vy); } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
   if (people(dt)) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = false; view();
   cam.position.set(me.x, me.y + eye + hop, me.z); cam.rotation.set(me.pitch, me.yaw, 0); cam.updateMatrixWorld(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
@@ -209,7 +211,7 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
 addEventListener('keydown', e => {
   if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
@@ -220,7 +222,7 @@ addEventListener('paste', e => { if (e.target.closest?.('input,textarea')) retur
 let toastT = 0; function toast(s, ms = 4200, act, fn) { const t = $('toast'); t.replaceChildren(s); if (act) { const b = document.createElement('button'); b.textContent = act; b.onclick = () => { t.hidden = true; fn(); }; t.append(b); } t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms); }
 function hideHint() { $('hint').hidden = true; }
 function closeMenus() { $('big').hidden = true; $('menu').hidden = true; $('look').hidden = true; $('setBtn').setAttribute('aria-expanded', 'false'); $('fileBtn').setAttribute('aria-expanded', 'false'); }
-function setEdit(v) { if (v === edit || (v && !canEdit)) return; edit = v; if (v) stand(); if (v && locked()) document.exitPointerLock(); document.body.classList.toggle('edit', v); $('editBtn').textContent = v ? 'Готово' : 'Расставить портреты'; $('editBtn').setAttribute('aria-pressed', v); $('addBtn').hidden = !v; if (!v) select(null); else { hideHint(); if (['yard', 'balcony'].includes(roomAt(me.x, me.z, me.lv))) teleport('hall'); if (!list.length) toast('Стены пустые. Нажмите «Добавить» и выберите картинки.'); } dirty(); }
+function setEdit(v) { if (v === edit || (v && !canEdit)) return; edit = v; if (v) stand(); if (v && locked()) document.exitPointerLock(); document.body.classList.toggle('edit', v); $('editBtn').textContent = v ? 'Готово' : 'Расставить портреты'; $('editBtn').setAttribute('aria-pressed', v); $('addBtn').hidden = !v; if (!v) select(null); else { hideHint(); if (OPEN.includes(roomAt(me.x, me.z, me.lv))) teleport('hall'); if (!list.length) toast('Стены пустые. Нажмите «Добавить» и выберите картинки.'); } dirty(); }
 function sizeText() { if (sel) $('sizeOut').textContent = `${Math.round(sel.w * 100)} × ${Math.round(sel.h * 100)} см`; }
 function select(p) {
   if (sel) sel.sel.visible = false; const was = sel; sel = p; $('panel').hidden = !p; document.body.classList.toggle('has-sel', !!p);
@@ -280,79 +282,82 @@ async function publish() {
 }
 $('pubBtn').onclick = publish;
 function ownerUI() { canEdit = !!(window.Auth && Auth.isAdmin); $('editBtn').hidden = $('fileBtn').hidden = !canEdit; if (!canEdit) { setEdit(false); closeMenus(); } }
-if (SITE) { $('home').hidden = $('home2').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
+if (SITE) { $('home').hidden = $('home2').hidden = $('talkBtn').hidden = false; $('editBtn').hidden = $('fileBtn').hidden = true; $('mReset').textContent = 'Вернуть как на сайте'; addEventListener('beforeunload', e => { if (unsaved && canEdit) e.preventDefault(); }); }
 
 // ---------- план: маленький всегда на экране, большой по нажатию ----------
 const NS = 'http://www.w3.org/2000/svg', el = (t, a, to, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; to?.append(e); return e; };
-const HOUSE = '-32 -19.5 64 35', LAND = '-75 -75 150 152', SHORT = { stairs: 'Лестница', cab: 'Зал заседаний', oval: 'Овальный кабинет', uoval: 'Жёлтая гостиная', hall: 'Парадный холл' };
+const HOUSE = '-58 -19.8 116 35.6', MW = 64, LAND = '-75 -75 150 152', SHORT = { stairs: 'Лестница', cab: 'Зал заседаний', oval: 'Овальный кабинет', uoval: 'Жёлтая гостиная', hall: 'Парадный холл' };
 function makePlan(svg, names) {
   const go = (e, id, name) => { e.dataset.room = id; e.setAttribute('tabindex', 0); e.setAttribute('role', 'button'); e.setAttribute('aria-label', name); const f = () => { bigMap(false); teleport(id); }; e.onclick = ev => { ev.stopPropagation(); f(); }; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); f(); } }; };
   const text = (x, z, s, size, to) => { const w = s.split(' '), e = el('text', { x, y: z - (w.length - 1) * size * .55, 'font-size': size }, to); w.forEach((q, i) => el('tspan', { x, dy: i ? size * 1.1 : 0 }, e, q)); };
   go(el('rect', { x: -75, y: -75, width: 150, height: 152, class: 'land' }, svg), 'yard', 'Двор'); const land = el('g', { class: 'deco' }, svg);
-  for (const [x, y, width, height] of [[-2.8, 15, 5.6, 59], [-37, 15.6, 74, 3.4], [-36.5, -26, 3, 42], [33.5, -26, 3, 42], [-41.5, -28, 78, 3], [-1.5, -45, 3, 17], [-41.5, -33, 3, 5], [-26, 37, 52, 2], [25, 31, 14, 14], [-38.5, 31.5, 13, 13]]) el('rect', { x, y, width, height }, land); el('circle', { cx: 0, cy: 50, r: 9.5 }, land); el('rect', { x: -72, y: -72, width: 144, height: 146, class: 'fence' }, land);
+  for (const [x, y, width, height] of [[-2.8, 15, 5.6, 59], [-62.5, 15.6, 125, 3.4], [-62.5, -26, 3, 42], [59.5, -26, 3, 42], [-62.5, -28, 125, 3], [-1.5, -45, 3, 17], [-41.5, -33, 3, 5], [-26, 37, 52, 2], [25, 31, 14, 14], [-38.5, 31.5, 13, 13]]) el('rect', { x, y, width, height }, land); el('circle', { cx: 0, cy: 50, r: 9.5 }, land); el('rect', { x: -72, y: -72, width: 144, height: 146, class: 'fence' }, land);
   const wet = el('g', { class: 'wet' }, svg); el('ellipse', { cx: 34, cy: -47, rx: 13, ry: 8.5 }, wet); for (const [cx, cy, r] of [[0, 50, 4.6], [-11.5, 26, 2.7], [11.5, 26, 2.7]]) el('circle', { cx, cy, r }, wet); el('rect', { x: -51.9, y: -55.8, width: 23.8, height: 23.8, class: 'maze' }, svg); el('circle', { cx: 0, cy: -48, r: 4.3, class: 'maze' }, svg);
   if (names) { for (const [id, x, z] of [['gate', 0, 70], ['maze', -40, -44], ['pond', 34, -47], ['rotunda', 0, -56]]) { const g = el('g', { class: 'spot' }, svg); go(g, id, SPOTS[id].name); el('rect', { x: x - 13, y: z - 5, width: 26, height: 10, class: 'hit' }, g); text(x, z + 1, SPOTS[id].name, 6, g); } el('g', { class: 'only-land' }, svg); }
-  const fl = [0, 1].map(lv => { const g = el('g', {}, svg); el('path', { d: 'M-30.5-8.5H-15.5V-17.5H-6.1V-8.5H6.1V-17.5H15.5V-8.5H30.5V8.5H-30.5z', class: 'body' }, g);
-    for (const id in ROOMS) { const q = ROOMS[id]; if (!q.both && (q.lv || 0) !== lv) continue; const e = q.a ? el('ellipse', { cx: q.cx, cy: q.cz, rx: q.a, ry: q.b }, g) : id === 'balcony' ? el('rect', { x: -5.4, y: 8.6, width: 10.8, height: 2.3 }, g) : el('rect', { x: q.x0, y: q.z0, width: q.x1 - q.x0, height: q.z1 - q.z0 }, g); go(e, id, q.name); if (names && id !== 'balcony') text(q.a ? q.cx : (q.x0 + q.x1) / 2, (q.a ? q.cz : (q.z0 + q.z1) / 2) + .6, SHORT[id] || q.name, 1.75, g); else if (names) text(0, 10.3, 'Балкон', 1.6, g); }
+  const fl = [0, 1, -1].map(lv => { const g = el('g', {}, svg); el('path', { d: lv < 0 ? 'M-40-18.5H40V-15H30.5V-2.5H-30.5V-15H-40z' : 'M-56.5-18.500H-30.5V-8.5H-15.5V-17.5H-6.1V-8.5H6.1V-17.5H15.5V-8.5H30.5V-18.500H56.5V8.5H-56.5z', class: 'body' }, g);
+    for (const id in ROOMS) { const q = ROOMS[id]; if (q.both ? lv < 0 && id === 'stairs' : (q.lv || 0) !== lv) continue; const [z0, z1] = lv < 0 && q.both ? [-18, -8.6] : [q.z0, q.z1]; const e = q.a ? el('ellipse', { cx: q.cx, cy: q.cz, rx: q.a, ry: q.b }, g) : id === 'balcony' ? el('rect', { x: -5.4, y: 8.6, width: 10.8, height: 2.3 }, g) : el('rect', { x: q.x0, y: z0, width: q.x1 - q.x0, height: z1 - z0 }, g); go(e, id, q.name); if (names && id !== 'balcony') text(q.a ? q.cx : (q.x0 + q.x1) / 2, (q.a ? q.cz : (z0 + z1) / 2) + .6, SHORT[id] || q.name, 1.75, g); else if (names) text(0, 10.3, 'Балкон', 1.6, g); }
     return g; });
   const ppl = el('g', { class: 'ppl' }, svg), dot = el('path', { d: 'M0-3L2.1 2.1L0 1L-2.1 2.1z', class: 'dot' }, svg);
-  return { svg, fl, ppl, dot, view(v) { this.v = v; svg.setAttribute('viewBox', v === 'land' ? LAND : HOUSE); fl[0].style.display = v === 1 ? 'none' : ''; fl[1].style.display = v === 1 ? '' : 'none'; svg.classList.toggle('island', v === 'land'); } };
+  return { svg, fl, ppl, dot, view(v) { this.v = v; svg.setAttribute('viewBox', v === 'land' ? LAND : names ? HOUSE : `${clamp(me.x - MW / 2, -58, 58 - MW).toFixed(1)} -19.8 ${MW} 35.6`); [0, 1, -1].forEach((q, i) => { fl[i].style.display = q === (v === 'land' ? 0 : v) ? '' : 'none'; }); svg.classList.toggle('island', v === 'land'); } };
 }
 const mini = makePlan($('plan'), false), bigP = makePlan($('bigPlan'), true); let tab = 0;
 function setTab(v) { tab = v; bigP.view(v); for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); dirty(); }
 for (const b of $('tabs').children) b.onclick = () => setTab(b.dataset.v === 'land' ? 'land' : +b.dataset.v);
-function bigMap(v) { if (v) { closeMenus(); if (locked()) document.exitPointerLock(); setTab(roomAt(me.x, me.z, me.lv) === 'yard' ? 'land' : me.lv); } $('big').hidden = !v; }
+function bigMap(v) { if (v) { $('big').hidden = false; closeMenus(); if (locked()) document.exitPointerLock(); setTab(roomAt(me.x, me.z, me.lv) === 'yard' ? 'land' : me.lv); } $('big').hidden = !v; if (v) { const b = $('bigBox'); b.scrollLeft = (me.x + 58) / 116 * b.scrollWidth - b.clientWidth / 2; } }
 $('mapBtn').onclick = () => bigMap(true); $('bigX').onclick = () => bigMap(false); $('big').onclick = e => { if (e.target === $('big')) bigMap(false); };
 $('enter').onclick = () => teleport('hall');
 let where = '', capT = null;
 function hud() {
   const r = roomAt(me.x, me.z, me.lv); if (r !== where) { where = r; $('where').textContent = r === 'yard' ? YARD.name : ROOMS[r].name; for (const e of document.querySelectorAll('#plan [data-room], #bigPlan [data-room]')) e.classList.toggle('on', e.dataset.room === r); if (r !== 'yard') hideHint(); }
-  mini.view(r === 'yard' && Math.max(Math.abs(me.x) / 31, me.z / 15, -me.z / 19) > 1 ? 'land' : me.lv);
+  mini.view(r === 'yard' && Math.max(Math.abs(me.x) / 58, me.z / 15, -me.z / 19) > 1 ? 'land' : me.lv);
   for (const m of $('big').hidden ? [mini] : [mini, bigP]) { const k = m.v === 'land' ? 2.3 : 1; m.dot.setAttribute('transform', `translate(${clamp(me.x, -73, 73)} ${clamp(me.z, -73, 75)}) scale(${m === bigP ? k * .6 : k}) rotate(${-me.yaw * 180 / Math.PI})`); m.dot.style.display = m === bigP && m.v !== 'land' && (m.v !== me.lv || r === 'yard') ? 'none' : ''; const q = m.ppl; while (q.childNodes.length > others.size) q.lastChild.remove(); while (q.childNodes.length < others.size) el('circle', {}, q); let i = 0; for (const o of others.values()) { const c = q.childNodes[i++]; c.setAttribute('cx', o.x.toFixed(1)); c.setAttribute('cy', o.z.toFixed(1)); c.setAttribute('r', k * .9); c.style.display = m.v === 'land' || o.lv === m.v ? '' : 'none'; } }
   const h = !edit && pick(W / 2, HH / 2).hit, p = h && h.t < 5.5 && (h.p.d.title || h.p.d.sub || !h.p.d.img) ? h.p : null;
   if (p !== capT) { capT = p; $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
   const s = seat ? null : near(); if (s !== sitTo || seatWas !== seat) { sitTo = s; seatWas = seat; const b = $('sit'); b.hidden = !(s || seat); b.textContent = seat ? 'Встать' : 'Сесть'; }
+  $('read').hidden = edit || r !== 'book' || Math.hypot(me.x - BOOK.x, me.z - BOOK.z - .4) > 2.1 || !$('book').hidden;
   $('drawer').hidden = !SITE || edit || r !== 'oval' || Math.hypot(me.x - DESK.x, me.z - DESK.z) > 1.35;
 }
 $('hang').onclick = () => { const p = capT; if (p) { setEdit(true); select(p); ask(p); } };
 
 // ---------- вход только с аккаунтом ----------
 let gated = false; if (SITE) window.Site ||= { toast: s => toast(s) }; // auth.js показывает свои сообщения через Site.toast
-function gate(v) { if (v === gated) return; gated = v; $('gate').hidden = !v; document.body.classList.toggle('gated', v); if (v) { keys.clear(); joy.x = joy.y = 0; $('note').hidden = true; bye(); } else { netAt = 0; dirty(); } }
+function gate(v) { if (v === gated) return; gated = v; $('gate').hidden = !v; document.body.classList.toggle('gated', v); if (v) { keys.clear(); joy.x = joy.y = 0; $('note').hidden = $('book').hidden = true; bye(); } else { netAt = 0; dirty(); } }
 $('gIn').onclick = () => window.Auth ? Auth.openLogin('login') : location.reload(); $('gNew').onclick = () => window.Auth ? Auth.openLogin('register') : location.reload();
 
 // ---------- другие посетители: полупрозрачные человечки с именем ----------
 // Место отправляем на сервер раз в 1-5 секунд, в ответ приходят остальные. Имя подставляет сервер по входу.
-const others = new Map(), seen = (o, see) => { const r = roomAt(o.x, o.z, o.lv); return r === 'yard' || r === 'balcony' ? see.includes('front') || see.includes('rear') : see.includes(zoneOf(r)); };
+const OPEN = ['yard', 'balcony', 'terw', 'tere'], others = new Map(), seen = (o, see) => { const r = roomAt(o.x, o.z, o.lv); return OPEN.includes(r) ? see.includes('front') || see.includes('rear') : see.includes(zoneOf(r)); };
 const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
 let hops = true; // база до v28 счётчик прыжков не принимает: тогда шлём без него
+let inside = false; const chat = initTalk($, { touch, near: () => others.size, unlock: () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); hideHint(); }, bubble: (n, t) => { const o = others.get(n); if (o) bubble(o, t, dirty); } });
+const book = initBook($); $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
 let netAt = 0, netLast = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
 function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
-function bye() { for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
+function bye() { inside = false; for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
 function who() { const n = others.size; $('who').hidden = !n; $('who').textContent = 'Рядом: ' + n; }
 async function net() {
   if (busy || !SITE || gated || !window.Auth?.me || document.hidden) return; busy = true; netLast = Date.now(); const p = (seat ? 1 : 0) + (hops ? 2 * jumps : 0), // младший знак: сидит, остальное: счётчик прыжков по кругу
      here = [me.x.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(1), me.lv, p].join(), mv = here !== sent; sent = here; const t0 = Date.now();
   try {
-    const r = await Auth.rpc('dom_tick', { p_token: Auth.token, p_x: +me.x.toFixed(2), p_z: +me.z.toFixed(2), p_yaw: +(me.yaw % (2 * Math.PI)).toFixed(2), p_lv: me.lv, p_pose: p }); fails = 0; if (gated || document.hidden) { busy = false; return; }
+    const r = await Auth.rpc('dom_tick', { p_token: Auth.token, p_x: +me.x.toFixed(2), p_z: +me.z.toFixed(2), p_yaw: +(me.yaw % (2 * Math.PI)).toFixed(2), p_lv: me.lv, p_pose: p }); fails = 0; inside = true; if (gated || document.hidden) { busy = false; return; }
     const now = new Set(); let run = mv;
     for (const q of Array.isArray(r) ? r.slice(0, 24) : []) {
-      if (typeof q.n !== 'string' || ![q.x, q.z, q.r].every(Number.isFinite)) continue; const n = q.n.slice(0, 24), lv = q.l === 1 ? 1 : 0; now.add(n); let o = others.get(n);
+      if (typeof q.n !== 'string' || ![q.x, q.z, q.r].every(Number.isFinite)) continue; const n = q.n.slice(0, 24), lv = q.l === 1 || q.l === -1 ? q.l : 0; now.add(n); let o = others.get(n);
       if (!o) { o = stickman(n); Object.assign(o, { x: q.x, z: q.z, yaw: q.r, tx: q.x, tz: q.z, tr: q.r, lv, k: 1, walk: 0 }); others.set(n, o); scene.add(o.g); o.dt = 1; }
-      const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && d > 7)) { o.x = q.x; o.z = q.z; }
+      const d = Math.hypot(q.x - o.x, q.z - o.z); if (Math.hypot(q.x - o.tx, q.z - o.tz) > .15) run = true; if (d > 14 || (o.lv !== lv && (d > 7 || o.lv + lv < 0 && !isStairs(roomAt(q.x, q.z, lv))))) { o.x = q.x; o.z = q.z; }
       Object.assign(o, { fx: o.x, fz: o.z, fr: o.yaw, tx: q.x, tz: q.z, tr: q.r, p: q.p & 1, lv, k: 0 }); const j = (q.p >> 1) & 7; if (o.j !== undefined && j !== o.j) { o.left = Math.min(3, (j - o.j + 8) % 8); o.done = false; } o.j = j; o.dt = clamp((t0 - (o.at || t0 - 1000)) / 1000, .6, 3) * 1.1; o.at = t0;
     }
     for (const n of [...others.keys()]) if (!now.has(n)) forget(n); who(); dirty(); netAt = Date.now() + (others.size ? run ? 1000 : 2500 : mv ? 4000 : 6000);
   } catch (e) { if (hops && /Неверное место/.test(e.message || '')) { hops = false; netAt = 0; busy = false; return; } if (/Войдите/.test(e.message || '')) { for (const n of [...others.keys()]) forget(n); sent = ''; gate(true); } netAt = Date.now() + Math.min(60000, 5000 * 2 ** fails++); }
   busy = false;
 }
-setInterval(() => { const idle = Date.now() - lastAct > 6e5; if (idle) { if (sent) bye(); return; } if (Date.now() >= netAt) net(); }, 250);
+setInterval(() => { const idle = Date.now() - lastAct > 6e5; if (idle) { if (sent) bye(); return; } if (Date.now() >= netAt) net(); if (inside && !gated && !document.hidden && chat.due) chat.poll(); }, 250);
 addEventListener('pagehide', () => { if (SITE) bye(); }); document.addEventListener('visibilitychange', () => { if (!SITE) return; if (document.hidden) bye(); else netAt = 0; });
 function people(dt) { // плавно ведём каждого к последнему известному месту
   let any = false; for (const o of others.values()) {
     if (o.k >= 1 && o.done && !o.left && !o.v && !o.move) continue; o.h ??= 0; o.v ??= 0; o.k = Math.min(1, o.k + dt / o.dt); const px = o.x, pz = o.z; o.x = o.fx + (o.tx - o.fx) * o.k; o.z = o.fz + (o.tz - o.fz) * o.k; o.yaw = o.fr + turn(o.fr, o.tr) * Math.min(1, o.k * 2);
-    const top = o.p ? 0 : topAt(o.x, o.z, o.lv, .1); if (o.left && !o.v) { o.v = JUMP; o.left--; }
-    if (o.v || o.h > top) { o.h += o.v * dt - GRAV * dt * dt / 2; o.v = (o.v - GRAV * dt) || -1e-3; if (o.h > TOP) { o.h = TOP; o.v = Math.min(-1e-3, o.v); } } if (o.v <= 0 && o.h <= top) { o.v = 0; o.h = top - o.h > .002 ? o.h + (top - o.h) * Math.min(1, dt * 10) : top; } o.move = o.h !== top; const up = o.v ? Math.max(.01, o.h - top) : 0;
+    const top = o.p ? 0 : topAt(o.x, o.z, o.lv, .1); if (o.left && !o.v) { o.v = onTramp(o.x, o.z, o.lv, o.h) ? SPRING : JUMP; o.left--; }
+    if (o.v || o.h > top) { o.h += o.v * dt - GRAV * dt * dt / 2; o.v = (o.v - GRAV * dt) || -1e-3; const TOP = capAt(roomAt(o.x, o.z, o.lv)); if (o.h > TOP) { o.h = TOP; o.v = Math.min(-1e-3, o.v); } } if (o.v <= 0 && o.h <= top) { o.v = 0; o.h = top - o.h > .002 ? o.h + (top - o.h) * Math.min(1, dt * 10) : top; } o.move = o.h !== top; const up = o.v ? Math.max(.01, o.h - top) : 0;
     const st = Math.hypot(o.x - px, o.z - pz), sits = o.p && o.k >= 1, s = sits && seats.find(s => s.lv === o.lv && Math.hypot(s.x - o.x, s.z - o.z) < .3); o.walk = st > .002 ? o.walk + st * 3.4 : 0; o.done = o.k >= 1;
     o.g.position.set(o.x, groundAt(o.x, o.z, o.lv) + o.h, o.z); o.g.rotation.y = o.yaw; pose(o, sits ? (s ? s.h : .5) : 0, o.walk, up); any = true;
   } return any;
@@ -373,12 +378,12 @@ $('noteOk').onclick = async () => { const b = $('noteOk'), t = $('noteT').value;
 
 // ---------- старт ----------
 addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
-$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. M: карта. Нажмите на портрет, чтобы подойти.';
+$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. M: карта. T: чат. Нажмите на портрет, чтобы подойти.';
 (async () => {
-  if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
+  if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; chat.reset(); m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
   let saved = null; try { saved = await store.get('layout'); } catch {}
   if (Array.isArray(saved)) { for (const d of saved) { if (!wallById(d.wall)) continue; const p = addPortrait(d); reseat(p); if (d.img) store.get('img:' + d.id).then(async s => { if (!s) throw 0; images.set(d.id, s); p.setImage(shrink(await loadImage(s), 1280)); p.refresh(); dirty(); }).catch(() => { d.img = false; dirty(); }); } }
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, chat, book, roomsOf: ROOMS, levelAt, get hop() { return hop; }, get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };

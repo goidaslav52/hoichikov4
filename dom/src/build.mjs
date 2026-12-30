@@ -2,7 +2,7 @@
 import { build } from 'esbuild'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const src = path.dirname(fileURLToPath(import.meta.url)), out = path.dirname(src);
 const head = `<title>Белый дом — hoichikov4.org</title>
-<meta name="description" content="3D-дом с портретами: два этажа, зимний сад, двор с прудом и лабиринтом. Вход с аккаунтом hoichikov4.org.">
+<meta name="description" content="3D-дом с портретами: два этажа, подвал, бальный зал, бассейн, паркур и двор с лабиринтом. Вход с аккаунтом hoichikov4.org.">
 <link rel="canonical" href="https://hoichikov4.org/dom/">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">

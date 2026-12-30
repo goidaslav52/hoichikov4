@@ -161,5 +161,5 @@ export const defaults = () => [
   ['gallery-n', 3.4, 2.1, 1.2], ['gallery-n', 6.4, 2.1, 1.2], ['gallery-e', 3.4, 2.1, 1.05], ['gallery-e', 6.8, 2.1, 1.05],
   ['library-n', 4.75, 2.42, .95], ['library-w', 7.2, 2.1, 1.05], ['library-w', 11.5, 2.1, 1.05],
   ['oval', 7.6, 2.1, 1.15], ['oval', -7.6, 2.1, 1.15],
-  ['big-n', 4, 2.2, 1.5], ['big-n', 7, 2.3, 1.8], ['big-n', 10, 2.2, 1.5], ['big-w', 4.5, 2.2, 1.6], ['cab-w', 3.25, 2.2, 1.5], ['dining-n', 8, 2.2, 1.4], ['dining-e', 4.9, 2.2, 1.6],
+  ['big-n', 4, 2.2, 1.5], ['big-n', 7, 2.3, 1.8], ['big-n', 10, 2.2, 1.5], ['big-w', 7, 2.2, 1.6], ['cab-w', 3.25, 2.2, 1.5], ['dining-n', 8, 2.2, 1.4], ['dining-e', 4.9, 2.2, 1.6],
 ].map(([wall, u, v, w], i) => ({ id: 'p' + i, wall, u: u < 0 ? wallById(wall).L + u : u, v, w, ar: '4:5', frame: 'gold', title: '', sub: '', shift: .5, ph: i % 4, img: false }));

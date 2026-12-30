@@ -1,7 +1,7 @@
 // Дом: план, стены, мебель, двор, столкновения
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Builder, rng } from './kit.js';
+import { Builder, rng, tex } from './kit.js';
 
 export const F = .9;          // высота пола над землёй
 const H = 4.6;                // высота залов
@@ -9,6 +9,10 @@ const UP = 1.1;                // на столько выше стал глав
 export const F2 = F + 5.1;    // пол второго этажа
 const H2 = 4;                 // высота залов наверху
 const TOP = F + 8.2 + UP;     // верх стен снаружи
+export const FB = -3.8;       // пол подвала
+const HB = 3.6;
+const SKYH = 9.1;             // высота залов в два этажа
+const TER = F + 5.22;         // пол террас на крышах крыльев
 export const ROOMS = {
   hall: { name: 'Парадный холл', x0: -4.75, x1: 4.75, z0: 0, z1: 8, at: [0, 6.6, 0] },
   gallery: { name: 'Галерея', x0: -15, x1: -5.25, z0: -8, z1: 8, at: [-7, 5.4, .95] },
@@ -25,28 +29,52 @@ export const ROOMS = {
   ubed: { name: 'Спальня', x0: 5.25, x1: 15, z0: -8, z1: 8, lv: 1, at: [6.2, 4, -1.1] },
   uoval: { name: 'Жёлтая гостиная', cx: 0, cz: -6.5, a: 4.7, b: 6, lv: 1, at: [0, -1.5, 0] },
   balcony: { name: 'Балкон', lv: 1, at: [0, 9.6, 3.14] },
+  // западный и восточный корпуса, террасы над крыльями, подвал
+  ball: { name: 'Бальный зал', x0: -56, x1: -31, z0: -5, z1: 8, at: [-32.4, -2.5, 1.57] },
+  book: { name: 'Зал книги', x0: -56, x1: -40, z0: -18, z1: -5.5, at: [-41.2, -7, 1.15] },
+  wst: { name: 'Западная лестница', x0: -39.5, x1: -31, z0: -18, z1: -5.5, at: [-35.25, -6.4, 0], both: 1 },
+  pool: { name: 'Бассейн', x0: 31, x1: 56, z0: -5, z1: 8, at: [32.3, .7, -1.57] },
+  gym: { name: 'Паркур-зал', x0: 40, x1: 56, z0: -18, z1: -5.5, at: [41, -7, -1.1] },
+  est: { name: 'Восточная лестница', x0: 31, x1: 39.5, z0: -18, z1: -5.5, at: [35.25, -6.4, 0], both: 1 },
+  obs: { name: 'Звёздный зал', x0: -56, x1: -40, z0: -18, z1: -5.5, lv: 1, at: [-41.2, -7, 1.15] },
+  game: { name: 'Игровая', x0: 31, x1: 56, z0: -5, z1: 8, lv: 1, at: [35.25, -3.8, -2.4] },
+  terw: { name: 'Западная терраса', x0: -30.5, x1: -15.5, z0: -8.5, z1: 8.5, lv: 1, at: [-29.4, -7, -2.2] },
+  tere: { name: 'Восточная терраса', x0: 15.5, x1: 30.5, z0: -8.5, z1: 8.5, lv: 1, at: [29.4, -7, 2.2] },
+  tun: { name: 'Подземный ход', x0: -30.5, x1: 30.5, z0: -18, z1: -15, lv: -1, at: [-29.6, -16.6, -1.57] },
+  safe: { name: 'Сокровищница', x0: -30, x1: -15.75, z0: -14.5, z1: -3, lv: -1, at: [-23, -13.6, 3.14] },
+  sit: { name: 'Штаб', x0: -15.25, x1: -.25, z0: -14.5, z1: -3, lv: -1, at: [-7.5, -13.6, 3.14] },
+  club: { name: 'Диско-клуб', x0: .25, x1: 15.25, z0: -14.5, z1: -3, lv: -1, at: [8, -13.6, 3.14] },
+  gar: { name: 'Гараж', x0: 15.75, x1: 30, z0: -14.5, z1: -3, lv: -1, at: [23, -13.6, 3.14] },
 };
 export const YARD = { name: 'Двор', at: [0, 30, 0] };
 // места во дворе для большой карты
 export const SPOTS = { gate: { name: 'Ворота', at: [0, 68, 0] }, maze: { name: 'Лабиринт', at: [-40, -26.5, 0] }, pond: { name: 'Пруд', at: [27, -37, -1.2] }, rotunda: { name: 'Беседка', at: [0, -41, 0] } };
 const EST = { x0: -72, x1: 72, z0: -72, z1: 74 }; // ограда
 const inOval = (x, z) => (x / 4.7) ** 2 + ((z + 6.5) / 6) ** 2 < 1.04 && z < -.3;
+// лестницы: марш вверх вдоль западной стены (до xa), площадка за z1, марш вдоль восточной (от xb), верхняя площадка до z0.
+// down: посередине между ними марш в подвал
+const ST = { id: 'stairs', x0: -15, x1: -6.6, xa: -12.6, xb: -9, zn: -17, zs: -9, z0: -10.6, z1: -15, h: 2.55 };
+const SW = { id: 'wst', x0: -39.5, x1: -31, xa: -37.1, xb: -33.4, zn: -18, zs: -5.5, z0: -8.6, z1: -15.6, h: 2.55, down: 1 }, SE = { ...SW, id: 'est', x0: 31, x1: 39.5, xa: 33.4, xb: 37.1 };
+const STAIR = { stairs: ST, wst: SW, est: SE }; export const isStairs = id => !!STAIR[id];
+export const upperAt = (id, y, z) => +(y > F2 && z > STAIR[id].z0 - .2); // картина на стене лестницы: с какого этажа на неё смотреть
+const BASIN = { x0: 36, x1: 52.5, z0: -2.6, z1: 5.6, d: 1.35 }; export const inPool = (x, z, lv) => !lv && x > BASIN.x0 && x < BASIN.x1 && z > BASIN.z0 && z < BASIN.z1;
 export function roomAt(x, z, lv = 0) {
+  if (lv < 0) return x < -30.75 ? 'wst' : x > 30.75 ? 'est' : z < -14.75 ? 'tun' : x < -15.5 ? 'safe' : x < 0 ? 'sit' : x < 15.5 ? 'club' : 'gar';
+  { const a = Math.abs(x); if (a >= 30.5 && a < 56.25 && z > -18.25 && z < 8.25) return z < -5.25 ? (a < 39.75 ? (x < 0 ? 'wst' : 'est') : x < 0 ? (lv ? 'obs' : 'book') : 'gym') : x < 0 ? 'ball' : lv ? 'game' : 'pool'; if (lv && a > 15.25 && a < 30.75 && Math.abs(z) < 8.6) return x < 0 ? 'terw' : 'tere'; }
   if (z < -8.3 && z > -17.3) { if (x > -15.3 && x < -6.3) return 'stairs'; if (!lv && x > 6.3 && x < 15.3) return 'garden'; }
   if (inOval(x, z)) return lv ? 'uoval' : 'oval';
   if (lv) return z > 8.3 && z < 11.2 && Math.abs(x) < 5.7 ? 'balcony' : x < -5 ? 'ugal' : x > 5 ? 'ubed' : 'uhall';
-  if (Math.abs(x) < 30.3 && Math.abs(z) < 8.3) return x < -15.5 ? (z < 1.25 ? 'big' : 'cab') : x > 15.5 ? (z < -2 ? 'cinema' : 'dining') : x < -5 ? 'gallery' : x > 5 ? 'library' : 'hall';
+  if (Math.abs(x) < 30.5 && Math.abs(z) < 8.3) return x < -15.5 ? (z < 1.25 ? 'big' : 'cab') : x > 15.5 ? (z < -2 ? 'cinema' : 'dining') : x < -5 ? 'gallery' : x > 5 ? 'library' : 'hall';
   return 'yard';
 }
-// лестница: марш вверх вдоль западной стены, площадка, марш вдоль восточной, верхняя площадка над входом
-const ST = { xa: -12.6, xb: -9, z0: -10.6, z1: -15, h: 2.55 };
 export function groundAt(x, z, lv = 0) {
   const q = roomAt(x, z, lv);
-  if (q === 'stairs') {
-    if (z <= ST.z1) return F + ST.h; const k = (ST.z0 - z) / (ST.z0 - ST.z1);
-    if (z < ST.z0 && x < ST.xa) return F + ST.h * k; if (z < ST.z0 && x > ST.xb) return F + ST.h * (2 - k);
-    return lv && z >= ST.z0 ? F2 : F;
+  const t = STAIR[q]; if (t) {
+    if (z <= t.z1) return lv < 0 ? FB : F + t.h; if (z >= t.z0) return lv > 0 ? F2 : F; const k = (t.z0 - z) / (t.z0 - t.z1);
+    if (x < t.xa) return F + t.h * k; if (x > t.xb) return F + t.h * (2 - k); return t.down ? F + (FB - F) * k : F;
   }
+  if (lv < 0) return FB; if (q === 'terw' || q === 'tere') return TER; if (q === 'ball' && x < -51.5) return F + .4;
+  if (inPool(x, z, lv)) return F - BASIN.d * Math.min(1, (x - BASIN.x0) / 4, (BASIN.x1 - x) / .5 + .4);
   if (q !== 'yard') return lv ? F2 : F;
   if (Math.abs(x) < 6 && z >= 8 && z <= 12.5) return F;
   if (Math.abs(x) < 4 && z > 12.5 && z < 15.3) return F * (1 - (z - 12.5) / 2.8);
@@ -54,7 +82,7 @@ export function groundAt(x, z, lv = 0) {
   return 0;
 }
 // на каком этаже посетитель: меняется только на маршах
-export const levelAt = (x, z, lv) => roomAt(x, z, lv) !== 'stairs' || z <= ST.z1 || z >= ST.z0 ? lv : x > ST.xb ? 1 : 0;
+export function levelAt(x, z, lv) { const t = STAIR[roomAt(x, z, lv)]; if (!t) return lv; if (z >= t.z0) return lv < 0 ? 0 : lv; return z <= t.z1 ? lv : x > t.xb ? 1 : x < t.xa || !t.down ? 0 : -1; }
 
 // ---------- стены, на которые можно вешать ----------
 export const walls = [];
@@ -102,23 +130,26 @@ const seg = (x0, z0, x1, z1) => segs.push([x0, z0, x1, z1, lvl]);
 // h у препятствия: высота, на которой на нём стоят. Кто поднялся выше (feet), тот проходит над ним. Без h не перепрыгнуть
 const STEP = .06;
 export function topAt(x, z, lv = 0, ext = .3) { // верх мебели под ногами, 0: пол
-  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h < Infinity && h > t && (L === 2 || L === lv) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
-  for (const [x0, x1, z0, z1, L, h] of bx) if (h < Infinity && h > t && (L === 2 || L === lv) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
+  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h < Infinity && h > t && (L === lv || (L === 2 && lv >= 0)) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
+  for (const [x0, x1, z0, z1, L, h] of bx) if (h < Infinity && h > t && (L === lv || (L === 2 && lv >= 0)) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
 }
 export function supAt(x, z, lv, feet, ext = .3) { // то же, но только то, на что ноги уже поднялись
-  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h <= feet + STEP && h > t && (L === 2 || L === lv) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
-  for (const [x0, x1, z0, z1, L, h] of bx) if (h <= feet + STEP && h > t && (L === 2 || L === lv) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
+  let t = 0; for (const [cx, cz, r, L, h] of circ) if (h <= feet + STEP && h > t && (L === lv || (L === 2 && lv >= 0)) && Math.hypot(x - cx, z - cz) < r + ext) t = h;
+  for (const [x0, x1, z0, z1, L, h] of bx) if (h <= feet + STEP && h > t && (L === lv || (L === 2 && lv >= 0)) && x > x0 - ext && x < x1 + ext && z > z0 - ext && z < z1 + ext) t = h; return t;
 }
+export const TRAMP = [47.2, -8.6, 1.7, .5]; // батут: x, z, радиус, высота
+export const onTramp = (x, z, lv, h) => !lv && Math.abs(h - TRAMP[3]) < .1 && Math.hypot(x - TRAMP[0], z - TRAMP[1]) < TRAMP[2] + .3;
+export const capAt = room => ['gym', 'ball', 'terw', 'tere', 'yard'].includes(room) ? 6.4 : 1.3; // выше в прыжке не подняться: люстры и косяки
 export function collide(p, lv = 0, feet = 0, R = .32) {
   for (let it = 0; it < 3; it++) {
     for (const [ax, az, bx, bz, L] of segs) {
-      if (L !== 2 && L !== lv) continue; if (p.x < Math.min(ax, bx) - R || p.x > Math.max(ax, bx) + R || p.z < Math.min(az, bz) - R || p.z > Math.max(az, bz) + R) continue;
+      if (L === 2 ? lv < 0 : L !== lv) continue; if (p.x < Math.min(ax, bx) - R || p.x > Math.max(ax, bx) + R || p.z < Math.min(az, bz) - R || p.z > Math.max(az, bz) + R) continue;
       const dx = bx - ax, dz = bz - az; let t = ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz); t = Math.max(0, Math.min(1, t));
       const qx = p.x - ax - dx * t, qz = p.z - az - dz * t, l = Math.hypot(qx, qz); if (l < R && l > 1e-6) { p.x += qx / l * (R - l); p.z += qz / l * (R - l); }
     }
-    for (const [cx, cz, r, L, h] of circ) { if ((L !== 2 && L !== lv) || h <= feet + STEP) continue; const dx = p.x - cx, dz = p.z - cz, l = Math.hypot(dx, dz) || 1e-4; if (l < r + R) { p.x = cx + dx / l * (r + R); p.z = cz + dz / l * (r + R); } }
+    for (const [cx, cz, r, L, h] of circ) { if ((L === 2 ? lv < 0 : L !== lv) || h <= feet + STEP) continue; const dx = p.x - cx, dz = p.z - cz, l = Math.hypot(dx, dz) || 1e-4; if (l < r + R) { p.x = cx + dx / l * (r + R); p.z = cz + dz / l * (r + R); } }
     for (const [x0, x1, z0, z1, L, h] of bx) {
-      if ((L !== 2 && L !== lv) || h <= feet + STEP) continue;
+      if ((L === 2 ? lv < 0 : L !== lv) || h <= feet + STEP) continue;
       const a = p.x - (x0 - R), b = (x1 + R) - p.x, c = p.z - (z0 - R), d = (z1 + R) - p.z;
       if (a > 0 && b > 0 && c > 0 && d > 0) { const m = Math.min(a, b, c, d); if (m === a) p.x = x0 - R; else if (m === b) p.x = x1 + R; else if (m === c) p.z = z0 - R; else p.z = z1 + R; }
     }
@@ -130,18 +161,21 @@ export function collide(p, lv = 0, feet = 0, R = .32) {
 export const seats = [];
 const seat = (x, z, yaw, h, out) => { const o = out || [x - Math.sin(yaw || 0) * .85, z - Math.cos(yaw || 0) * .85]; seats.push({ x, z, yaw, h, out: o, lv: lvl }); };
 // где стоят лампы: одновременно горят пять ближайших к посетителю
-export const LAMPS = [[-10.8, -13, 16, 2], [10.8, -13, 9, 0], [-10.1, -3.4, 9, 1], [-10.1, 3.4, 9, 1], [0, 4, 7, 1], [0, -5.4, 7, 1], [10.1, 0, 11, 1], [0, 4, 8], [0, -5.4, 7], [10.1, 0, 13], [-10.1, -3.4, 10], [-10.1, 3.4, 10], [-19.6, -3.5, 8], [-26.4, -3.5, 8], [-23, 4.75, 9], [19.6, 3.1, 8], [26.4, 3.1, 8], [23, -5.1, 4]];
+export const LAMPS = [[-48, 1.5, 26, 0, F + 5], [-37, 1.5, 24, 0, F + 5], [-48, -11.7, 11, 0], [-35.25, -12, 16, 2], [35.25, -12, 16, 2], [-48, -11.7, 5, 1], [38, 1.5, 10, 0], [49, 1.5, 10, 0], [44.5, -12, 22, 0, F + 5.5], [52, -12, 18, 0, F + 5.5], [38, 1.5, 9, 1], [49, 1.5, 9, 1],
+  [-26, -16.5, 7, -1], [-15.5, -16.5, 7, -1], [-5, -16.5, 7, -1], [5, -16.5, 7, -1], [15.5, -16.5, 7, -1], [26, -16.5, 7, -1], [-23, -9, 14, -1], [-7.5, -8.5, 10, -1], [8, -8.5, 6, -1], [23, -8.5, 12, -1], [-35.25, -16.8, 8, -1], [35.25, -16.8, 8, -1],
+  [-10.8, -13, 16, 2], [10.8, -13, 9, 0], [-10.1, -3.4, 9, 1], [-10.1, 3.4, 9, 1], [0, 4, 7, 1], [0, -5.4, 7, 1], [10.1, 0, 11, 1], [0, 4, 8], [0, -5.4, 7], [10.1, 0, 13], [-10.1, -3.4, 10], [-10.1, 3.4, 10], [-19.6, -3.5, 8], [-26.4, -3.5, 8], [-23, 4.75, 9], [19.6, 3.1, 8], [26.4, 3.1, 8], [23, -5.1, 4]];
 // какие части дома рисовать, стоя в этой комнате: остальных отсюда не видно. ext (фасады) рисуется всегда
-const ZONE = { hall: 'low', oval: 'low', gallery: 'low', library: 'low', big: 'w', cab: 'w', dining: 'e', cinema: 'e', stairs: 'st', garden: 'gd', ugal: 'up', uhall: 'up', ubed: 'up', uoval: 'up' };
-const SEES = { yard: 'low w e st gd up front rear', balcony: 'up front', hall: 'low w e front rear', oval: 'low rear', gallery: 'low w st front', library: 'low e gd front', big: 'w low front', cab: 'w low front', dining: 'e low front', cinema: 'e low', garden: 'gd low rear', stairs: 'st low up rear', ugal: 'up st front', uhall: 'up front rear', ubed: 'up front', uoval: 'up rear' };
+const ZONE = { hall: 'low', oval: 'low', gallery: 'low', library: 'low', big: 'w', cab: 'w', dining: 'e', cinema: 'e', stairs: 'st', garden: 'gd', ugal: 'up', uhall: 'up', ubed: 'up', uoval: 'up', ball: 'pw', book: 'pw', wst: 'sw', obs: 'ob', pool: 'pe', gym: 'pe', est: 'se', game: 'gm', terw: 'ter', tere: 'ter', tun: 'dn', safe: 'dn', sit: 'dn', club: 'dn', gar: 'dn' };
+const SEES = { yard: 'low w e st gd up front rear pw pe sw se ob gm ter', ball: 'pw sw w front', book: 'pw sw rear', wst: 'sw pw ob ter dn', obs: 'ob sw rear', pool: 'pe se e front', gym: 'pe se rear', est: 'se pe gm ter dn', game: 'gm se front', terw: 'ter up sw front rear', tere: 'ter up se front rear', tun: 'dn sw se', safe: 'dn', sit: 'dn', club: 'dn', gar: 'dn', balcony: 'up front', hall: 'low w e front rear', oval: 'low rear', gallery: 'low w st front', library: 'low e gd front', big: 'w low front pw', cab: 'w low front', dining: 'e low front pe', cinema: 'e low', garden: 'gd low rear', stairs: 'st low up rear', ugal: 'up st front ter', uhall: 'up front rear', ubed: 'up front ter', uoval: 'up rear' };
 export const zoneOf = room => ZONE[room]; export const seesFrom = room => SEES[room].split(' ');
 
 // ---------- построение ----------
 export function buildHouse(scene, M) {
   let Y = F, Q = H; // пол и высота этажа, который сейчас строим
-  const Z_ = {}; for (const k of ['ext', 'low', 'w', 'e', 'st', 'gd', 'up', 'front', 'rear']) Z_[k] = new Builder(M);
+  const Z_ = {}; for (const k of ['ext', 'low', 'w', 'e', 'st', 'gd', 'up', 'front', 'rear', 'pw', 'pe', 'sw', 'se', 'ob', 'gm', 'ter', 'dn']) Z_[k] = new Builder(M);
   let B = Z_.low; const west = Z_.w, east = Z_.e, r = rng(21), WTOP = F + 5.2;
   const floor2 = on => { Y = on ? F2 : F; Q = on ? H2 : H; lvl = on ? 1 : 0; };
+  const cellar = on => { Y = on ? FB : F; Q = on ? HB : H; lvl = on ? -1 : 0; };
 
   // поверхность стены с вырезанными проёмами
   function surface(mat, wall, y0, y1, open, off = 0, flip = false, u0 = 0, u1 = wall.L, vBase = y0) {
@@ -235,8 +269,8 @@ export function buildHouse(scene, M) {
   oval.open.push({ u0: 0, u1: .96, ...DOOR }, { u0: oval.L - .96, u1: oval.L, ...DOOR });
   const ovalWins = [mid - 2.35, mid, mid + 2.35]; for (const u of ovalWins) oval.open.push({ u0: u - .62, u1: u + .62, ...OW });
 
-  const big = rect('big', [['e', -4.8, 1.9, DOOR], ['s', -23, 1.9, DOOR]]), cab = rect('cab', [['n', -23, 1.9, DOOR], ...[-19, -23, -27].map(x => ['s', x, 1.4, WIN])]);
-  const din = rect('dining', [['w', .05, 1.9, DOOR], ['n', 18.6, 1.9, DOOR], ...[19, 23, 27].map(x => ['s', x, 1.4, WIN])]), cin = rect('cinema', [['s', 18.6, 1.9, DOOR]]);
+  const big = rect('big', [['w', -2.5, 1.9, DOOR], ['e', -4.8, 1.9, DOOR], ['s', -23, 1.9, DOOR]]), cab = rect('cab', [['n', -23, 1.9, DOOR], ...[-19, -23, -27].map(x => ['s', x, 1.4, WIN])]);
+  const din = rect('dining', [['e', .7, 1.9, DOOR], ['w', .05, 1.9, DOOR], ['n', 18.6, 1.9, DOOR], ...[19, 23, 27].map(x => ['s', x, 1.4, WIN])]), cin = rect('cinema', [['s', 18.6, 1.9, DOOR]]);
   B = west; for (const w of Object.values(big)) finishWall(w, M.wallBig); for (const w of Object.values(cab)) finishWall(w, M.wallCab, M.wood);
   B = east; for (const w of Object.values(din)) finishWall(w, M.wallDining); for (const w of Object.values(cin)) finishWall(w, M.wallCinema, M.wood);
   B = Z_.low;
@@ -248,9 +282,27 @@ export function buildHouse(scene, M) {
   B = Z_.st; Q = 9.1; const st = rect('stairs', [['s', -13.85, 1.5, DOOR], ['s', -7.7, 1.5, { v0: 5.1, v1: 8.1 }], ['n', -10.8, 2.2, { v0: 3.7, v1: 7.9 }]]); for (const w of Object.values(st)) finishWall(w, M.wallHall); Q = H;
   B = Z_.gd; const GW = { v0: .5, v1: 4 }, gd = rect('garden', [['s', 13.4, 1.5, DOOR], ...[8.3, 10.8, 13.3].map(x => ['n', x, 1.8, GW]), ...[-11.2, -14.7].flatMap(z => [['e', z, 2, GW], ['w', z, 2, GW]])]); for (const w of Object.values(gd)) finishWall(w, M.wallGarden);
   floor2(true); B = Z_.up; const W2 = { v0: .8, v1: 3 };
-  const uh = rect('uhall', [['s', 0, 1.6, DOOR], ['s', -3.3, 1.1, W2], ['s', 3.3, 1.1, W2], ['w', 4, 1.9, DOOR], ['e', 4, 1.9, DOOR], ['n', 0, 1.9, DOOR]]), ug = rect('ugal', [['s', -12.3, 1.3, W2], ['s', -7.9, 1.3, W2], ['e', 4, 1.9, DOOR], ['n', -7.7, 1.5, DOOR]]), bed = rect('ubed', [['s', 12.3, 1.3, W2], ['s', 7.9, 1.3, W2], ['w', 4, 1.9, DOOR]]);
+  const uh = rect('uhall', [['s', 0, 1.6, DOOR], ['s', -3.3, 1.1, W2], ['s', 3.3, 1.1, W2], ['w', 4, 1.9, DOOR], ['e', 4, 1.9, DOOR], ['n', 0, 1.9, DOOR]]), ug = rect('ugal', [['w', -6, 1.5, DOOR], ['s', -12.3, 1.3, W2], ['s', -7.9, 1.3, W2], ['e', 4, 1.9, DOOR], ['n', -7.7, 1.5, DOOR]]), bed = rect('ubed', [['e', 2, 1.5, DOOR], ['s', 12.3, 1.3, W2], ['s', 7.9, 1.3, W2], ['w', 4, 1.9, DOOR]]);
   const uoval = new OvalWall('uoval', 'uoval', O.cx, O.cz, O.a, O.b, Q, Y, 1); walls.push(uoval); uoval.open.push({ u0: 0, u1: .96, ...DOOR }, { u0: oval.L - .96, u1: oval.L, ...DOOR }); for (const u of ovalWins) uoval.open.push({ u0: u - .62, u1: u + .62, v0: .5, v1: 3 });
   for (const w of Object.values(uh)) finishWall(w, M.wallHall); for (const w of Object.values(ug)) finishWall(w, M.wallUp); for (const w of Object.values(bed)) finishWall(w, M.wallBed); finishWall(uoval, M.wallYellow);
+  floor2(false);
+  // ---- западный и восточный корпуса, подвал: стены ----
+  const TALL = { v0: .8, v1: 7.4 }, UD = { v0: 5.1, v1: 8.1 }, LAND = { v0: 3.7, v1: 7.9 }, HIGH = { v0: 3.6, v1: 7.4 }, VIT = { v0: .5, v1: 4 };
+  const WX = [-53, -48.5, -44, -39.5, -35], EX = WX.map(x => -x), W3 = (side, cs, w, k) => cs.map(c => [side, c, w, k]);
+  Q = SKYH;
+  const ball = rect('ball', [['e', -2.5, 1.9, DOOR], ['n', -35.25, 1.9, DOOR], ['n', -46.5, 1.9, DOOR], ...W3('s', WX, 1.7, TALL), ...W3('w', [-2, 5], 1.7, TALL)]);
+  const gym = rect('gym', [['w', -7, 1.6, DOOR], ['s', 53, 1.9, DOOR], ...W3('n', [44, 52], 1.7, HIGH), ...W3('e', [-14.5, -9.5], 1.7, HIGH)]);
+  const wst = rect('wst', [['s', -35.25, 1.9, DOOR], ['w', -7, 1.6, DOOR], ['w', -7, 1.6, UD], ['e', -7, 1.6, UD], ['n', -35.25, 2.2, LAND]]), est = rect('est', [['s', 35.25, 1.9, DOOR], ['e', -7, 1.6, DOOR], ['s', 35.25, 1.9, UD], ['w', -7, 1.6, UD], ['n', 35.25, 2.2, LAND]]);
+  Q = H;
+  const book = rect('book', [['e', -7, 1.6, DOOR], ['s', -46.5, 1.9, DOOR], ...W3('n', [-52, -44], 1.4, WIN), ...W3('w', [-14.5, -9.5], 1.4, WIN)]);
+  const pool = rect('pool', [['w', .7, 1.9, DOOR], ['n', 35.25, 1.9, DOOR], ['n', 53, 1.9, DOOR], ...W3('s', EX, 2.2, VIT), ...W3('e', [-2, 5], 2.2, VIT)]);
+  floor2(true);
+  const obs = rect('obs', [['e', -7, 1.6, DOOR]]), game = rect('game', [['n', 35.25, 1.9, DOOR], ...W3('s', EX, 1.4, W2), ...W3('e', [-2, 5], 1.4, W2)]);
+  cellar(true); const ROOMSD = { safe: -23, sit: -7.5, club: 8, gar: 23 };
+  const tun = rect('tun', [['w', -16.8, 1.9, DOOR], ['e', -16.8, 1.9, DOOR], ...W3('s', Object.values(ROOMSD), 1.9, DOOR)]), safe = rect('safe', [['n', -23, 1.9, DOOR]]), sit = rect('sit', [['n', -7.5, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), club = rect('club', [['n', 8, 1.9, DOOR], ['w', -9, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), gar = rect('gar', [['n', 23, 1.9, DOOR], ['w', -9, 1.9, DOOR]]);
+  const fin = (o, z, mat, w) => { B = z; for (const W of Object.values(o)) finishWall(W, mat, w); };
+  fin(tun, Z_.dn, M.wallTun); fin(safe, Z_.dn, M.wallSafe, M.wood); fin(sit, Z_.dn, M.wallSit, M.wood); fin(club, Z_.dn, M.wallClub, M.dark); fin(gar, Z_.dn, M.concrete); cellar(false);
+  Q = SKYH; fin(ball, Z_.pw, M.wallBall); fin(gym, Z_.pe, M.wallGym, M.wood); fin(wst, Z_.sw, M.wallHall); fin(est, Z_.se, M.wallHall); Q = H; fin(book, Z_.pw, M.wallBook, M.wood); fin(pool, Z_.pe, M.wallPool); floor2(true); fin(obs, Z_.ob, M.wallNight, M.navy); fin(game, Z_.gm, M.wallGame, M.wood);
   floor2(false); B = Z_.low;
   for (const w of walls) { // место, занятое портьерами и наличниками
     for (const o of w.open) w.block.push({ u0: o.u0 - (o.v0 > .1 && w.room !== 'hall' ? .5 : .3), u1: o.u1 + (o.v0 > .1 && w.room !== 'hall' ? .5 : .3), v0: o.v0 - .2, v1: o.v1 + .45 });
@@ -278,6 +330,44 @@ export function buildHouse(scene, M) {
     for (const u of ovalWins) { const p = uoval.at(u), ry = Math.atan2(p.nx, p.nz); portal(p.x - p.nx * .22, p.z - p.nz * .22, ry, 1.24, .5, 3, .56); sash(p.x - p.nx * .24, p.z - p.nz * .24, ry, 1.24, .5, 3, 2, 3); curtains(p.x + p.nx * .16, p.z + p.nz * .16, ry, 1.24, 3, M.curtain); }
     floor2(false); B = Z_.st; portal(-10.8, -17.25, 0, 2.2, 3.7, 7.9, .58); sash(-10.8, -17.3, 0, 2.2, 3.7, 7.9, 3, 5);
     B = Z_.gd; for (const x of [8.3, 10.8, 13.3]) { portal(x, -17.25, 0, 1.8, .5, 4, .58); sash(x, -17.3, 0, 1.8, .5, 4, 2, 4); } for (const z of [-11.2, -14.7]) for (const x of [6.35, 15.25]) { portal(x, z, Math.PI / 2, 2, .5, 4, .58); sash(x, z, Math.PI / 2, 2, .5, 4, 2, 4); } B = Z_.low;
+  }
+  { // проёмы корпусов и подвала. door: середина толщины стены, ось (x: стена вдоль x, z: вдоль z), ширина, толщина, этаж
+    const door = (z_, x, z, axis, w, t, lv = 0, y = Y) => {
+      B = z_; const y0 = Y; Y = y; lvl = lv; const k = axis === 'x'; portal(x, z, k ? 0 : Math.PI / 2, w, 0, 3, t + .1); k ? B.floor(M.stone, x - w / 2, x + w / 2, z - t / 2, z + t / 2, Y) : B.floor(M.stone, x - t / 2, x + t / 2, z - w / 2, z + w / 2, Y);
+      for (const q of [-w / 2, w / 2]) k ? seg(x + q, z - t / 2, x + q, z + t / 2) : seg(x - t / 2, z + q, x + t / 2, z + q); Y = y0; lvl = 0; };
+    door(Z_.pw, -30.5, -2.5, 'z', 1.9, 1); door(Z_.pe, 30.5, .7, 'z', 1.9, 1); door(Z_.sw, -35.25, -5.25, 'x', 1.9, .5); door(Z_.se, 35.25, -5.25, 'x', 1.9, .5); door(Z_.sw, -39.75, -7, 'z', 1.6, .5); door(Z_.se, 39.75, -7, 'z', 1.6, .5); door(Z_.pw, -46.5, -5.25, 'x', 1.9, .5); door(Z_.pe, 53, -5.25, 'x', 1.9, .5);
+    door(Z_.sw, -39.75, -7, 'z', 1.6, .5, 1, F2); door(Z_.se, 35.25, -5.25, 'x', 1.9, .5, 1, F2); door(Z_.sw, -30.75, -7, 'z', 1.6, .5, 1, F2 + .06); door(Z_.se, 30.75, -7, 'z', 1.6, .5, 1, F2 + .06); door(Z_.up, -15.25, -6, 'z', 1.5, .5, 1, F2 + .06); door(Z_.up, 15.25, 2, 'z', 1.5, .5, 1, F2 + .06);
+    for (const x of Object.values(ROOMSD)) door(Z_.dn, x, -14.75, 'x', 1.9, .5, -1, FB); door(Z_.dn, -30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 0, -9, 'z', 1.9, .5, -1, FB); door(Z_.dn, 15.5, -9, 'z', 1.9, .5, -1, FB);
+    // окна: сторона корпуса, место, ширина, от и до, шторы
+    const win = (z_, side, c, w, k, nx, ny, cur, y = F) => { B = z_; const y0 = Y; Y = y; const W = side === 's' || side === 'n', a = side === 's' ? 8.25 : side === 'n' ? -18.25 : side === 'w' ? -56.25 : 56.25, o = side === 's' || side === 'e' ? .05 : -.05, ry = W ? 0 : Math.PI / 2;
+      W ? portal(c, a, ry, w, k.v0, k.v1, .58) : portal(a, c, ry, w, k.v0, k.v1, .58); W ? sash(c, a + o, ry, w, k.v0, k.v1, nx, ny) : sash(a + o, c, ry, w, k.v0, k.v1, nx, ny); if (cur) W ? curtains(c, a - Math.sign(o) * .39, ry, w, k.v1, cur) : curtains(a - Math.sign(o) * .39, c, ry, w, k.v1, cur); Y = y0; };
+    for (const x of WX) win(Z_.pw, 's', x, 1.7, TALL, 2, 7, M.curtainRed); for (const z of [-2, 5]) win(Z_.pw, 'w', z, 1.7, TALL, 2, 7, M.curtainRed); for (const x of [-52, -44]) win(Z_.pw, 'n', x, 1.4, WIN, 2, 4, M.curtain); for (const z of [-14.5, -9.5]) win(Z_.pw, 'w', z, 1.4, WIN, 2, 4, M.curtain);
+    for (const x of EX) { win(Z_.pe, 's', x, 2.2, VIT, 3, 3); win(Z_.gm, 's', x, 1.4, W2, 2, 3, M.curtainBlue, F2); } for (const z of [-2, 5]) { win(Z_.pe, 'e', z, 2.2, VIT, 3, 3); win(Z_.gm, 'e', z, 1.4, W2, 2, 3, M.curtainBlue, F2); }
+    for (const x of [44, 52]) win(Z_.pe, 'n', x, 1.7, HIGH, 2, 4); for (const z of [-14.5, -9.5]) win(Z_.pe, 'e', z, 1.7, HIGH, 2, 4); win(Z_.sw, 'n', -35.25, 2.2, LAND, 3, 5); win(Z_.se, 'n', 35.25, 2.2, LAND, 3, 5);
+    // полы и потолки
+    const fl = (z_, id, mat, y, h, top = M.ceil) => { const q = ROOMS[id]; B = z_; if (mat) B.floor(mat, q.x0, q.x1, q.z0, q.z1, y); if (h) B.floor(top, q.x0, q.x1, q.z0, q.z1, y + h, false); };
+    fl(Z_.pw, 'ball', M.parquet, F, SKYH); fl(Z_.pw, 'book', M.parquet, F, H); fl(Z_.pe, 'gym', M.parquet, F, SKYH); fl(Z_.pe, 'pool', null, F, H); fl(Z_.ob, 'obs', M.carpetDark, F2, H2, M.stars); fl(Z_.gm, 'game', M.parquet, F2, H2); fl(Z_.sw, 'wst', null, F, SKYH); fl(Z_.se, 'est', null, F, SKYH);
+    fl(Z_.dn, 'tun', M.marble, FB, HB); fl(Z_.dn, 'safe', M.stone, FB, HB); fl(Z_.dn, 'sit', M.carpetDark, FB, HB); fl(Z_.dn, 'club', M.dark, FB, HB, M.dark); fl(Z_.dn, 'gar', M.concrete, FB, HB, M.concrete);
+    { const q = ROOMS.pool, b = BASIN; B = Z_.pe; for (const [x0, x1, z0, z1] of [[q.x0, b.x0, q.z0, q.z1], [b.x1, q.x1, q.z0, q.z1], [b.x0, b.x1, q.z0, b.z0], [b.x0, b.x1, b.z1, q.z1]]) B.floor(M.tile, x0, x1, z0, z1, F);
+      const d = F - b.d, xs = b.x0 + 4; B.quad(M.azure, [[b.x0, F, b.z1], [xs, d, b.z1], [xs, d, b.z0], [b.x0, F, b.z0]], [[0, 0], [4, 0], [4, 8], [0, 8]]); B.floor(M.azure, xs, b.x1, b.z0, b.z1, d);
+      for (const [A, C] of [[[b.x0, b.z0], [b.x1, b.z0]], [[b.x1, b.z0], [b.x1, b.z1]], [[b.x1, b.z1], [b.x0, b.z1]]]) surface(M.azure, new FlatWall('x', 'x', A, C, 1), d, F, []);
+      for (const z of [b.z0 - .15, b.z1 + .15]) B.slab(M.trim, (b.x0 + b.x1) / 2, F, z, b.x1 - b.x0 + .6, .03, .3); B.slab(M.trim, b.x1 + .15, F, 1.5, .3, .03, b.z1 - b.z0); for (const z of [-.5, 1.5, 3.5]) B.floor(M.navy, xs, b.x1, z - .1, z + .1, d + .01); B.floor(M.pool, b.x0 + .3, b.x1, b.z0, b.z1, F - .12); }
+  }
+  // лестницы корпусов: два марша вверх, между ними марш в подвал
+  function stairwell(t, z_, side) {
+    B = z_; const n = 15, dz = (t.z0 - t.z1) / n, dh = t.h / n, w = t.xa - t.x0, xw = t.x0 + w / 2, xe = t.x1 - w / 2, cx = (t.x0 + t.x1) / 2, m = t.xb - t.xa;
+    for (let i = 0; i < n; i++) { const z = t.z0 - dz * (i + .5), h1 = dh * (i + 1), h2 = t.h + dh * (n - i), dd = dz + .001; B.slab(M.trim, xw, F, z, w, h1, dd); B.slab(M.red, xw, F + h1, z, 1.5, .012, dd); B.slab(M.trim, xe, F, z, w, h2, dd); B.slab(M.red, xe, F + h2, z, 1.5, .012, dd); }
+    const N = 26, ez = (t.z0 - t.z1) / N, eh = (F - FB) / N; for (let i = 0; i < N; i++) { const z = t.z0 - ez * (i + .5), y = F - eh * (i + 1); B.slab(M.stone, cx, y - .3, z, m, .3, ez + .001); B.slab(M.red, cx, y, z, 1.7, .012, ez + .001); }
+    B.floor(M.marble, t.x0, t.x1, t.z0, t.zs, F); B.box(M.trim, cx, F + t.h - .16, (t.zn + t.z1) / 2, t.x1 - t.x0, .3, t.z1 - t.zn); B.floor(M.stone, t.x0, t.x1, t.zn, t.z1, F + t.h); B.box(M.trim, cx, F2 - .13, (t.z0 + t.zs) / 2, t.x1 - t.x0, .24, t.zs - t.z0); B.floor(M.stone, t.x0, t.x1, t.z0, t.zs, F2);
+    // подвальная часть: пол и стены до уровня первого этажа
+    B.floor(M.marble, t.x0, t.x1, t.zn, t.z1, FB); const P = (A, C, op = []) => surface(M.wallTun, new FlatWall('x', 'x', A, C, 1), FB, F, op), D = [{ u0: 0, u1: 0, v0: FB, v1: FB + 3 }];
+    const du = (z, z0) => { D[0].u0 = Math.abs(z - z0) - .95; D[0].u1 = D[0].u0 + 1.9; return D; };
+    P([t.x0, t.zn], [t.x1, t.zn]); P([t.x0, t.z1], [t.x0, t.zn], side > 0 ? du(-16.8, t.z1) : []); P([t.x1, t.zn], [t.x1, t.z1], side < 0 ? du(-16.8, t.zn) : []); P([t.xa, t.z1], [t.x0, t.z1]); P([t.x1, t.z1], [t.xb, t.z1]); P([t.xa, t.z0], [t.xa, t.z1]); P([t.xb, t.z1], [t.xb, t.z0]);
+    const h = F + t.h; rail([t.xa, F, t.z0], [t.xa, h, t.z1]); rail([t.xa, h, t.z1], [t.xb, h, t.z1]); rail([t.xb, h, t.z1], [t.xb, F2, t.z0]); rail([t.xb, F2, t.z0], [t.x0, F2, t.z0]);
+    lvl = 2; seg(t.xa, t.z0, t.xa, t.z1); seg(t.xb, t.z0, t.xb, t.z1); seg(t.xa, t.z1, t.xb, t.z1); lvl = 0; seg(t.xb, t.z0, t.x1, t.z0); lvl = 1; seg(t.x0, t.z0, t.xb, t.z0);
+    lvl = -1; seg(t.xa, t.z0, t.xa, t.z1); seg(t.xb, t.z0, t.xb, t.z1); seg(t.x0, t.z1, t.xa, t.z1); seg(t.xb, t.z1, t.x1, t.z1); seg(t.x0, t.zn, t.x1, t.zn); for (const x of [t.x0, t.x1]) if ((x === t.x0) === (side > 0)) { seg(x, t.zn, x, -17.75); seg(x, -15.85, x, t.z1); } else seg(x, t.zn, x, t.z1); lvl = 0;
+    const W = side < 0 ? wst : est, no = (w, a, b, v0, v1) => { const p = w === W.n || w === W.s ? [w.uOf(a, w.A[1]), w.uOf(b, w.A[1])] : [w.uOf(w.A[0], a), w.uOf(w.A[0], b)]; w.block.push({ u0: Math.min(...p), u1: Math.max(...p), v0, v1 }); };
+    no(W.n, t.x0, t.x1, 0, t.h + .06); for (let i = 0; i < n; i++) { const z = t.z0 - dz * i; no(W.w, z, z - dz, 0, dh * (i + 1) + .06); no(W.e, z, z - dz, 0, t.h + dh * (n - i) + .06); } for (const w of [W.w, W.e]) { no(w, t.zn, t.z1, 0, t.h + .06); no(w, t.z0, t.zs, 4.8, 5.2); } no(W.s, t.x0, t.x1, 4.8, 5.2);
   }
   // створки входной двери
   for (const k of [-1, 1]) { B.slab(M.wood, k * 1.02, Y, 7.45, .07, 3.05, .95); B.ball(M.gold, k * .95, Y + 1.1, 7.1, .05, 8); }
@@ -400,8 +490,8 @@ export function buildHouse(scene, M) {
     shadow(10.1, -.6, 2.8, 1.8); B.slab(M.wood, 10.1, Y + .73, -.6, 2.1, .06, 1.05); legs(M.wood, 10.1, -.6, 1.95, .92, .73, .09); solid(10.1, -.6, 2.1, 1.05, .79);
     B.slab(M.navy, 9.6, Y + .79, -.6, .26, .06, .34, .3); B.slab(M.red, 9.62, Y + .85, -.6, .24, .05, .32, .1); B.slab(M.paper, 10.2, Y + .79, -.55, .42, .02, .3, -.1); B.cyl(M.gold, 10.9, Y + .79, -.6, .09, .02, .3, 12); B.cyl(M.green, 10.9, Y + 1.08, -.6, .19, .1, .16, 16);
     B.cyl(M.wood, 7.4, Y, -4.9, .26, .05, .5, 12); { const t = new T.TorusGeometry(.42, .025, 6, 32); t.rotateX(Math.PI / 2); B.add(M.wood, t, 7.4, Y + .86, -4.9); } for (const k of [0, 1, 2]) B.cyl(M.wood, 7.4 + Math.cos(k * 2.09) * .4, Y, -4.9 + Math.sin(k * 2.09) * .4, .02, .02, .86, 6); B.ball(M.globe, 7.4, Y + .88, -4.9, .36, 26); shadow(7.4, -4.9, 1.3, 1.3); circles.push([7.4, -4.9, .44]); }
-  { const im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), books.length), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
-    books.forEach((b, i) => { e.set(0, b[6], 0); m.compose(new T.Vector3(b[0], b[1], b[2]), q.setFromEuler(e), new T.Vector3(b[3], b[4], b[5])); im.setMatrixAt(i, m); im.setColorAt(i, c.set(b[7])); }); im.computeBoundingSphere(); books3d = im; }
+  const shelf = books => { const im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), books.length), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
+    books.forEach((b, i) => { e.set(0, b[6], 0); m.compose(new T.Vector3(b[0], b[1], b[2]), q.setFromEuler(e), new T.Vector3(b[3], b[4], b[5])); im.setMatrixAt(i, m); im.setColorAt(i, c.set(b[7])); }); im.computeBoundingSphere(); return im; }; books3d = shelf(books); books.length = 0;
 
   // ---- верх: лестница, сад, залы ----
   const tb = (x, z, w, d, h = .72, mat = M.wood) => { shadow(x, z, w + .6, d + .6); B.slab(mat, x, Y + h - .05, z, w, .05, d); legs(mat, x, z, w - .1, d - .1, h - .05); solid(x, z, w, d, h); };
@@ -458,11 +548,11 @@ export function buildHouse(scene, M) {
     strip(M.trim, w, F - .06, .14, .1, op.filter(o => o.v0 <= F + .01), 0); if (top === TOP) strip(M.trim, w, F + 4.55, .16, .1, [], 0); strip(M.trim, w, top - .75, .2, .16, [], 0); strip(M.trim, w, top - .3, .16, .42, [], 0); strip(M.trim, w, top - .14, .16, .62, [], 0);
     for (let u = .3; u < w.L; u += .52) { const p = w.at(u); B.box(M.trim, p.x + p.nx * .2, top - .39, p.z + p.nz * .2, .2, .16, .26, Math.atan2(p.nx, p.nz)); } return w; };
   const fw = [[0, 2, 0, 3.1], ...[-12.3, -7.9, 7.9, 12.3].map(x => [x, 1.4, WIN.v0, WIN.v1]), [-3.3, 1.1, WIN.v0, WIN.v1], [3.3, 1.1, WIN.v0, WIN.v1], [0, 1.6, 5.1, 8.1], ...[-12.3, -7.9, 7.9, 12.3].map(x => [x, 1.3, 5.9, 8.1]), [-3.3, 1.1, 5.9, 8.1], [3.3, 1.1, 5.9, 8.1]];
-  ext([-X, Z], [X, Z], fw); ext([X, Z], [X, ZB], [[.05, 1.9, 0, 3]]); ext([-X, ZB], [-X, Z], [[-4.8, 1.9, 0, 3]]);
+  ext([-X, Z], [X, Z], fw); ext([X, Z], [X, ZB], [[.05, 1.9, 0, 3], [2, 1.5, 5.1, 8.1]]); ext([-X, ZB], [-X, Z], [[-4.8, 1.9, 0, 3], [-6, 1.5, 5.1, 8.1]]);
   // крылья
-  for (const k of [-1, 1]) { const E = k * 30.5, w = [19, 23, 27].map(x => [k * x, 1.4, WIN.v0, WIN.v1]); k > 0 ? ext([X, Z], [E, Z], w, WTOP) : ext([E, Z], [-X, Z], w, WTOP); k > 0 ? ext([E, Z], [E, ZB], [], WTOP) : ext([E, ZB], [E, Z], [], WTOP); k > 0 ? ext([E, ZB], [X, ZB], [], WTOP) : ext([-X, ZB], [E, ZB], [], WTOP);
-    B.floor(M.roof, Math.min(k * X, E), Math.max(k * X, E), ZB, Z, WTOP + .02); for (const z of [Z - .15, ZB + .15]) { B.box(M.trim, k * 23, WTOP + .3, z, 15, .5, .24); B.box(M.trim, k * 23, WTOP + .58, z, 15.1, .1, .36); } B.box(M.trim, E - k * .15, WTOP + .3, 0, .24, .5, 16.8); B.box(M.trim, E - k * .15, WTOP + .58, 0, .36, .1, 17);
-    for (const x of [19, 23, 27]) fakeWindow(k * x, F + WIN.v0, ZB - .02, Math.PI, 1.4, 2.7); for (const z of [-5.5, 0, 5.5]) fakeWindow(E + k * .02, F + WIN.v0, z, k * Math.PI / 2, 1.4, 2.7); seg(k * X, Z, E, Z); seg(E, Z, E, ZB); seg(E, ZB, k * X, ZB);
+  for (const k of [-1, 1]) { const E = k * 30.5, w = [19, 23, 27].map(x => [k * x, 1.4, WIN.v0, WIN.v1]); k > 0 ? ext([X, Z], [E, Z], w, WTOP) : ext([E, Z], [-X, Z], w, WTOP); k > 0 ? ext([E, ZB], [X, ZB], [], WTOP) : ext([-X, ZB], [E, ZB], [], WTOP);
+    B.floor(M.roof, Math.min(k * X, E), Math.max(k * X, E), ZB, Z, WTOP + .02); for (const z of [Z - .15, ZB + .15]) { B.box(M.trim, k * 23, WTOP + .1, z, 15, .2, .3); B.box(M.trim, k * 23, WTOP + .98, z, 15, .1, .34); for (let i = 0; i <= 30; i++) i % 6 ? B.cyl(M.trim, k * (15.6 + i * .493), WTOP + .2, z, .07, .05, .74, 6) : B.slab(M.trim, k * (15.6 + i * .493), WTOP + .2, z, .3, .74, .3); }
+    for (const x of [19, 23, 27]) fakeWindow(k * x, F + WIN.v0, ZB - .02, Math.PI, 1.4, 2.7); seg(k * X, Z, E, Z); seg(E, ZB, k * X, ZB);
     B.slab(M.hedge, k * 23, 0, 9.4, 12.4, .7, .9); boxes.push(k > 0 ? [16.8, 29.2, 8.5, 9.9] : [-29.2, -16.8, 8.5, 9.9]); } ext([X, ZB], [xb, ZB], [[13.4, 1.5, 0, 3]]); ext([-xb, ZB], [-X, ZB], [[-13.85, 1.5, 0, 3], [-7.7, 1.5, 5.1, 8.1]]);
   // лестничный корпус и зимний сад
   { const ZR = -17.5; ext([-X, ZR], [-X, ZB]); ext([-6.1, ZR], [-X, ZR], [[-10.8, 2.2, 3.7, 7.9]]); ext([-6.1, ZB], [-6.1, ZR]); B.floor(M.roof, -X, -6.1, ZR, ZB, TOP + .02);
@@ -474,13 +564,28 @@ export function buildHouse(scene, M) {
     const n = 28; for (let i = 0; i < n; i++) { const a = oval.at(ua + (ub - ua) * i / n), b = oval.at(ua + (ub - ua) * (i + 1) / n), P = q => [q.x - q.nx * .45, q.z - q.nz * .45], p = P(a), q = P(b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) + .1, ox = -(a.nx + b.nx) / 2, oz = -(a.nz + b.nz) / 2, ry = Math.atan2(ox, oz), cx = (p[0] + q[0]) / 2, cz = (p[1] + q[1]) / 2; for (const [y, h, d] of [[F - .06, .14, .1], [F + 4.55, .16, .1], [TOP - .75, .2, .16], [TOP - .3, .16, .42], [TOP - .14, .16, .62]]) B.box(M.trim, cx + ox * d / 2, y + h / 2, cz + oz * d / 2, l + d * .12, h, d, ry); B.box(M.trim, cx - ox * .1, TOP + .94, cz - oz * .1, l, .14, .3, ry); B.box(M.trim, cx - ox * .1, TOP + .1, cz - oz * .1, l, .2, .3, ry); for (const k of [-.25, .25]) B.cyl(M.trim, cx - ox * .1 + oz * k * l, TOP + .2, cz - oz * .1 - ox * k * l, .06, .06, .68, 6); if (i) seg(p[0], p[1], q[0], q[1]); }
     const g = new T.CircleGeometry(1, 48); g.scale(O.a + .4, O.b + .4, 1); g.rotateX(-Math.PI / 2); B.add(M.roof, g, O.cx, TOP + .02, O.cz); }
   for (const x of [7.9, 12.3]) fakeWindow(x, F + 5.95, ZB - .02, Math.PI, 1.3, 2.1);
-  for (const z of [-6, -2, 2, 6]) for (const k of [-1, 1]) { fakeWindow(k * (X + .02), F + 6, z, k * Math.PI / 2, 1.3, 2.1); }
+  for (const z of [-6, -2, 2, 6]) for (const k of [-1, 1]) { if (z === (k < 0 ? -6 : 2)) continue; fakeWindow(k * (X + .02), F + 6, z, k * Math.PI / 2, 1.3, 2.1); }
   // крыша, балюстрада, трубы
   B.floor(M.roof, -X, X, ZB, Z, TOP + .02);
   { const g = new T.CylinderGeometry(.62, 1, 1.5, 4, 1); g.rotateY(Math.PI / 4); g.scale(1.414, 1, 1.414); B.add(M.roof, g, 0, TOP + .75, 0, 0, 12.6, 1, 6.2); }
-  const bal = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; B.box(M.trim, cx, TOP + .1, cz, l, .2, .34, ry); B.box(M.trim, cx, TOP + .94, cz, l + .1, .14, .34, ry); const n = Math.round(l / .36); for (let i = 0; i <= n; i++) { const t = i / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t; i % 8 === 0 ? B.slab(M.trim, px, TOP + .2, pz, .4, .7, .4) : B.cyl(M.trim, px, TOP + .2, pz, .075, .055, .68, 6); } };
+  const bal = (x0, z0, x1, z1, step = .36) => { const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; B.box(M.trim, cx, TOP + .1, cz, l, .2, .34, ry); B.box(M.trim, cx, TOP + .94, cz, l + .1, .14, .34, ry); const n = Math.round(l / step); for (let i = 0; i <= n; i++) { const t = i / n, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t; i % 8 === 0 ? B.slab(M.trim, px, TOP + .2, pz, .4, .7, .4) : B.cyl(M.trim, px, TOP + .2, pz, .075, .055, .68, 6); } };
   const e = .15; bal(-X + e, Z - e, -5.9, Z - e); bal(5.9, Z - e, X - e, Z - e); bal(-X + e, -17.5 + e, -6.1 - e, -17.5 + e); bal(-6.1 - e, -17.5 + e, -6.1 - e, ZB + e); bal(-X + e, -17.5 + e, -X + e, ZB + e); bal(xb, ZB + e, X - e, ZB + e); bal(-X + e, ZB + e, -X + e, Z - e); bal(X - e, ZB + e, X - e, Z - e);
   for (const x of [-10.5, 10.5]) for (const z of [-3, 3]) { B.slab(M.facade, x, TOP + .6, z, 1.5, 2.3, .8); B.slab(M.trim, x, TOP + 2.9, z, 1.7, .15, 1); }
+  // фасады западного и восточного корпусов
+  for (const k of [-1, 1]) {
+    const a = k * 30.5, b = k * 56.5, L = Math.min(a, b), R2 = Math.max(a, b), xs = k < 0 ? WX : EX, low = k < 0 ? TALL : VIT, back = k < 0 ? [-52, -44].map(x => [x, 1.4, .8, 3.5]) : [44, 52].map(x => [x, 1.7, 3.6, 7.4]), side = [[-2, k < 0 ? 1.7 : 2.2, low.v0, low.v1], [5, k < 0 ? 1.7 : 2.2, low.v0, low.v1], ...[-14.5, -9.5].map(z => k < 0 ? [z, 1.4, .8, 3.5] : [z, 1.7, 3.6, 7.4]), ...(k > 0 ? [[-2, 1.4, 5.9, 8.1], [5, 1.4, 5.9, 8.1]] : [])];
+    ext([L, Z], [R2, Z], [...xs.map(x => [x, k < 0 ? 1.7 : 2.2, low.v0, low.v1]), ...(k > 0 ? xs.map(x => [x, 1.4, 5.9, 8.1]) : [])]);
+    const inner = [[k < 0 ? -2.5 : .7, 1.9, 0, 3], [-7, 1.6, 5.16, 8.1]]; k < 0 ? ext([R2, Z], [R2, -18.5], inner) : ext([L, -18.5], [L, Z], inner); k < 0 ? ext([L, -18.5], [L, Z], side) : ext([R2, Z], [R2, -18.5], side); ext([R2, -18.5], [L, -18.5], [...back, [k * 35.25, 2.2, 3.7, 7.9]]);
+    if (k < 0) { for (const x of [-52, -44]) fakeWindow(x, F + 5.95, -18.52, Math.PI, 1.3, 2.1); for (const z of [-14.5, -9.5]) fakeWindow(-56.52, F + 5.95, z, -Math.PI / 2, 1.3, 2.1); }
+    B.floor(M.roof, L, R2, -18.5, Z, TOP + .02); bal(L, Z - .15, R2, Z - .15, .8); bal(L, -18.35, R2, -18.35, .8); bal(L + .15, -18.5, L + .15, Z, .8); bal(R2 - .15, -18.5, R2 - .15, Z, .8);
+    for (const x of [30.95, 41.9, 46.2, 56.05]) { B.slab(M.trim, k * x, F, Z + .08, .8, 7.3 + UP, .2); B.slab(M.trim, k * x, F + 7 + UP, Z + .1, 1, .3, .3); }
+    { const g = new T.CylinderGeometry(.6, 1, 1.4, 4, 1); g.rotateY(Math.PI / 4); g.scale(1.414, 1, 1.414); B.add(M.roof, g, k * 43.5, TOP + .7, 1.5, 0, 10, 1, 5); }
+    { const cx = k * 48, cz = -11.7; B.cyl(M.trim, cx, TOP, cz, 4.6, 4.5, 1, 32); const d = new T.SphereGeometry(4.3, 28, 9, 0, 6.2832, 0, Math.PI / 2); d.scale(1, .72, 1); B.add(M.copper, d, cx, TOP + 1, cz); B.ball(M.gold, cx, TOP + 4.3, cz, .3, 10); }
+    // столкновения снаружи: земля и терраса
+    seg(a, Z, b, Z); seg(b, Z, b, -18.5); seg(b, -18.5, a, -18.5); seg(a, -18.5, a, ZB);
+    lvl = 1; for (const [z0, z1] of [[-8.5, -7.8], [-6.2, 8.5]]) seg(a, z0, a, z1); const dz = k < 0 ? -6 : 2; seg(k * X, -8.5, k * X, dz - .75); seg(k * X, dz + .75, k * X, 8.5); for (const z of [-8.15, 8.15]) seg(k * X, z, a, z); lvl = 0;
+    B.slab(M.hedge, k * 43.5, 0, 9.4, 24, .7, .9); boxes.push(k > 0 ? [31.5, 55.5, 8.5, 9.9] : [-55.5, -31.5, 8.5, 9.9]);
+  }
   // портик
   B.box(M.plinth, 0, F / 2 - .02, 10.5, 12, F - .04, 4); B.floor(M.stone, -6, 6, 8.5, 12.5, F);
   for (let i = 0; i < 6; i++) B.slab(M.stone, 0, 0, 12.5 + (i + 1) * .467 / 2, 8, F - (i + 1) * .15 + .15 - .0, (i + 1) * .467);
@@ -502,12 +607,12 @@ export function buildHouse(scene, M) {
 
   // ---- двор ----
   const at = z => { B = z >= 0 ? Z_.front : Z_.rear; }, G = M.gravel;
-  B = Z_.ext; { const g = new T.CircleGeometry(300, 48); g.rotateX(-Math.PI / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); B.add(M.grass, g, 0, 0, 0); }
+  B = Z_.ext; { const sh = new T.Shape(Array.from({ length: 48 }, (_, i) => new T.Vector2(Math.cos(i * Math.PI / 24) * 300, Math.sin(i * Math.PI / 24) * 300))); for (const [x0, x1, z0, z1] of [[SW.x0, SW.x1, -18, SW.z0], [SE.x0, SE.x1, -18, SE.z0], [BASIN.x0, BASIN.x1, BASIN.z0, BASIN.z1]]) sh.holes.push(new T.Path([[x0, -z0], [x1, -z0], [x1, -z1], [x0, -z1]].map(p => new T.Vector2(...p)))); const g = new T.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); B.add(M.grass, g, 0, 0, 0); }
   const disc2 = (mat, x, z, a, b, y) => { const g = new T.CircleGeometry(1, 40), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * a, p.getY(i) * b); g.scale(a, b, 1); g.rotateX(-Math.PI / 2); B.add(mat, g, x, y, z); };
-  at(1); B.floor(G, -2.8, 2.8, 15, 74, .02); B.floor(G, -37, 37, 15.6, 19, .025); disc2(G, 0, 50, 9.5, 9.5, .03); for (const k of [-1, 1]) { B.floor(G, k * 35 - 1.5, k * 35 + 1.5, 0, 16, .02); B.floor(G, k > 0 ? 2.8 : -26, k > 0 ? 26 : -2.8, 37, 39, .02); }
-  at(-1); for (const k of [-1, 1]) B.floor(G, k * 35 - 1.5, k * 35 + 1.5, -26, 0, .02); B.floor(G, -41.5, 36.5, -28, -25, .022); B.floor(G, -1.5, 1.5, -45, -28, .02); B.floor(G, -41.5, -38.5, -33, -28, .02); B.floor(G, 25.5, 28.5, -38, -28, .02);
+  at(1); B.floor(G, -2.8, 2.8, 15, 74, .02); B.floor(G, -62.5, 62.5, 15.6, 19, .025); disc2(G, 0, 50, 9.5, 9.5, .03); for (const k of [-1, 1]) { B.floor(G, k * 61 - 1.5, k * 61 + 1.5, 0, 16, .02); B.floor(G, k > 0 ? 2.8 : -26, k > 0 ? 26 : -2.8, 37, 39, .02); }
+  at(-1); for (const k of [-1, 1]) B.floor(G, k * 61 - 1.5, k * 61 + 1.5, -26, 0, .02); B.floor(G, -62.5, 62.5, -28, -25, .022); B.floor(G, -1.5, 1.5, -45, -28, .02); B.floor(G, -41.5, -38.5, -33, -28, .02); B.floor(G, 25.5, 28.5, -38, -28, .02);
   const post = (x, z) => { at(z); B.cyl(M.dark, x, 0, z, .12, .05, 2.6, 8); B.add(M.bulb, new T.CylinderGeometry(.17, .11, .36, 6), x, 2.82, z); B.cyl(M.dark, x, 3, z, .22, .02, .16, 6); circles.push([x, z, .15]); };
-  for (const k of [-1, 1]) for (const z of [19.6, 32.6, 42, 58, 66]) post(k * (z > 40 && z < 60 ? 10.4 : 3.4), z); for (const [x, z] of [[-33, -23], [33, -23], [-3, -36], [3, -36], [-43, -29], [30, -31]]) post(x, z);
+  for (const k of [-1, 1]) for (const z of [19.6, 32.6, 42, 58, 66]) post(k * (z > 40 && z < 60 ? 10.4 : 3.4), z); for (const [x, z] of [[-33, -23], [33, -23], [-58.6, -22], [58.6, -22], [-58.6, 12], [58.6, 12], [-3, -36], [3, -36], [-43, -29], [30, -31]]) post(x, z);
   // скамьи: yaw куда смотрит сидящий
   const bench = (x, z, a) => { at(z); const c = Math.cos(a), s = Math.sin(a), b = (m, dx, y, dz, w, h, d) => B.slab(m, x + dx * c + dz * s, y, z - dx * s + dz * c, w, h, d, a); for (const j of [-.14, .02, .18]) b(M.wood, 0, .42, j, 1.9, .05, .13); for (const j of [.55, .74]) b(M.wood, 0, j, .27, 1.9, .13, .04); for (const k of [-.8, .8]) { b(M.dark, k, 0, 0, .07, .42, .46); b(M.dark, k, .4, .3, .06, .5, .04); }
     const w = Math.abs(c) * 1.9 + Math.abs(s) * .6, d = Math.abs(s) * 1.9 + Math.abs(c) * .6; solid(x, z, w, d, .5); for (const k of [-.45, .45]) seat(x + k * c, z - k * s, a, .5); };
@@ -554,12 +659,108 @@ export function buildHouse(scene, M) {
   // деревья
   const tree = (x, z, s) => { at(z); B.cyl(M.trunk, x, 0, z, .24 * s, .15 * s, 2.6 * s, 7); const m = r() > .5 ? M.leaf : M.leaf2; for (let i = 0; i < 4; i++) { const a = i * 2.1 + r(), q = i ? 1.05 * s : 0, g = new T.IcosahedronGeometry((i ? 1.3 : 1.7) * s, 1); B.add(m, g, x + Math.cos(a) * q, (3.4 + (i ? r() * 1.4 : 1.1)) * s, z + Math.sin(a) * q, r() * 6); } circles.push([x, z, .3 * s]); };
   const fir = (x, z, s) => { at(z); B.cyl(M.trunk, x, 0, z, .2 * s, .16 * s, 1 * s, 6); for (let i = 0; i < 4; i++) B.add(M.fir, new T.ConeGeometry((1.7 - i * .36) * s, 1.9 * s, 9), x, (1.6 + i * 1.12) * s, z, r()); circles.push([x, z, .3 * s]); };
-  const busy = [[-39, 39, -20, 21], [-6, 6, 14, 74], [-11, 11, 39, 61], [-42, -22, 28, 48], [22, 42, 27, 49], [-16, 16, 21, 31], [-44, 39, -30, -23], [-6, 6, -55, -20], [-54, -26, -58, -28], [18, 50, -58, -34], [-28, 28, 35, 41]], put = [];
+  const busy = [[-65, 65, -29, 21], [-6, 6, 14, 74], [-11, 11, 39, 61], [-42, -22, 28, 48], [22, 42, 27, 49], [-16, 16, 21, 31], [-44, 39, -30, -23], [-6, 6, -55, -20], [-54, -26, -58, -28], [18, 50, -58, -34], [-28, 28, 35, 41]], put = [];
   for (let i = 0; i < 900 && put.length < 62; i++) { const x = EST.x0 + 4 + r() * 136, z = EST.z0 + 4 + r() * 138; if (busy.some(b => x > b[0] - 2 && x < b[1] + 2 && z > b[2] - 2 && z < b[3] + 2) || put.some(p => Math.hypot(p[0] - x, p[1] - z) < 6)) continue; put.push([x, z]); (r() > .72 ? fir : tree)(x, z, 1.15 + r() * .6); }
   for (let i = 0; i < 76; i++) { const a = i / 76 * 6.283, d = 1 / Math.max(Math.abs(Math.cos(a)) / 72, Math.abs(Math.sin(a)) / 73) + 9 + r() * 12, z = 1 + Math.sin(a) * d; at(z); B.add(r() > .5 ? M.leaf : M.hedge, new T.IcosahedronGeometry(5 + r() * 3.4, 1), Math.cos(a) * d, 2.4 + r() * 2, z, r() * 6); }
-  const zones = {}; for (const k in Z_) { zones[k] = new T.Group(); scene.add(zones[k]); Z_[k].build(zones[k], new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb]), new Map([[M.ao, 1], [M.shade, 1], [M.glass, 5]])); }
+  // ---------- обстановка новых залов ----------
+  Y = F; Q = H; lvl = 0; const books3w = (() => {
+    const q = rng(77), C = Math.cos, S = Math.sin, pick = a => a[q() * a.length | 0];
+    stairwell(SW, Z_.sw, -1); stairwell(SE, Z_.se, 1);
+    // надпись на стене или табличка
+    const sign = (text, x, y, z, ry, w, h, bg = '#1d1a16', fg = '#f0d58a', font = '700 {s}px Georgia, serif', block) => { const W = 1024, HH = Math.round(1024 * h / w), t = tex(W, HH, g => { if (bg) { g.fillStyle = bg; g.fillRect(0, 0, W, HH); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(20, 20, W - 40, HH - 40); } const ln = text.split('\n'); let s = HH / ln.length * .56; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; for (; s > 12; s -= 3) { g.font = font.replace('{s}', s | 0); if (ln.every(l => g.measureText(l).width < W - 110)) break; } ln.forEach((l, i) => g.fillText(l, W / 2, HH / 2 + (i - (ln.length - 1) / 2) * s * 1.3)); }, 1); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; const m = new T.MeshLambertMaterial({ map: t }); B.add(m, new T.PlaneGeometry(w, h), x + S(ry) * .03, y, z + C(ry) * .03, ry); if (block) { const u = block.uOf(x, z); block.block.push({ u0: u - w / 2 - .1, u1: u + w / 2 + .1, v0: y - Y - h / 2 - .1, v1: y - Y + h / 2 + .1 }); } };
+    const bench2 = (x, z, a, mat = M.leather, w = 2) => { const c = Math.abs(C(a)), s = Math.abs(S(a)); shadow(x, z, w * c + 1.2 * s, w * s + 1.2 * c); rb(mat, x, Y + .36, z, w * c + .7 * s, .14, w * s + .7 * c); legs(M.gold, x, z, (w - .1) * c + .64 * s, (w - .1) * s + .64 * c, .37); solid(x, z, w * c + .7 * s, w * s + .7 * c, .5); for (const k of [-.5, .5]) seat(x + k * C(a), z - k * S(a), a, .5); };
+    const zone = (z_, y, h, l) => { B = z_; Y = y; Q = h; lvl = l; };
+
+    // бальный зал
+    zone(Z_.pw, F, SKYH, 0); lamp(-46, 1.5, 2.4); lamp(-37, 1.5, 1.9);
+    { const cx = -42.5, cz = 1.5; B.floor(M.redEdge, cx - 6.2, cx + 6.2, cz - 4.3, cz + 4.3, Y + .008); B.floor(M.marble, cx - 6, cx + 6, cz - 4.1, cz + 4.1, Y + .014);
+      for (const x of [-52.6, -46.3, -37.4, -32.6]) for (const z of [-4, 7]) { if (z < 0 && x === -46.3) continue; B.slab(M.trim, x, Y, z, .95, .2, .95); B.cyl(M.trim, x, Y + .2, z, .36, .31, 7.9, 18); B.slab(M.gold, x, Y + 8.05, z, .8, .12, .8); B.slab(M.trim, x, Y + 8.17, z, .95, .93, .95); circles.push([x, z, .46]); nearWall(x, z, .5, SKYH); }
+      // сцена с троном
+      B.slab(M.wood, -53.75, Y, 1.5, 4.5, .4, 12.96); B.slab(M.red, -53.7, Y + .4, 1.5, 4.2, .012, 1.7); B.slab(M.gold, -51.5, Y + .3, 1.5, .05, .1, 12.96); const y = Y + .4, x = -54.9, z = 1.5;
+      B.slab(M.gold, x, y, z, 1.1, .3, 1.2); rb(M.curtainRed, x + .05, y + .3, z, .9, .18, .95); rb(M.curtainRed, x - .42, y + .45, z, .16, 1.5, .95); B.slab(M.gold, x - .54, y, z, .12, 2.35, 1.2); for (const k of [-1, 1]) { B.slab(M.gold, x + .02, y + .3, z + k * .54, .95, .42, .13); B.ball(M.gold, x + .5, y + .78, z + k * .54, .1, 8); B.ball(M.gold, x - .54, y + 2.42, z + k * .5, .11, 8); } for (let i = 0; i < 5; i++) B.add(M.gold, new T.ConeGeometry(.09, .32, 6), x - .54, y + 2.5, z + (i - 2) * .2); boxes.push([x - .6, x + .5, z - .6, z + .6], .48); seats.push({ x: x + .08, z, yaw: -Math.PI / 2, h: .48, out: [x + 1.1, z], lv: 0 }); ball.w.block.push({ u0: 5, u1: 8, v0: 0, v1: 3.2 });
+      for (const k of [-1, 1]) { B.cyl(M.pot, -54.6, y, z + k * 2.2, .24, .3, .5, 12); for (let i = 0; i < 12; i++) B.ball(i % 3 ? M.leaf : M.flower2, -54.6 + (q() - .5) * .6, y + .7 + q() * .8, z + k * 2.2 + (q() - .5) * .6, .16, 6); circles.push([-54.6, z + k * 2.2, .34]); }
+      // колонки и пульт оркестра
+      for (const k of [-1, 1]) { B.slab(M.dark, -53.2, y, z + k * 5.4, .8, 1.5, .7); for (const [h, rr] of [[.45, .27], [1.05, .19]]) { const g = new T.CylinderGeometry(rr, rr, .04, 16); g.rotateZ(Math.PI / 2); B.add(M.stone, g, -52.79, y + h, z + k * 5.4); } solid(-53.2, z + k * 5.4, .8, .7); }
+      for (const xx of [-49.4, -43, -40.3, -34.8]) bench2(xx, 6.9, 0, M.curtainRed); bench2(-41.8, -4.2, Math.PI, M.curtainRed); }
+    // зал книги
+    zone(Z_.pw, F, H, 0); lamp(-48, -11.7, 1.4); rugAt(-48, -11.7, 6, 7);
+    for (const [x, z, w, ry] of [[-40, -10.4, 3.3, -Math.PI / 2], [-40, -14.6, 3.6, -Math.PI / 2], [-48, -18, 5.4, 0], [-54.2, -5.5, 2.6, Math.PI], [-50.4, -5.5, 3.6, Math.PI], [-42.6, -5.5, 3.4, Math.PI]]) { bookcase(x, z, w, ry); const W = ry === 0 ? book.n : ry === Math.PI ? book.s : book.e, u = W.uOf(x, z); W.block.push({ u0: u - w / 2 - .1, u1: u + w / 2 + .1, v0: 0, v1: 3.5 }); }
+    { // пюпитр с большой книгой
+      const x = BOOK.x, z = BOOK.z - .95; B.cyl(M.stone, x, Y, z, 1.15, 1.05, .16, 28); B.cyl(M.wood, x, Y + .16, z, .34, .2, .74, 16); B.cyl(M.gold, x, Y + .86, z, .26, .3, .05, 16); circles.push([x, z, .62]);
+      const tilt = (mat, geo, dx, dy, dz) => { geo.translate(dx, dy, dz); geo.rotateX(.42); B.add(mat, geo, x, Y + 1.05, z); }; tilt(M.wood, new T.BoxGeometry(1.5, .05, 1), 0, 0, 0); tilt(M.curtainRed, new T.BoxGeometry(1.36, .03, .9), 0, .04, 0);
+      for (const k of [-1, 1]) { tilt(M.paper, new T.BoxGeometry(.62, .09, .82), k * .325, .1, 0); for (let i = 0; i < 9; i++) tilt(M.leather, new T.BoxGeometry(.44 - (i % 3) * .06, .004, .016), k * .325, .148, -.3 + i * .075); } tilt(M.gold, new T.BoxGeometry(.05, .012, 1), .02, .152, .06);
+      for (const k of [-1, 1]) { B.cyl(M.gold, x + k * 1.5, Y, z, .2, .03, 1.25, 12); B.cyl(M.trim, x + k * 1.5, Y + 1.25, z, .035, .035, .2, 8); B.ball(M.bulb, x + k * 1.5, Y + 1.5, z, .05, 8); circles.push([x + k * 1.5, z, .2]); } }
+    sign('«Сегодня — это раньше, чем завтра»', -56, Y + 2.35, -12, Math.PI / 2, 2.6, 1.2, '#2a2016', '#f0d58a', 'italic 700 {s}px Georgia, serif', book.w);
+    armchair(-52.4, -9, -2.2, M.leather); armchair(-52.4, -14.4, -.95, M.leather); armchair(-43.4, -14.4, .95, M.leather); plant(-55.4, -17.3); plant(-40.7, -17.3);
+    // звёздный зал
+    zone(Z_.ob, F2, H2, 1);
+    { const x = -51.5, z = -11.7; for (let i = 0; i < 3; i++) { const g = new T.CylinderGeometry(.035, .05, 1.35, 8); g.rotateZ(.38); B.add(M.wood, g, x + C(i * 2.094) * .28, Y + .62, z - S(i * 2.094) * .28, i * 2.094); } const g = new T.CylinderGeometry(.14, .19, 1.9, 18); g.rotateX(Math.PI / 2 - .55); B.add(M.gold, g, x, Y + 1.55, z); const g2 = new T.CylinderGeometry(.21, .21, .16, 18); g2.rotateX(Math.PI / 2 - .55); B.add(M.dark, g2, x, Y + 2.03, z - .8); circles.push([x, z, .7]); shadow(x, z, 2, 2); }
+    { const cx = -46, cz = -12, pl = [[0, .5, M.neonY], [1.1, .1, M.stone], [1.6, .16, M.beak], [2.2, .17, M.globe], [2.8, .13, M.red], [3.6, .36, M.wood], [4.5, .3, M.redEdge]]; B.cyl(M.dark, cx, Y + 2.9, cz, .012, .012, 1.1, 5); pl.forEach(([d, rad, m], i) => { const a = i * 2.3, px = cx + C(a) * d, pz = cz + S(a) * d; B.ball(m, px, Y + 2.75, pz, rad, 18); if (i) { const t = new T.TorusGeometry(d, .008, 4, 56); t.rotateX(Math.PI / 2); B.add(M.gold, t, cx, Y + 2.75, cz); } if (i === 6) { const t = new T.TorusGeometry(.5, .05, 3, 32); t.rotateX(Math.PI / 2 - .4); B.add(M.paper, t, px, Y + 2.75, pz); } }); }
+    for (const [x, z, m] of [[-47.5, -9, M.cushion], [-45.6, -9.4, M.curtainRed], [-43.8, -10.4, M.curtain], [-48.8, -14.6, M.sofa], [-46.6, -15.2, M.cushion], [-44.4, -14.8, M.rosePink]]) { shadow(x, z, 1.5, 1.5); const g = new T.SphereGeometry(.58, 16, 10); g.scale(1, .62, 1); B.add(m, g, x, Y + .3, z); circles.push([x, z, .5], .46); seat(x, z, null, .46, [x, z + .95]); }
+    sign('Звёзды сегодня бесплатно', -56, Y + 2.2, -11.7, Math.PI / 2, 3.4, .7, '#10152c', '#ffe9a8', undefined, obs.w); plant(-55.4, -6.3); plant(-55.4, -17.3); plant(-40.6, -17.3);
+
+    // бассейн
+    zone(Z_.pe, F, H, 0); lamp(38.5, -3.8); lamp(49, 6.9);
+    for (const x of [38, 41.2, 44.4, 47.6]) { const z = -3.9; shadow(x, z, 1, 2.2); B.slab(M.wood, x, Y + .22, z, .72, .07, 1.9); rb(M.paper, x, Y + .29, z + .15, .66, .1, 1.5); { const g = new T.BoxGeometry(.66, .1, .75); g.translate(0, 0, -.36); g.rotateX(.75); B.add(M.paper, g, x, Y + .36, z - .5); } legs(M.wood, x, z, .7, 1.8, .22); solid(x, z, .72, 1.9, .4); seat(x, z + .1, Math.PI, .4, [x, z + 1.35]); }
+    for (const [x, z, m] of [[42, 3.6, M.flower], [48.5, -.8, M.flower2], [50.3, 4, M.rosePink]]) { const g = new T.TorusGeometry(.45, .16, 10, 24); g.rotateX(Math.PI / 2); B.add(m, g, x, Y - .06, z); }
+    duck(46.4, Y - .22, 1.6, -.9, 3.1, M.flower2); circles.push([46.4, 1.6, 1.05]);
+    for (const [x, z] of [[55.2, -4.2], [55.2, 7.2], [32, 7.2], [32, -4.2]]) plant(x, z); { const x = 54.2, z = 1.5; B.slab(M.stone, x, Y, z, 1.6, .42, .7); B.slab(M.navy, x - .3, Y + .42, z, 2.2, .06, .55); solid(x, z, 1.6, .7, .48); }
+    sign('Не бегать. Прыгать можно', 45, Y + 2.35, -5, 0, 3.4, .75, '#0f4a63', '#f2fbff', '700 {s}px system-ui, sans-serif', pool.n);
+    // паркур-зал: ящики выше и выше, наверху утка
+    zone(Z_.pe, F, SKYH, 0); lamp(44.5, -11.7, 1.9); const steps = [[42, -9.6, 1.7, .7], [41.5, -12.3, 1.6, 1.4], [41.6, -15.4, 1.7, 2.1], [44.6, -16.6, 1.5, 2.8], [48, -16.8, 1.4, 3.5], [51.2, -16.6, 1.4, 4.2], [54.2, -16.2, 2.4, 4.9]], sc = [M.red, M.flower2, M.leaf2, M.cushion, M.beak, M.rosePink, M.gold];
+    steps.forEach(([x, z, w, h], i) => { shadow(x, z, w + .9, w + .9); B.slab(i % 2 ? M.wood : M.stone, x, Y, z, w, h - .12, w); B.slab(sc[i], x, Y + h - .12, z, w + .06, .12, w + .06); solid(x, z, w, w, h); nearWall(x, z, w * .75, h + 2); }); duck(54.6, Y + 4.9, -16.7, -2.4, 1.7, M.gold); circles.push([54.6, -16.7, .4]);
+    { const [x, z, R0, h] = TRAMP; shadow(x, z, 4.6, 4.6); B.cyl(M.rubber, x, Y + h - .06, z, R0 - .16, R0 - .16, .05, 32); { const t = new T.TorusGeometry(R0, .11, 8, 36); t.rotateX(Math.PI / 2); B.add(M.curtainBlue, t, x, Y + h - .04, z); } for (let i = 0; i < 8; i++) { const a = i * .785; B.cyl(M.stone, x + C(a) * R0, Y, z + S(a) * R0, .035, .035, h - .06, 6); } circles.push([x, z, R0], h); }
+    { const x = 55.9, z = -7; B.slab(M.trim, x - .06, Y + 2.7, z, .08, 1.1, 1.6); const t = new T.TorusGeometry(.26, .022, 6, 22); t.rotateX(Math.PI / 2); B.add(M.beak, t, x - .42, Y + 2.95, z); B.ball(M.beak, 54.6, Y + .13, -6.6, .13, 12); gym.e.block.push({ u0: gym.e.uOf(56, z) - 1, u1: gym.e.uOf(56, z) + 1, v0: 2, v1: 4.2 }); }
+    { B.cyl(M.dark, 50.4, Y + 1.9, -12, .015, .015, 7.2, 5); B.cyl(M.leather, 50.4, Y + .75, -12, .22, .22, 1.2, 16); circles.push([50.4, -12, .26]); shadow(50.4, -12, 1, 1); } bench2(53.6, -10.9, -Math.PI / 2, M.navy);
+    sign('Утка наверху. Допрыгни', 56, Y + 5.4, -12, -Math.PI / 2, 2.6, .62, '#7c2a28', '#ffe9a8', undefined, gym.e); B.floor(M.navy, 40.4, 55.6, -17.6, -5.9, Y + .01);
+    // игровая
+    zone(Z_.gm, F2, H2, 1); rugAt(49.5, 2, 5, 3.6); rugAt(38.8, 3.2, 4.6, 3.4); lamp(38, 1.5, .95); lamp(49, 1.5, .95);
+    [[41.2, M.neonP], [42.5, M.neonB], [43.8, M.neonG], [45.1, M.neonY], [46.4, M.neonP]].forEach(([x, m], i) => { const z = -4.5; shadow(x, z, 1.3, 1.3); B.slab(M.dark, x, Y, z, .82, .95, .8); B.slab(M.dark, x, Y + .95, z - .22, .82, 1.05, .36); B.slab(m, x, Y + 1.72, z - .02, .78, .22, .05); { const g = new T.PlaneGeometry(.62, .5); g.rotateX(-.25); B.add(i % 2 ? M.screen2 : M.screen, g, x, Y + 1.35, z + .02); } B.ball(M.red, x - .18, Y + 1.06, z + .2, .045, 8); B.cyl(M.trim, x - .18, Y + .95, z + .2, .012, .012, .1, 5); for (const k of [.02, .14, .26]) B.ball(m, x + k, Y + .97, z + .22, .03, 6); solid(x, z, .84, .84); nearWall(x, z, .6, 2.1); });
+    { const x = 49.5, z = 2; shadow(x, z, 3.6, 2.4); B.slab(M.wood, x, Y + .62, z, 2.7, .2, 1.5); B.slab(M.green, x, Y + .8, z, 2.46, .03, 1.26); legs(M.wood, x, z, 2.5, 1.3, .62, .14); for (let i = 0; i < 9; i++) B.ball(pick([M.red, M.flower2, M.navy, M.paper, M.beak]), x + .3 + (i % 3) * .1 + (i / 3 | 0) * .02, Y + .87, z - .1 + (i / 3 | 0) * .1, .04, 8); B.ball(M.paper, x - .7, Y + .87, z, .04, 8); solid(x, z, 2.7, 1.5, .84); }
+    { const x = 38.8, z = 3.2; shadow(x, z, 3.6, 2.4); B.slab(M.navy, x, Y + .7, z, 2.7, .05, 1.5); legs(M.dark, x, z, 2.5, 1.3, .7); B.slab(M.paper, x, Y + .752, z, 2.7, .004, .03); B.slab(M.trim, x, Y + .75, z, .02, .16, 1.6); B.ball(M.paper, x + .6, Y + .78, z + .2, .03, 8); for (const k of [-1, 1]) B.cyl(k > 0 ? M.red : M.dark, x + k * 1.1, Y + .755, z + k * .3, .09, .09, .015, 14); solid(x, z, 2.7, 1.5, .76); }
+    couch(53.4, 1.5, -Math.PI / 2, 2.4, M.navy, M.curtain); couch(51.6, 6.6, 0, 2.2, M.navy, M.curtain); { const x = 55.95; B.slab(M.dark, x - .06, Y + 1.15, 1.5, .08, 1.3, 2.3); const g = new T.PlaneGeometry(2.16, 1.16); B.add(M.screen, g, x - .11, Y + 1.8, 1.5, -Math.PI / 2); game.e.block.push({ u0: 5, u1: 8, v0: 0, v1: 2.7 }); }
+    sign('Рекорд: 1 из 1', 50.5, Y + 2.3, -5, 0, 2.4, .6, '#221a3a', '#ff9ccc', '700 {s}px system-ui, sans-serif', game.n); plant(55.3, 7.3); plant(31.8, 7.3); plant(55.3, -4.3);
+
+    // лестницы: растения и таблички
+    for (const [z_, t, W, a, b] of [[Z_.sw, SW, wst, 'Книга и звёзды: налево', 'Вниз: подвал'], [Z_.se, SE, est, 'Паркур: направо', 'Вниз: подвал']]) { zone(z_, F, SKYH, 0); const cx = (t.x0 + t.x1) / 2; { Y = F2 - .1; lamp(cx, -12, 1.35); Y = F; } sign(b, cx, F + 1.75, t.z1 + .17, 0, 2.4, .5, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif'); sign(a, t.x0 + 2.05, F + 2.35, t.zs, Math.PI, 2.2, .5, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', W.s); }
+
+    // террасы
+    for (const k of [-1, 1]) { zone(Z_.ter, TER, H2, 1); B.floor(M.stone, Math.min(k * 15.5, k * 30.5), Math.max(k * 15.5, k * 30.5), -8.2, 8.2, TER + .004);
+      for (const x of [19.5, 26.5]) for (const z of [-3.2, 4]) { const X2 = k * x; B.cyl(M.dark, X2, Y, z, .3, .3, .05, 14); B.cyl(M.dark, X2, Y, z, .04, .04, 2.5, 6); B.cyl(M.trim, X2, Y + .7, z, .62, .62, .04, 22); { const g = new T.ConeGeometry(1.7, .6, 8, 1, true); B.add(z > 0 ? M.curtainRed : M.curtain, g, X2, Y + 2.55, z); } circles.push([X2, z, .6], .75); for (const [dx, a] of [[1.05, Math.PI / 2], [-1.05, -Math.PI / 2]]) chair(X2 + dx, z, a, M.navy); }
+      for (const x of [17.4, 23, 28.6]) for (const z of [-7.6, 7.6]) { if (z < 0 && x > 28) continue; B.slab(M.stone, k * x, Y, z, 2.6, .5, .6); for (let i = 0; i < 9; i++) B.ball(pick([M.leaf, M.leaf2, M.flower, M.flower2, M.rosePink]), k * x + (i - 4) * .28, Y + .6 + q() * .12, z + (q() - .5) * .3, .18, 6); solid(k * x, z, 2.6, .6); } }
+
+    // подвал: ход
+    zone(Z_.dn, FB, HB, -1); for (let i = 0; i < 9; i++) { const x = -28 + i * 7; B.slab(M.bulb, x, Y + Q - .06, -16.5, 1.6, .05, .22); } B.slab(M.redEdge, 0, Y, -16.5, 60, .012, 1.1); B.slab(M.red, 0, Y, -16.5, 60, .02, .95);
+    const D2 = { safe: 'Сокровищница', sit: 'Штаб', club: 'Диско-клуб', gar: 'Гараж' }; for (const id in D2) { const x = ROOMSD[id], W = tun.s; sign(D2[id], x + 2.4, Y + 2.15, -15, Math.PI, 1.9, .45, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', W); }
+    sign('Подземный ход: 61 метр без единого поворота', 0, Y + 2.1, -18, 0, 5.4, .65, '#3b2f22', '#f0d58a', undefined, tun.n); for (const x of [-15.5, 15.5]) bench2(x, -17.5, 0, M.leather); for (const x of [-29.7, 29.7]) plant(x, -15.5);
+    // сокровищница
+    { lamp(-23, -9, .8); const heap = (x, z, R0, h) => { shadow(x, z, R0 * 2.6, R0 * 2.6); B.add(M.gold, new T.ConeGeometry(R0, h, 18), x, Y + h / 2, z); for (let i = 0; i < 70; i++) { const a = q() * 6.28, d = Math.sqrt(q()) * R0 * 1.15, y = Math.max(0, h * (1 - d / R0)); const g = new T.CylinderGeometry(.07, .07, .02, 8); g.rotateX(q() * 1.2); B.add(M.gold, g, x + C(a) * d, Y + y + .03, z + S(a) * d, q() * 6); } circles.push([x, z, R0 * .82]); }; heap(-28, -5.2, 1.5, 1.3); heap(-17.9, -5.1, 1.3, 1.1); heap(-28.3, -12, 1.1, .9);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5 - i; j++) for (let k = 0; k < 2; k++) B.slab(M.gold, -23 + (j - (4 - i) / 2) * .62, Y + i * .19, -3.9 + (k - .5) * .34, .54, .17, .28); solid(-23, -3.9, 3.1, .75); nearWall(-23, -3.9, 1.6, .7);
+      for (const [x, z] of [[-17.6, -12.4], [-20.2, -4.2]]) { shadow(x, z, 1.8, 1.4); B.slab(M.wood, x, Y, z, 1.1, .5, .7); for (const k of [-.4, 0, .4]) B.slab(M.gold, x + k, Y, z, .06, .51, .72); { const g = new T.CylinderGeometry(.35, .35, 1.1, 14, 1, false, 0, Math.PI); g.rotateZ(Math.PI / 2); g.rotateX(-.9); B.add(M.wood, g, x, Y + .75, z - .3); } for (let i = 0; i < 14; i++) B.ball(pick([M.gold, M.red, M.neonB, M.gold]), x + (q() - .5) * .9, Y + .52, z + (q() - .5) * .5, .06, 6); solid(x, z, 1.1, .7); }
+      B.cyl(M.stone, -23, Y, -9, .7, .6, .16, 20); B.cyl(M.navy, -23, Y + .16, -9, .42, .36, .9, 18); duck(-23, Y + 1.06, -9, Math.PI, 1.3, M.gold); circles.push([-23, -9, .7]); sign('Утку руками не трогать.\nОна тоже вас не трогает', -23, Y + 2.35, -3, Math.PI, 3.2, .95, '#2a2016', '#f0d58a', undefined, safe.s); }
+    // штаб
+    { lamp(-7.5, -8.5, .8); const cx = -7.5, cz = -8.6; shadow(cx, cz, 6.4, 3); B.slab(M.wood, cx, Y + .7, cz, 5.4, .07, 1.7); for (const k of [-1.9, 0, 1.9]) B.slab(M.dark, cx + k, Y, cz, .5, .7, .8); solid(cx, cz, 5.4, 1.7, .77); for (const k of [-2, -.7, .7, 2]) for (const j of [-1, 1]) { chair(cx + k, cz + j * 1.3, j > 0 ? 0 : Math.PI, M.leather); B.slab(M.paper, cx + k, Y + .772, cz + j * .5, .24, .006, .32); } chair(cx + 3.25, cz, Math.PI / 2, M.curtainRed);
+      B.slab(M.red, cx, Y + .77, cz, .2, .1, .3); B.box(M.red, cx, Y + .93, cz, .1, .07, .36); const s = -3.03; B.slab(M.dark, cx, Y + .95, s, 6.7, 2.05, .06); [[-2.2, M.screen], [0, M.screenMap], [2.2, M.screen2]].forEach(([k, m]) => B.add(m, new T.PlaneGeometry(2.05, 1.75), cx + k, Y + 1.97, s - .05, Math.PI)); sit.s.block.push({ u0: 3.9, u1: 11.1, v0: .8, v1: 3.2 }); sign('Тихо! Идёт ситуация', -15.25, Y + 2.1, -8.6, Math.PI / 2, 2.8, .7, '#1c2733', '#8fe3ff', '700 {s}px system-ui, sans-serif', sit.w); plant(-14.6, -3.7); plant(-14.6, -13.8); plant(-1, -13.8); }
+    // диско-клуб
+    { const x0 = 3.8, z0 = -11.8, cols = [M.neonP, M.neonB, M.neonG, M.neonY]; B.slab(M.gold, 8, Y, -8.7, 8.5, .02, 6.3); for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) B.floor((i + j) % 2 ? cols[((i + j + 1) / 2 + j) % 4] : M.rubber, x0 + i * 1.2 + .04, x0 + (i + 1) * 1.2 - .04, z0 + j * 1.24 + .04, z0 + (j + 1) * 1.24 - .04, Y + .03);
+      B.cyl(M.dark, 8, Y + 3.05, -8.7, .012, .012, .55, 5); const g = new T.IcosahedronGeometry(.42, 2); B.add(M.mirror, g, 8, Y + 2.75, -8.7); for (let i = 0; i < 22; i++) { const a = q() * 6.28; B.ball(pick(cols), 8 + C(a) * (1 + q() * 6), Y + 3.55, -8.7 + S(a) * (1 + q() * 4.4), .06, 6); }
+      for (const [x, m] of [[1.6, M.neonP], [14, M.neonB]]) for (const z of [-3.5]) { B.slab(M.dark, x, Y, z, 1, 1.9, .8); for (const [h, rr] of [[.5, .34], [1.3, .26]]) { const c = new T.CylinderGeometry(rr, rr, .04, 18); c.rotateX(Math.PI / 2); B.add(M.stone, c, x, Y + h, z - .41); const t = new T.TorusGeometry(rr, .025, 6, 24); B.add(m, t, x, Y + h, z - .43); } solid(x, z, 1, .8); nearWall(x, z, .7, 2.1); }
+      B.slab(M.dark, 8, Y, -4.1, 2.6, 1, .8); B.slab(M.neonP, 8, Y + .3, -4.52, 2.3, .06, .02); B.slab(M.neonB, 8, Y + .6, -4.52, 2.3, .06, .02); for (const k of [-.7, .7]) { B.cyl(M.rubber, 8 + k, Y + 1, -4.1, .3, .3, .03, 22); B.cyl(M.red, 8 + k, Y + 1.03, -4.1, .09, .09, .006, 12); } B.slab(M.stone, 8, Y + 1, -4.1, .4, .06, .5); solid(8, -4.1, 2.6, .8); for (const y of [.25, 2.75]) for (const [x, z, w, d] of [[8, -14.47, 14.9, .04], [8, -3.03, 14.9, .04]]) for (const p of y < 1 ? [[x - 4.4, w / 2 - 1.6], [x + 4.4, w / 2 - 1.6]] : [[x, w]]) B.slab(y < 1 ? M.neonB : M.neonP, p[0], Y + y, z, p[1], .05, d);
+      couch(1.2, -12.6, -Math.PI / 2, 2, M.curtainBlue, M.rosePink); couch(14.4, -12.6, Math.PI / 2, 2, M.curtainBlue, M.rosePink); sign('Танцуют все, кто нашёл вход', 8, Y + 2.1, -3, Math.PI, 3.4, .7, '#120b1e', '#ff8fd0', '700 {s}px system-ui, sans-serif', club.s); }
+    // гараж
+    { for (const z of [-11.5, -8.7, -5.9]) B.slab(M.bulb, 23, Y + Q - .06, z, 6, .05, .16); const wheel = (x, z, rr = .36) => { const g = new T.CylinderGeometry(rr, rr, .24, 20); g.rotateX(Math.PI / 2); B.add(M.rubber, g, x, Y + rr, z); const h = new T.CylinderGeometry(rr * .55, rr * .55, .26, 12); h.rotateX(Math.PI / 2); B.add(M.stone, h, x, Y + rr, z); };
+      { // длинный лимузин вдоль дальней стены
+        const x = 22.6, z = -4.6; shadow(x, z, 9.6, 3.2); rb(M.carBlack, x, Y + .3, z, 8.2, .62, 1.9, 0, .16); rb(M.carBlack, x + .5, Y + .88, z, 5.6, .62, 1.7, 0, .18); for (const k of [-1, 1]) { for (let i = 0; i < 5; i++) B.slab(M.fake, x - 1.75 + i * 1.08, Y + 1, z + k * .853, .94, .36, .02); for (const d of [-2.9, 2.9]) wheel(x + d, z + k * .86); B.slab(M.gold, x, Y + .62, z + k * .955, 7.6, .04, .015); for (const j of [-.62, .62]) B.ball(k < 0 ? M.bulb : M.red, x + k * 4.06, Y + .66, z + j, .11, 10); } solid(x, z, 8.3, 1.95); }
+      { // красный кабриолет, в него можно сесть
+        const x = 19.6, z = -10.6; shadow(x, z, 5, 3); rb(M.carRed, x, Y + .28, z, 4.1, .42, 1.8, 0, .14); rb(M.carRed, x - 1.35, Y + .55, z, 1.4, .24, 1.7, 0, .1); rb(M.carRed, x + 1.6, Y + .55, z, .9, .26, 1.7, 0, .1); for (const k of [-1, 1]) { rb(M.carRed, x + .2, Y + .55, z + k * .82, 2.2, .24, .14, 0, .05); for (const d of [-1.3, 1.3]) wheel(x + d, z + k * .82, .34); for (const [d, m] of [[-2.04, M.bulb], [2.04, M.beak]]) B.ball(m, x + d, Y + .56, z + k * .6, .1, 10); } for (const j of [-.42, .42]) { rb(M.sofa, x + .35, Y + .42, z + j, .55, .16, .62); rb(M.sofa, x + .68, Y + .5, z + j, .16, .62, .62); seat(x + .32, z + j, Math.PI / 2, .56, [x + .3, z + (j < 0 ? -1.35 : 1.35)]); } { const g = new T.PlaneGeometry(1.5, .42); g.rotateX(-.5); B.add(M.glass, g, x - .55, Y + 1, z, -Math.PI / 2); const t = new T.TorusGeometry(.17, .02, 6, 20); t.rotateY(Math.PI / 2); B.add(M.dark, t, x - .22, Y + .86, z + .42); } solid(x, z, 4.15, 1.85); }
+      { const x = 28.4, z = -13.6; B.slab(M.wood, x, Y + .8, z, 2.6, .08, .7); legs(M.dark, x, z, 2.5, .6, .8, .08); for (let i = 0; i < 6; i++) B.slab(pick([M.red, M.navy, M.flower2, M.stone]), x - 1 + i * .4, Y + .88, z + (q() - .5) * .2, .24, .08 + q() * .2, .16); solid(x, z, 2.6, .7); nearWall(x, z, 1.35, 1.3); for (const [x2, n] of [[29.4, 3], [28.6, 2]]) for (let i = 0; i < n; i++) { const t = new T.TorusGeometry(.26, .12, 8, 20); t.rotateX(Math.PI / 2); B.add(M.rubber, t, x2, Y + .13 + i * .24, -7.6); } circles.push([29.4, -7.6, .4]); circles.push([28.6, -7.6, .4]); }
+      sign('Лимузин длиннее,\nчем дорога до магазина', 30, Y + 2.1, -10.4, -Math.PI / 2, 2.9, .9, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', gar.e); B.floor(M.flower2, 24.6, 24.7, -13.4, -7.6, Y + .012); }
+    zone(Z_.low, F, H, 0); return shelf(books);
+  })();
+  const zones = {}; for (const k in Z_) { zones[k] = new T.Group(); scene.add(zones[k]); Z_[k].build(zones[k], new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb, M.pool]), new Map([[M.ao, 1], [M.shade, 1], [M.pool, 4], [M.glass, 5]])); }
   { // книги и ящик относятся к нижнему этажу
-    zones.low.add(books3d); const g = new Builder(M); g.slab(M.wood, 0, 0, 0, .46, .18, .04); g.slab(M.wood, 0, .01, .2, .42, .02, .4); for (const k of [-.2, .2]) g.slab(M.wood, k, .01, .2, .02, .14, .4); g.ball(M.gold, 0, .09, -.03, .02, 6); g.box(M.gold, .12, .09, -.022, .03, .05, .01); g.slab(M.paper, 0, .035, .16, .26, .008, .3); const d = new T.Group(); g.build(d); d.position.set(.76, F + .5, -10.1); zones.low.add(d); zones.drawer = d; }
+    zones.low.add(books3d); zones.pw.add(books3w); const g = new Builder(M); g.slab(M.wood, 0, 0, 0, .46, .18, .04); g.slab(M.wood, 0, .01, .2, .42, .02, .4); for (const k of [-.2, .2]) g.slab(M.wood, k, .01, .2, .02, .14, .4); g.ball(M.gold, 0, .09, -.03, .02, 6); g.box(M.gold, .12, .09, -.022, .03, .05, .01); g.slab(M.paper, 0, .035, .16, .26, .008, .3); const d = new T.Group(); g.build(d); d.position.set(.76, F + .5, -10.1); zones.low.add(d); zones.drawer = d; }
   return zones;
 }
+export const BOOK = { x: -48, z: -10.75 }; // где стоять, чтобы открыть книгу
 export const DESK = { x: .76, z: -10.5 }; // где стоять, чтобы открыть ящик
