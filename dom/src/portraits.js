@@ -56,9 +56,12 @@ export class Portrait {
     this.pic = new T.Mesh(plane, new T.MeshBasicMaterial({ toneMapped: false })); this.shadow = new T.Mesh(plane, M.shade); this.shadow.renderOrder = 2;
     this.fr = new T.Mesh(new T.BufferGeometry(), M.gold); this.back = new T.Mesh(plane, M.dark);
     this.plate = new T.Mesh(plane, new T.MeshBasicMaterial({ toneMapped: false })); this.block = new T.Mesh(cube, M.gold); this.onFrame = false; this.lift = 0; this.sel = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#4c86ff', toneMapped: false })); this.sel.visible = false;
-    this.g.add(this.shadow, this.back, this.pic, this.fr, this.block, this.plate, this.sel); this.setImage(null); this.refresh();
+    this.g.add(this.shadow, this.back, this.pic, this.fr, this.block, this.plate, this.sel); this.crop = [0, 0]; this.setImage(null); this.refresh();
   }
-  get ir() { return this.src ? this.src.width / this.src.height : .8; }
+  get grid() { const n = this.d.fr || 0; return n > 1 ? [8, Math.ceil(n / 8)] : [1, 1]; } // живой портрет: кадры сеткой по 8 в ряд
+  get ir() { return this.src ? this.src.width / this.grid[0] / (this.src.height / this.grid[1]) : .8; }
+  frame(s) { const n = this.d.fr, i = Math.floor(s * 8) % n; if (i === this.fi) return false; this.fi = i; this.cell(i); return true; }
+  cell(i) { const [a, b] = this.grid, t = this.pic.material.map; t.offset.set((i % a + this.crop[0]) / a, 1 - ((i / a | 0) + 1 - this.crop[1]) / b); }
   get ratio() { return this.d.ar === 'orig' ? Math.max(.4, Math.min(2.5, this.ir)) : RATIOS[this.d.ar] || .8; }
   get w() { return this.d.w; }
   get h() { return this.d.w / this.ratio; }
@@ -66,7 +69,7 @@ export class Portrait {
   setImage(img) { // img: canvas, уже уменьшенный
     if (this.pic.material.map) this.pic.material.map.dispose();
     this.src = img; const wait = this.d.img && !img, alt = () => wait ? (PH.wait ||= canvas(8, 10, (g, w, h) => { g.fillStyle = '#4a4640'; g.fillRect(0, 0, w, h); })) : placeholder(this.d.ph || 0); let c = img || alt();
-    const k = Math.min(1, this.side * (this.d.w > 2.4 ? 1.25 : 1) / Math.max(c.width, c.height));
+    const k = Math.min(1, (this.d.fr ? 1280 : this.side) * (this.d.w > 2.4 ? 1.25 : 1) / Math.max(c.width, c.height));
     if (k < 1) c = canvas(Math.round(c.width * k), Math.round(c.height * k), (g, w, h) => { g.imageSmoothingQuality = 'high'; g.drawImage(img || alt(), 0, 0, w, h); });
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; this.pic.material.map = t; this.pic.material.needsUpdate = true;
   }
@@ -79,7 +82,7 @@ export class Portrait {
     }
     this.shadow.scale.set((w + 2 * b) * 1.42, (h + 2 * b) * 1.36, 1); this.shadow.position.set(0, -.07, .001 - this.lift);
     const t = this.pic.material.map, r = this.ratio, ir = this.ir, s = d.shift ?? .5; t.repeat.set(1, 1); t.offset.set(0, 0);
-    if (ir > r + .001) { t.repeat.x = r / ir; t.offset.x = (1 - r / ir) * s; } else if (ir < r - .001) { t.repeat.y = ir / r; t.offset.y = (1 - ir / r) * (1 - s); }
+    if (ir > r + .001) { t.repeat.x = r / ir; t.offset.x = (1 - r / ir) * s; } else if (ir < r - .001) { t.repeat.y = ir / r; t.offset.y = (1 - ir / r) * (1 - s); } if (this.d.fr && this.src) { const [a, b] = this.grid; this.crop = [t.offset.x, t.offset.y]; t.repeat.x /= a; t.repeat.y /= b; t.generateMipmaps = false; t.minFilter = T.LinearFilter; this.fi = -1; this.cell(0); }
     this.label(); this.place();
   }
   get cropped() { return this.src && Math.abs(this.ir - this.ratio) > .01 ? (this.ir > this.ratio ? 'x' : 'y') : ''; }

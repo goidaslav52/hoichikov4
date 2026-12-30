@@ -12,7 +12,7 @@ export async function noGL() {
     const f = inp.files[0]; if (!f) return; fresh = null;
     try {
       const o = JSON.parse(await f.text()); if (o?.format !== 'hoichikov4-dom-add' || !Array.isArray(o.items) || !o.items.length || o.items.length > 60) throw 0;
-      fresh = o.items.map(q => { if (!img(q.image) || !/^[a-z]+(-[nsew])?$/.test(q.wall) || !num(q.u, 0, 60) || !num(q.v, 0, 12) || !num(q.w, .4, 4.6)) throw 0; return { image: q.image, wall: q.wall, u: q.u, v: q.v, w: q.w, ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: str(q.frame, 10), title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1) ? q.shift : .5, ph: 0, img: true }; });
+      fresh = o.items.map(q => { if (!img(q.image) || !/^[a-z]+(-[nsew])?$/.test(q.wall) || !num(q.u, 0, 60) || !num(q.v, 0, 12) || !num(q.w, .4, 4.6)) throw 0; return { image: q.image, wall: q.wall, u: q.u, v: q.v, w: q.w, ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: str(q.frame, 10), title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1) ? q.shift : .5, ph: 0, img: true, ...(num(q.fr, 2, 64) ? { fr: q.fr | 0 } : {}) }; });
       say(`В файле картин: ${fresh.length}. Прежние останутся на местах.`);
     } catch { fresh = null; say('Файл не подошёл. Нужен файл с новыми картинами.'); } ui();
   };

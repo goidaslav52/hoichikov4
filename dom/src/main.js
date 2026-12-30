@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { makeMaterials, canvas } from './kit.js';
-import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
+import { wakeSheets, ANIM } from './museum.js';
+import { F, F2, FB, ROOMS, YARD, SPOTS, DESK, BOOK, LIFT, LAMPS, TRAMP, onTramp, capAt, inPool, isStairs, upperAt, buildHouse, collide, topAt, supAt, groundAt, levelAt, onUpper, clear, roomAt, seats, walls, wallById, zoneOf, seesFrom } from './house.js';
 import { stickman, pose, bubble } from './people.js';
 import { initTalk } from './talk.js';
 import { initBook } from './book.js';
@@ -23,17 +24,18 @@ const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, .08, 420); cam
 let sky; { const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#5f97cf'); l.addColorStop(.34, '#9cc4e6'); l.addColorStop(.5, '#e2eef4'); l.addColorStop(1, '#cfe0cf'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; sky = new T.Mesh(new T.SphereGeometry(390, 24, 16), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false })); sky.renderOrder = -1; scene.add(sky); }
 scene.fog = new T.Fog('#dbe9ee', 60, 260);
+
 const M = makeMaterials(); for (const k of ['facade', 'roof', 'ceil', 'plinth']) M[k].shadowSide = T.DoubleSide; const zones = buildHouse(scene, M);
-const hemi = new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1), DIM = { club: .75, obs: 1, safe: 1.5, tun: 1.6, sit: 1.6, gar: 1.7 }; scene.add(hemi);
+const hemi = new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1), DIM = { club: .75, obs: 1, safe: 1.5, tun: 1.6, sit: 1.6, gar: 1.7, mhall: 1.9, mmod: 1.7, mroad: 1.9, mtv: 1.1 }; scene.add(hemi);
 const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 2048 : 3072, touch ? 2048 : 3072);
 Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 46, bottom: -46, near: 1, far: 195 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
-let platesAt = -1; const camAt = { x: 0, z: 0, lv: 0 }; function view() {
+let platesAt = -1, seeNow = []; const camAt = { x: 0, z: 0, lv: 0 }; function view() {
   if (platesAt !== Portrait.ver) { Portrait.plates(list); platesAt = Portrait.ver; }
   const room = roomAt(me.x, me.z, me.lv); let see = seesFrom(room); if (back > 0) { const q = roomAt(camAt.x, camAt.z, camAt.lv); if (q !== room) see = [...new Set([...see, ...seesFrom(q)])]; }
   LAMPS.map((q, i) => [Math.hypot(q[0] - me.x, q[1] - me.z) + ((q[3] === 2 && me.lv >= 0) || (q[3] || 0) === me.lv ? 0 : 60), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(q => q[1]).sort((a, b) => a - b).forEach((i, n) => { const [x, z, p, l, y] = LAMPS[i]; lamps[n].position.set(x, y || (l === 2 ? F2 + .6 : l < 0 ? FB + 2.7 : l ? F2 + 2.6 : F + 2.9), z); lamps[n].intensity = p; });
-  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'drawer') zones[k].visible = all || (k === 'ext' ? see.some(q => q !== 'dn') : see.includes(k)); hemi.intensity = DIM[room] || 2.1;
+  const all = renderer.shadowMap.needsUpdate, far = room === 'yard'; for (const k in zones) if (k !== 'drawer') zones[k].visible = all || (k === 'ext' ? see.some(q => q !== 'dn') : see.includes(k)); hemi.intensity = DIM[room] || 2.1; wakeSheets(see, room, me.x); seeNow = see;
   for (const p of list) p.g.visible = see.includes(zoneOf(wallById(p.d.wall).room)) && !(far && Math.hypot(p.g.position.x - me.x, p.g.position.z - me.z) > 24); for (const o of others.values()) o.g.visible = seen(o, see);
 }
 
@@ -68,7 +70,7 @@ const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).sli
 const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '', num = (x, a, b, d) => Number.isFinite(x) ? clamp(x, a, b) : d;
 function cleanItem(q) { // данные из файла проверяем: чужой файл не должен ничего сломать
   const w = q && wallById(q.wall); if (!w) return null;
-  return { id: uid(), k: typeof q.k === 'string' && /^[a-z0-9]{6,40}$/.test(q.k) ? q.k : undefined, wall: w.id, u: num(q.u, 0, w.L, 1), v: num(q.v, 0, w.H, 1.9), w: num(q.w, .4, WMAX, 1), ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: FRAMES.some(f => f.id === q.frame) ? q.frame : 'gold', title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1, .5), ph: num(q.ph, 0, 3, 0) | 0, img: !!q.img };
+  return { id: uid(), k: typeof q.k === 'string' && /^[a-z0-9]{6,40}$/.test(q.k) ? q.k : undefined, wall: w.id, u: num(q.u, 0, w.L, 1), v: num(q.v, 0, w.H, 1.9), w: num(q.w, .4, WMAX, 1), ar: ['4:5', '1:1', 'orig'].includes(q.ar) ? q.ar : '4:5', frame: FRAMES.some(f => f.id === q.frame) ? q.frame : 'gold', title: str(q.title, 60), sub: str(q.sub, 80), shift: num(q.shift, 0, 1, .5), ph: num(q.ph, 0, 3, 0) | 0, img: !!q.img, fr: num(q.fr, 0, 64, 0) | 0 || undefined };
 }
 function reseat(p) { const w = wallById(p.d.wall), f = fit(p, w, p.d.u, p.d.v, list); if (f) Object.assign(p.d, f); p.refresh(); return !!f; }
 
@@ -88,7 +90,7 @@ async function useFiles(files, target, spot) {
         if (!s) { removePortrait(p); full++; continue; } Object.assign(p.d, s);
       }
     }
-    p.d.img = true; p.d.k = uid(); p.setImage(r.c); p.d.shift = p.ir < p.ratio ? .2 : .5; p.refresh(); saveImg(p.d.id, r.url); last = p; dirty();
+    p.d.img = true; p.d.fr = undefined; p.d.k = uid(); p.setImage(r.c); p.d.shift = p.ir < p.ratio ? .2 : .5; p.refresh(); saveImg(p.d.id, r.url); last = p; dirty();
   }
   save(); if (last) { select(last); if (!onScreen(last)) focus(last); }
   if (bad) toast(bad === files.length ? 'Картинка не открылась. Попробуйте JPG или PNG.' : `Не открылось файлов: ${bad}. Попробуйте JPG или PNG.`);
@@ -179,7 +181,7 @@ function tick(t) {
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
   if (vy || hop > 0) { const s = under(); if (vy || hop > s) { const h0 = hop; hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; const TOP = capAt(roomAt(me.x, me.z, me.lv)); if (hop > TOP && vy > 0) { hop = Math.max(TOP, h0); vy = 0; } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
-  if (people(dt)) need = true; if (slide(dt)) need = true;
+  if (moving(t)) need = true; if (people(dt)) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = follow(dt); view(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
   // если устройство не успевает, понижаем чёткость
   if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
@@ -293,7 +295,7 @@ async function publish() {
       let url = images.get(p.d.id); for (let side = 1280; url && url.length > 1.1e6 && side > 500; side -= 200) url = shrink(p.src, side).toDataURL('image/jpeg', .84);
       await Auth.rpc('dom_image_put', { p_token: Auth.token, p_key: p.d.k, p_data: url }); onServer.add(p.d.k);
     }
-    const items = list.map(({ d }) => ({ wall: d.wall, u: d.u, v: d.v, w: d.w, ar: d.ar, frame: d.frame, title: d.title, sub: d.sub, shift: d.shift, ph: d.ph, img: d.img, k: d.img ? d.k : undefined }));
+    const items = list.map(({ d }) => ({ wall: d.wall, u: d.u, v: d.v, w: d.w, ar: d.ar, frame: d.frame, title: d.title, sub: d.sub, shift: d.shift, ph: d.ph, img: d.img, k: d.img ? d.k : undefined, fr: d.img ? d.fr : undefined }));
     const q = await Auth.rpc('dom_save', { p_token: Auth.token, p_items: items, p_rev: rev });
     if (q.conflict) toast('На сайте уже новая расстановка с другого устройства.', 12000, 'Загрузить её', siteLoad);
     else { rev = q.rev; unsaved = false; b.hidden = true; toast('Сохранено. Теперь это видят все, кто заходит в дом.'); }
@@ -306,7 +308,7 @@ if (SITE) { $('home').hidden = $('home2').hidden = $('talkBtn').hidden = false; 
 
 // ---------- план: маленький всегда на экране, большой по нажатию ----------
 const NS = 'http://www.w3.org/2000/svg', el = (t, a, to, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; to?.append(e); return e; };
-const HOUSE = '-58 -19.8 116 35.6', MW = 64, LAND = '-75 -75 150 152', SHORT = { stairs: 'Лестница', cab: 'Зал заседаний', oval: 'Овальный кабинет', uoval: 'Жёлтая гостиная', hall: 'Парадный холл' };
+const HOUSE = '-58 -19.8 116 35.6', CELLAR = '-58 -32.500 116 35.6', MW = 64, LAND = '-75 -75 150 152', SHORT = { stairs: 'Лестница', cab: 'Зал заседаний', oval: 'Овальный кабинет', mhall: 'Музей Автора', mtv: 'Мистер Т', uoval: 'Жёлтая гостиная', hall: 'Парадный холл' };
 function makePlan(svg, names) {
   const go = (e, id, name) => { e.dataset.room = id; e.setAttribute('tabindex', 0); e.setAttribute('role', 'button'); e.setAttribute('aria-label', name); const f = () => { bigMap(false); teleport(id); }; e.onclick = ev => { ev.stopPropagation(); f(); }; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); f(); } }; };
   const text = (x, z, s, size, to) => { const w = s.split(' '), e = el('text', { x, y: z - (w.length - 1) * size * .55, 'font-size': size }, to); w.forEach((q, i) => el('tspan', { x, dy: i ? size * 1.1 : 0 }, e, q)); };
@@ -314,11 +316,11 @@ function makePlan(svg, names) {
   for (const [x, y, width, height] of [[-2.8, 15, 5.6, 59], [-62.5, 15.6, 125, 3.4], [-62.5, -26, 3, 42], [59.5, -26, 3, 42], [-62.5, -28, 125, 3], [-1.5, -45, 3, 17], [-41.5, -33, 3, 5], [-26, 37, 52, 2], [25, 31, 14, 14], [-38.5, 31.5, 13, 13]]) el('rect', { x, y, width, height }, land); el('circle', { cx: 0, cy: 50, r: 9.5 }, land); el('rect', { x: -72, y: -72, width: 144, height: 146, class: 'fence' }, land);
   const wet = el('g', { class: 'wet' }, svg); el('ellipse', { cx: 34, cy: -47, rx: 13, ry: 8.5 }, wet); for (const [cx, cy, r] of [[0, 50, 4.6], [-11.5, 26, 2.7], [11.5, 26, 2.7]]) el('circle', { cx, cy, r }, wet); el('rect', { x: -51.9, y: -55.8, width: 23.8, height: 23.8, class: 'maze' }, svg); el('circle', { cx: 0, cy: -48, r: 4.3, class: 'maze' }, svg);
   if (names) { for (const [id, x, z] of [['gate', 0, 70], ['maze', -40, -44], ['pond', 34, -47], ['rotunda', 0, -56]]) { const g = el('g', { class: 'spot' }, svg); go(g, id, SPOTS[id].name); el('rect', { x: x - 13, y: z - 5, width: 26, height: 10, class: 'hit' }, g); text(x, z + 1, SPOTS[id].name, 6, g); } el('g', { class: 'only-land' }, svg); }
-  const fl = [0, 1, -1].map(lv => { const g = el('g', {}, svg); el('path', { d: lv < 0 ? 'M-40-18.5H40V-15H30.5V-2.5H-30.5V-15H-40z' : 'M-56.5-18.500H-30.5V-8.5H-15.5V-17.5H-6.1V-8.5H6.1V-17.5H15.5V-8.5H30.5V-18.500H56.5V8.5H-56.5z', class: 'body' }, g);
+  const fl = [0, 1, -1].map(lv => { const g = el('g', {}, svg); el('path', { d: lv < 0 ? 'M-40-18.5H-34V-31.500H25V-18.5H40V-15H30.5V-2.5H-30.5V-15H-40z' : 'M-56.5-18.500H-30.5V-8.5H-15.5V-17.5H-6.1V-8.5H6.1V-17.5H15.5V-8.5H30.5V-18.500H56.5V8.5H-56.5z', class: 'body' }, g);
     for (const id in ROOMS) { const q = ROOMS[id]; if (q.both ? lv < 0 && id === 'stairs' : (q.lv || 0) !== lv) continue; const [z0, z1] = lv < 0 && q.both ? [-18, -8.6] : [q.z0, q.z1]; const e = q.a ? el('ellipse', { cx: q.cx, cy: q.cz, rx: q.a, ry: q.b }, g) : id === 'balcony' ? el('rect', { x: -5.4, y: 8.6, width: 10.8, height: 2.3 }, g) : el('rect', { x: q.x0, y: z0, width: q.x1 - q.x0, height: z1 - z0 }, g); go(e, id, q.name); if (names && id !== 'balcony') text(q.a ? q.cx : (q.x0 + q.x1) / 2, (q.a ? q.cz : (z0 + z1) / 2) + .6, SHORT[id] || q.name, 1.75, g); else if (names) text(0, 10.3, 'Балкон', 1.6, g); }
     return g; });
   const ppl = el('g', { class: 'ppl' }, svg), dot = el('path', { d: 'M0-3L2.1 2.1L0 1L-2.1 2.1z', class: 'dot' }, svg);
-  return { svg, fl, ppl, dot, view(v) { this.v = v; svg.setAttribute('viewBox', v === 'land' ? LAND : names ? HOUSE : `${clamp(me.x - MW / 2, -58, 58 - MW).toFixed(1)} -19.8 ${MW} 35.6`); [0, 1, -1].forEach((q, i) => { fl[i].style.display = q === (v === 'land' ? 0 : v) ? '' : 'none'; }); svg.classList.toggle('island', v === 'land'); } };
+  return { svg, fl, ppl, dot, view(v) { this.v = v; svg.setAttribute('viewBox', v === 'land' ? LAND : names ? (v < 0 ? CELLAR : HOUSE) : `${clamp(me.x - MW / 2, -58, 58 - MW).toFixed(1)} ${v < 0 ? -32.5 : -19.8} ${MW} 35.6`); [0, 1, -1].forEach((q, i) => { fl[i].style.display = q === (v === 'land' ? 0 : v) ? '' : 'none'; }); svg.classList.toggle('island', v === 'land'); } };
 }
 const mini = makePlan($('plan'), false), bigP = makePlan($('bigPlan'), true); let tab = 0;
 function setTab(v) { tab = v; bigP.view(v); for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); dirty(); }
@@ -335,6 +337,7 @@ function hud() {
   if (p !== capT) { capT = p; $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
   const s = seat ? null : near(); if (s !== sitTo || seatWas !== seat) { sitTo = s; seatWas = seat; const b = $('sit'); b.hidden = !(s || seat); b.textContent = seat ? 'Встать' : 'Сесть'; }
   $('read').hidden = edit || r !== 'book' || Math.hypot(me.x - BOOK.x, me.z - BOOK.z - .4) > 2.1 || !$('book').hidden;
+  const lf = edit ? null : LIFT.find(q => q.room === r && Math.hypot(me.x - q.x, me.z - q.z) < 1.5); $('lift').hidden = !lf; if (lf) $('lift').textContent = lf.text;
   $('drawer').hidden = !SITE || edit || r !== 'oval' || Math.hypot(me.x - DESK.x, me.z - DESK.z) > 1.35;
 }
 $('hang').onclick = () => { const p = capT; if (p) { setEdit(true); select(p); ask(p); } };
@@ -350,7 +353,7 @@ const OPEN = ['yard', 'balcony', 'terw', 'tere'], others = new Map(), seen = (o,
 const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
 let hops = true; // база до v28 счётчик прыжков не принимает: тогда шлём без него
 let inside = false; const chat = initTalk($, { touch, near: () => others.size, unlock: () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); hideHint(); }, bubble: (n, t) => { const o = others.get(n); if (o) bubble(o, t, dirty); } });
-const book = initBook($); $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
+$('lift').onclick = () => { const r = roomAt(me.x, me.z, me.lv), q = LIFT.find(l => l.room === r); if (q) goto(q.to[0], q.to[1], q.to[2], 0, q.to[3]); }; const book = initBook($); $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
 let netAt = 0, netLast = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
 function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
 function bye() { inside = false; for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
@@ -387,6 +390,8 @@ function people(dt) { // плавно ведём каждого к послед�
 }
 
 // ---------- записка в ящике стола: читает и пишет только администратор, проверяет сервер ----------
+let lastMove = 0; function moving(t) { // глобус, экраны и живые портреты: только в своём зале и не чаще 20 раз в секунду
+  if (calm || t - lastMove < 48 || document.hidden) return false; lastMove = t; let on = false; for (const a of ANIM) if (seeNow.includes(a.zone)) { a.tick(t / 1000); on = true; } for (const p of list) if (p.d.fr && p.src && p.g.visible && p.frame(t / 1000)) on = true; return on; }
 let slideTo = 0, noteRev = 0, noteWas = '', draft = null; const D0 = zones.drawer.position.z;
 function slide(dt) { const g = zones.drawer, z = D0 - slideTo * .3, d = z - g.position.z; if (Math.abs(d) < .001) return false; g.position.z += calm ? d : d * Math.min(1, dt * 7); if (slideTo === .08 && Math.abs(d) < .006) slideTo = 0; return true; }
 async function openDrawer() {

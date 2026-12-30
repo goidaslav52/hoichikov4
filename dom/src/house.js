@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Builder, rng, tex } from './kit.js';
+import { museum } from './museum.js';
 
 export const F = .9;          // высота пола над землёй
 const H = 4.6;                // высота залов
@@ -44,6 +45,10 @@ export const ROOMS = {
   safe: { name: 'Сокровищница', x0: -30, x1: -15.75, z0: -14.5, z1: -3, lv: -1, at: [-23, -13.6, 3.14] },
   sit: { name: 'Штаб', x0: -15.25, x1: -.25, z0: -14.5, z1: -3, lv: -1, at: [-7.5, -13.6, 3.14] },
   club: { name: 'Диско-клуб', x0: .25, x1: 15.25, z0: -14.5, z1: -3, lv: -1, at: [8, -13.6, 3.14] },
+  mhall: { name: 'Музей Автора', x0: -9, x1: 9, z0: -31, z1: -18.5, lv: -1, at: [0, -19.4, 0] },
+  mmod: { name: 'Зал мода', x0: -24.5, x1: -9.5, z0: -31, z1: -18.5, lv: -1, at: [-10.6, -19.9, 1.1] },
+  mroad: { name: 'Зал дорог', x0: 9.5, x1: 24.5, z0: -31, z1: -18.5, lv: -1, at: [11.2, -20.3, -.95] },
+  mtv: { name: 'Комната мистера Т', x0: -33.5, x1: -25, z0: -31, z1: -18.5, lv: -1, at: [-25.9, -20, 1] },
   gar: { name: 'Гараж', x0: 15.75, x1: 30, z0: -14.5, z1: -3, lv: -1, at: [23, -13.6, 3.14] },
 };
 export const YARD = { name: 'Двор', at: [0, 30, 0] };
@@ -59,7 +64,7 @@ const STAIR = { stairs: ST, wst: SW, est: SE }; export const isStairs = id => !!
 export const upperAt = (id, y, z) => +(y > F2 && z > STAIR[id].z0 - .2); // картина на стене лестницы: с какого этажа на неё смотреть
 const BASIN = { x0: 36, x1: 52.5, z0: -2.6, z1: 5.6, d: 1.35 }; export const inPool = (x, z, lv) => !lv && x > BASIN.x0 && x < BASIN.x1 && z > BASIN.z0 && z < BASIN.z1;
 export function roomAt(x, z, lv = 0) {
-  if (lv < 0) return x < -30.75 ? 'wst' : x > 30.75 ? 'est' : z < -14.75 ? 'tun' : x < -15.5 ? 'safe' : x < 0 ? 'sit' : x < 15.5 ? 'club' : 'gar';
+  if (lv < 0) return z < -18.25 ? (x < -24.75 ? 'mtv' : x < -9.25 ? 'mmod' : x < 9.25 ? 'mhall' : 'mroad') : x < -30.75 ? 'wst' : x > 30.75 ? 'est' : z < -14.75 ? 'tun' : x < -15.5 ? 'safe' : x < 0 ? 'sit' : x < 15.5 ? 'club' : 'gar';
   { const a = Math.abs(x); if (a >= 30.5 && a < 56.25 && z > -18.25 && z < 8.25) return z < -5.25 ? (a < 39.75 ? (x < 0 ? 'wst' : 'est') : x < 0 ? (lv ? 'obs' : 'book') : 'gym') : x < 0 ? 'ball' : lv ? 'game' : 'pool'; if (lv && a > 15.25 && a < 30.75 && Math.abs(z) < 8.6) return x < 0 ? 'terw' : 'tere'; }
   if (z < -8.3 && z > -17.3) { if (x > -15.3 && x < -6.3) return 'stairs'; if (!lv && x > 6.3 && x < 15.3) return 'garden'; }
   if (inOval(x, z)) return lv ? 'uoval' : 'oval';
@@ -185,17 +190,17 @@ export const seats = [];
 const seat = (x, z, yaw, h, out) => { const o = out || [x - Math.sin(yaw || 0) * .85, z - Math.cos(yaw || 0) * .85]; seats.push({ x, z, yaw, h, out: o, lv: lvl }); };
 // где стоят лампы: одновременно горят пять ближайших к посетителю
 export const LAMPS = [[-48, 1.5, 26, 0, F + 5], [-37, 1.5, 24, 0, F + 5], [-48, -11.7, 11, 0], [-35.25, -12, 16, 2], [35.25, -12, 16, 2], [-48, -11.7, 5, 1], [38, 1.5, 10, 0], [49, 1.5, 10, 0], [44.5, -12, 22, 0, F + 5.5], [52, -12, 18, 0, F + 5.5], [38, 1.5, 9, 1], [49, 1.5, 9, 1],
-  [-26, -16.5, 7, -1], [-15.5, -16.5, 7, -1], [-5, -16.5, 7, -1], [5, -16.5, 7, -1], [15.5, -16.5, 7, -1], [26, -16.5, 7, -1], [-23, -9, 14, -1], [-7.5, -8.5, 10, -1], [8, -8.5, 6, -1], [23, -8.5, 12, -1], [-35.25, -16.8, 8, -1], [35.25, -16.8, 8, -1],
+  [-26, -16.5, 7, -1], [-15.5, -16.5, 7, -1], [-5, -16.5, 7, -1], [5, -16.5, 7, -1], [15.5, -16.5, 7, -1], [26, -16.5, 7, -1], [-23, -9, 14, -1], [-7.5, -8.5, 10, -1], [8, -8.5, 6, -1], [23, -8.5, 12, -1], [-4.5, -24.75, 9, -1], [4.5, -24.75, 9, -1], [-20.8, -24.75, 9, -1], [-13.2, -24.75, 9, -1], [13.6, -24.75, 9, -1], [20.6, -24.75, 9, -1], [-29.25, -24.75, 9, -1], [-35.25, -16.8, 8, -1], [35.25, -16.8, 8, -1],
   [-10.8, -13, 16, 2], [10.8, -13, 9, 0], [-10.1, -3.4, 9, 1], [-10.1, 3.4, 9, 1], [0, 4, 7, 1], [0, -5.4, 7, 1], [10.1, 0, 11, 1], [0, 4, 8], [0, -5.4, 7], [10.1, 0, 13], [-10.1, -3.4, 10], [-10.1, 3.4, 10], [-19.6, -3.5, 8], [-26.4, -3.5, 8], [-23, 4.75, 9], [19.6, 3.1, 8], [26.4, 3.1, 8], [23, -5.1, 4]];
 // какие части дома рисовать, стоя в этой комнате: остальных отсюда не видно. ext (фасады) рисуется всегда
-const ZONE = { hall: 'low', oval: 'low', gallery: 'low', library: 'low', big: 'w', cab: 'w', dining: 'e', cinema: 'e', stairs: 'st', garden: 'gd', ugal: 'up', uhall: 'up', ubed: 'up', uoval: 'up', ball: 'pw', book: 'pw', wst: 'sw', obs: 'ob', pool: 'pe', gym: 'pe', est: 'se', game: 'gm', terw: 'ter', tere: 'ter', tun: 'dn', safe: 'dn', sit: 'dn', club: 'dn', gar: 'dn' };
-const SEES = { yard: 'low w e st gd up front rear pw pe sw se ob gm ter', ball: 'pw sw w front low', book: 'pw sw rear', wst: 'sw pw ob ter dn w front', obs: 'ob sw rear ter', pool: 'pe se e front low', gym: 'pe se rear', est: 'se pe gm ter dn e front', game: 'gm se front', terw: 'ter up sw front rear', tere: 'ter up se front rear', tun: 'dn sw se', safe: 'dn', sit: 'dn', club: 'dn', gar: 'dn', balcony: 'up front low', hall: 'low w e front rear', oval: 'low rear gd', gallery: 'low w st front pw', library: 'low e gd front pe', big: 'w low front pw sw', cab: 'w low front pw sw', dining: 'e low front pe se', cinema: 'e low pe', garden: 'gd low rear', stairs: 'st low up rear front', ugal: 'up st front ter rear', uhall: 'up front rear', ubed: 'up front ter', uoval: 'up rear' };
+const ZONE = { hall: 'low', oval: 'low', gallery: 'low', library: 'low', big: 'w', cab: 'w', dining: 'e', cinema: 'e', stairs: 'st', garden: 'gd', ugal: 'up', uhall: 'up', ubed: 'up', uoval: 'up', ball: 'pw', book: 'pw', wst: 'sw', obs: 'ob', pool: 'pe', gym: 'pe', est: 'se', game: 'gm', terw: 'ter', tere: 'ter', tun: 'dn', safe: 'dn', sit: 'dn', club: 'dn', gar: 'dn', mhall: 'mu', mmod: 'mm', mroad: 'mr', mtv: 'mt' };
+const SEES = { yard: 'low w e st gd up front rear pw pe sw se ob gm ter', ball: 'pw sw w front low', book: 'pw sw rear', wst: 'sw pw ob ter dn w front', obs: 'ob sw rear ter', pool: 'pe se e front low', gym: 'pe se rear', est: 'se pe gm ter dn e front', game: 'gm se front', terw: 'ter up sw front rear', tere: 'ter up se front rear', tun: 'dn sw se mu sit', safe: 'dn sw', sit: 'dn sit mu', mhall: 'mu mm mr mt dn', mmod: 'mm mu mt mr', mtv: 'mt mm mu mr', mroad: 'mr mu mm mt', club: 'dn sit mu', gar: 'dn se', balcony: 'up front low', hall: 'low w e front rear', oval: 'low rear gd', gallery: 'low w st front pw', library: 'low e gd front pe', big: 'w low front pw sw', cab: 'w low front pw sw', dining: 'e low front pe se', cinema: 'e low pe', garden: 'gd low rear', stairs: 'st low up rear front', ugal: 'up st front ter rear', uhall: 'up front rear', ubed: 'up front ter', uoval: 'up rear' };
 export const zoneOf = room => ZONE[room]; export const seesFrom = room => SEES[room].split(' ');
 
 // ---------- построение ----------
 export function buildHouse(scene, M) {
   let Y = F, Q = H; // пол и высота этажа, который сейчас строим
-  const Z_ = {}; for (const k of ['ext', 'low', 'w', 'e', 'st', 'gd', 'up', 'front', 'rear', 'pw', 'pe', 'sw', 'se', 'ob', 'gm', 'ter', 'dn']) Z_[k] = new Builder(M);
+  const Z_ = {}; for (const k of ['ext', 'low', 'w', 'e', 'st', 'gd', 'up', 'front', 'rear', 'pw', 'pe', 'sw', 'se', 'ob', 'gm', 'ter', 'dn', 'mu', 'mm', 'mr', 'mt']) Z_[k] = new Builder(M);
   let B = Z_.low; const west = Z_.w, east = Z_.e, r = rng(21), WTOP = F + 5.2;
   const floor2 = on => { Y = on ? F2 : F; Q = on ? H2 : H; lvl = on ? 1 : 0; };
   const cellar = on => { Y = on ? FB : F; Q = on ? HB : H; lvl = on ? -1 : 0; };
@@ -323,9 +328,9 @@ export function buildHouse(scene, M) {
   floor2(true);
   const obs = rect('obs', [['e', -7, 1.6, DOOR]]), game = rect('game', [['n', 35.25, 1.9, DOOR], ...W3('s', EX, 1.4, W2), ...W3('e', [-2, 5], 1.4, W2)]);
   cellar(true); const ROOMSD = { safe: -23, sit: -7.5, club: 8, gar: 23 };
-  const tun = rect('tun', [['w', -16.8, 1.9, DOOR], ['e', -16.8, 1.9, DOOR], ...W3('s', Object.values(ROOMSD), 1.9, DOOR)]), safe = rect('safe', [['n', -23, 1.9, DOOR]]), sit = rect('sit', [['n', -7.5, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), club = rect('club', [['n', 8, 1.9, DOOR], ['w', -9, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), gar = rect('gar', [['n', 23, 1.9, DOOR], ['w', -9, 1.9, DOOR]]);
+  const tun = rect('tun', [['w', -16.8, 1.9, DOOR], ['e', -16.8, 1.9, DOOR], ...W3('s', Object.values(ROOMSD), 1.9, DOOR), ['n', 0, 1.9, DOOR]]), safe = rect('safe', [['n', -23, 1.9, DOOR]]), mhall = rect('mhall', [['s', 0, 1.9, DOOR], ['w', -19.9, 1.9, DOOR], ['e', -19.9, 1.9, DOOR]]), mmod = rect('mmod', [['e', -19.9, 1.9, DOOR], ['w', -20, 1.9, DOOR]]), mroad = rect('mroad', [['w', -19.9, 1.9, DOOR]]), mtv = rect('mtv', [['e', -20, 1.9, DOOR]]), sit = rect('sit', [['n', -7.5, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), club = rect('club', [['n', 8, 1.9, DOOR], ['w', -9, 1.9, DOOR], ['e', -9, 1.9, DOOR]]), gar = rect('gar', [['n', 23, 1.9, DOOR], ['w', -9, 1.9, DOOR]]);
   const fin = (o, z, mat, w) => { B = z; for (const W of Object.values(o)) finishWall(W, mat, w); };
-  fin(tun, Z_.dn, M.wallTun); fin(safe, Z_.dn, M.wallSafe, M.wood); fin(sit, Z_.dn, M.wallSit, M.wood); fin(club, Z_.dn, M.wallClub, M.dark); fin(gar, Z_.dn, M.concrete); cellar(false);
+  fin(tun, Z_.dn, M.wallTun); fin(safe, Z_.dn, M.wallSafe, M.wood); fin(sit, Z_.dn, M.wallSit, M.wood); fin(club, Z_.dn, M.wallClub, M.dark); fin(gar, Z_.dn, M.concrete); fin(mhall, Z_.mu, M.wallHall); fin(mmod, Z_.mm, M.wallSit, M.wood); fin(mroad, Z_.mr, M.wallGarden, M.wood); fin(mtv, Z_.mt, M.wallClub, M.dark); cellar(false);
   Q = SKYH; fin(ball, Z_.pw, M.wallBall); fin(gym, Z_.pe, M.wallGym, M.wood); fin(wst, Z_.sw, M.wallHall); fin(est, Z_.se, M.wallHall); Q = H; fin(book, Z_.pw, M.wallBook, M.wood); fin(pool, Z_.pe, M.wallPool); floor2(true); fin(obs, Z_.ob, M.wallNight, M.navy); fin(game, Z_.gm, M.wallGame, M.wood);
   floor2(false); B = Z_.low;
   for (const w of walls) { // место, занятое портьерами и наличниками
@@ -361,7 +366,7 @@ export function buildHouse(scene, M) {
       for (const q of [-w / 2, w / 2]) k ? seg(x + q, z - t / 2, x + q, z + t / 2) : seg(x - t / 2, z + q, x + t / 2, z + q); Y = y0; lvl = 0; };
     door(Z_.pw, -30.5, -2.5, 'z', 1.9, 1); door(Z_.pe, 30.5, .7, 'z', 1.9, 1); door(Z_.sw, -35.25, -5.25, 'x', 1.9, .5); door(Z_.se, 35.25, -5.25, 'x', 1.9, .5); door(Z_.sw, -39.75, -7, 'z', 1.6, .5); door(Z_.se, 39.75, -7, 'z', 1.6, .5); door(Z_.pw, -46.5, -5.25, 'x', 1.9, .5); door(Z_.pe, 53, -5.25, 'x', 1.9, .5);
     door(Z_.sw, -39.75, -7, 'z', 1.6, .5, 1, F2); door(Z_.se, 35.25, -5.25, 'x', 1.9, .5, 1, F2); door(Z_.sw, -30.75, -7, 'z', 1.6, .5, 1, F2 + .06); door(Z_.se, 30.75, -7, 'z', 1.6, .5, 1, F2 + .06); door(Z_.up, -15.25, -6, 'z', 1.5, .5, 1, F2 + .06); door(Z_.up, 15.25, 2, 'z', 1.5, .5, 1, F2 + .06);
-    for (const x of Object.values(ROOMSD)) door(Z_.dn, x, -14.75, 'x', 1.9, .5, -1, FB); door(Z_.dn, -30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 0, -9, 'z', 1.9, .5, -1, FB); door(Z_.dn, 15.5, -9, 'z', 1.9, .5, -1, FB);
+    for (const x of Object.values(ROOMSD)) door(Z_.dn, x, -14.75, 'x', 1.9, .5, -1, FB); door(Z_.dn, -30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 30.75, -16.8, 'z', 1.9, .5, -1, FB); door(Z_.dn, 0, -9, 'z', 1.9, .5, -1, FB); door(Z_.mu, 0, -18.25, 'x', 1.9, .5, -1, FB); door(Z_.mu, -9.25, -19.9, 'z', 1.9, .5, -1, FB); door(Z_.mu, 9.25, -19.9, 'z', 1.9, .5, -1, FB); door(Z_.mm, -24.75, -20, 'z', 1.9, .5, -1, FB); door(Z_.dn, 15.5, -9, 'z', 1.9, .5, -1, FB);
     // окна: сторона корпуса, место, ширина, от и до, шторы
     const win = (z_, side, c, w, k, nx, ny, cur, y = F) => { B = z_; const y0 = Y; Y = y; const W = side === 's' || side === 'n', a = side === 's' ? 8.25 : side === 'n' ? -18.25 : side === 'w' ? -56.25 : 56.25, o = side === 's' || side === 'e' ? .05 : -.05, ry = W ? 0 : Math.PI / 2;
       W ? portal(c, a, ry, w, k.v0, k.v1, .58) : portal(a, c, ry, w, k.v0, k.v1, .58); W ? sash(c, a + o, ry, w, k.v0, k.v1, nx, ny) : sash(a + o, c, ry, w, k.v0, k.v1, nx, ny); if (cur) W ? curtains(c, a - Math.sign(o) * .39, ry, w, k.v1, cur) : curtains(a - Math.sign(o) * .39, c, ry, w, k.v1, cur); Y = y0; };
@@ -371,7 +376,7 @@ export function buildHouse(scene, M) {
     // полы и потолки
     const fl = (z_, id, mat, y, h, top = M.ceil) => { const q = ROOMS[id]; B = z_; if (mat) B.floor(mat, q.x0, q.x1, q.z0, q.z1, y); if (h) B.floor(top, q.x0, q.x1, q.z0, q.z1, y + h, false); };
     fl(Z_.pw, 'ball', M.parquet, F, SKYH); fl(Z_.pw, 'book', M.parquet, F, H); fl(Z_.pe, 'gym', M.parquet, F, SKYH); fl(Z_.pe, 'pool', null, F, H); fl(Z_.ob, 'obs', M.carpetDark, F2, H2, M.stars); fl(Z_.gm, 'game', M.parquet, F2, H2); fl(Z_.sw, 'wst', null, F, SKYH); fl(Z_.se, 'est', null, F, SKYH);
-    fl(Z_.dn, 'tun', M.marble, FB, HB); fl(Z_.dn, 'safe', M.stone, FB, HB); fl(Z_.dn, 'sit', M.carpetDark, FB, HB); fl(Z_.dn, 'club', M.dark, FB, HB, M.dark); fl(Z_.dn, 'gar', M.concrete, FB, HB, M.concrete);
+    fl(Z_.dn, 'tun', M.marble, FB, HB); fl(Z_.dn, 'safe', M.stone, FB, HB); fl(Z_.dn, 'sit', M.carpetDark, FB, HB); fl(Z_.dn, 'club', M.dark, FB, HB, M.dark); fl(Z_.dn, 'gar', M.concrete, FB, HB, M.concrete); fl(Z_.mu, 'mhall', M.parquet, FB, HB); fl(Z_.mm, 'mmod', M.carpetDark, FB, HB); fl(Z_.mr, 'mroad', M.stone, FB, HB); fl(Z_.mt, 'mtv', M.dark, FB, HB, M.dark);
     { const q = ROOMS.pool, b = BASIN; B = Z_.pe; for (const [x0, x1, z0, z1] of [[q.x0, b.x0, q.z0, q.z1], [b.x1, q.x1, q.z0, q.z1], [b.x0, b.x1, q.z0, b.z0], [b.x0, b.x1, b.z1, q.z1]]) B.floor(M.tile, x0, x1, z0, z1, F);
       const d = F - b.d, xs = b.x0 + 4; B.quad(M.azure, [[b.x0, F, b.z1], [xs, d, b.z1], [xs, d, b.z0], [b.x0, F, b.z0]], [[0, 0], [4, 0], [4, 8], [0, 8]]); B.floor(M.azure, xs, b.x1, b.z0, b.z1, d);
       for (const [A, C] of [[[b.x0, b.z0], [b.x1, b.z0]], [[b.x1, b.z0], [b.x1, b.z1]], [[b.x1, b.z1], [b.x0, b.z1]]]) surface(M.azure, new FlatWall('x', 'x', A, C, 1), d, F, []);
@@ -689,7 +694,7 @@ export function buildHouse(scene, M) {
   for (let i = 0; i < 900 && put.length < 62; i++) { const x = EST.x0 + 4 + r() * 136, z = EST.z0 + 4 + r() * 138; if (busy.some(b => x > b[0] - 2 && x < b[1] + 2 && z > b[2] - 2 && z < b[3] + 2) || put.some(p => Math.hypot(p[0] - x, p[1] - z) < 6)) continue; put.push([x, z]); (r() > .72 ? fir : tree)(x, z, 1.15 + r() * .6); }
   for (let i = 0; i < 76; i++) { const a = i / 76 * 6.283, d = 1 / Math.max(Math.abs(Math.cos(a)) / 72, Math.abs(Math.sin(a)) / 73) + 9 + r() * 12, z = 1 + Math.sin(a) * d; at(z); B.add(r() > .5 ? M.leaf : M.hedge, new T.IcosahedronGeometry(5 + r() * 3.4, 1), Math.cos(a) * d, 2.4 + r() * 2, z, r() * 6); }
   // ---------- обстановка новых залов ----------
-  Y = F; Q = H; lvl = 0; const books3w = (() => {
+  Y = F; Q = H; lvl = 0; const extra = [], books3w = (() => {
     const q = rng(77), C = Math.cos, S = Math.sin, pick = a => a[q() * a.length | 0];
     stairwell(SW, Z_.sw, -1); stairwell(SE, Z_.se, 1);
     // надпись на стене или табличка
@@ -758,7 +763,7 @@ export function buildHouse(scene, M) {
     // подвал: ход
     zone(Z_.dn, FB, HB, -1); for (let i = 0; i < 9; i++) { const x = -28 + i * 7; B.slab(M.bulb, x, Y + Q - .06, -16.5, 1.6, .05, .22); } B.slab(M.redEdge, 0, Y, -16.5, 60, .012, 1.1); B.slab(M.red, 0, Y, -16.5, 60, .02, .95);
     const D2 = { safe: 'Сокровищница', sit: 'Штаб', club: 'Диско-клуб', gar: 'Гараж' }; for (const id in D2) { const x = ROOMSD[id], W = tun.s; sign(D2[id], x + 2.4, Y + 2.15, -15, Math.PI, 1.9, .45, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', W); }
-    sign('Подземный ход: 61 метр без единого поворота', 0, Y + 2.1, -18, 0, 5.4, .65, '#3b2f22', '#f0d58a', undefined, tun.n); for (const x of [-15.5, 15.5]) bench2(x, -17.5, 0, M.leather); for (const x of [-29.7, 29.7]) plant(x, -15.5);
+    sign('Подземный ход: 61 метр без единого поворота', 9.6, Y + 2.1, -18, 0, 5.4, .65, '#3b2f22', '#f0d58a', undefined, tun.n); for (const x of [-15.5, 15.5]) bench2(x, -17.5, Math.PI, M.leather); for (const x of [-29.7, 29.7]) plant(x, -15.5);
     // сокровищница
     { lamp(-23, -9, .8); const heap = (x, z, R0, h) => { shadow(x, z, R0 * 2.6, R0 * 2.6); B.add(M.gold, new T.ConeGeometry(R0, h, 18), x, Y + h / 2, z); for (let i = 0; i < 70; i++) { const a = q() * 6.28, d = Math.sqrt(q()) * R0 * 1.15, y = Math.max(0, h * (1 - d / R0)); const g = new T.CylinderGeometry(.07, .07, .02, 8); g.rotateX(q() * 1.2); B.add(M.gold, g, x + C(a) * d, Y + y + .03, z + S(a) * d, q() * 6); } circles.push([x, z, R0 * .82]); }; heap(-28, -5.2, 1.5, 1.3); heap(-17.9, -5.1, 1.3, 1.1); heap(-28.3, -12, 1.1, .9);
       for (let i = 0; i < 3; i++) for (let j = 0; j < 5 - i; j++) for (let k = 0; k < 2; k++) B.slab(M.gold, -23 + (j - (4 - i) / 2) * .62, Y + i * .19, -3.9 + (k - .5) * .34, .54, .17, .28); solid(-23, -3.9, 3.1, .75, .57); nearWall(-23, -3.9, 1.6, .7);
@@ -772,9 +777,7 @@ export function buildHouse(scene, M) {
         for (let i = 0; i < 9; i++) { const g = new T.CylinderGeometry(.06, .06, .016, 10); put(M.gold, g, (q() - .5) * 1.5, .01, .55 + q() * .35); } const t = Math.abs(C(ry)) > .7; solid(x, z, t ? W : D, t ? D : W); };
       chest(-17.6, -12.4, -Math.PI / 2); chest(-20.2, -4.2, Math.PI);
       B.cyl(M.stone, -23, Y, -9, .7, .6, .16, 20); B.cyl(M.navy, -23, Y + .16, -9, .42, .36, .9, 18); duck(-23, Y + 1.06, -9, Math.PI, 1.3, M.gold); circles.push([-23, -9, .7]); sign('Утку руками не трогать.\nОна тоже вас не трогает', -23, Y + 2.35, -3, Math.PI, 3.2, .95, '#2a2016', '#f0d58a', undefined, safe.s); }
-    // штаб
-    { lamp(-7.5, -8.5, .8); const cx = -7.5, cz = -8.6; shadow(cx, cz, 6.4, 3); B.slab(M.wood, cx, Y + .7, cz, 5.4, .07, 1.7); for (const k of [-1.9, 0, 1.9]) B.slab(M.dark, cx + k, Y, cz, .5, .7, .8); solid(cx, cz, 5.4, 1.7, .77); for (const k of [-2, -.7, .7, 2]) for (const j of [-1, 1]) { chair(cx + k, cz + j * 1.3, j > 0 ? 0 : Math.PI, M.leather); B.slab(M.paper, cx + k, Y + .772, cz + j * .5, .24, .006, .32); } chair(cx + 3.25, cz, Math.PI / 2, M.curtainRed);
-      B.slab(M.red, cx, Y + .77, cz, .2, .1, .3); B.box(M.red, cx, Y + .93, cz, .1, .07, .36); const s = -3.03; B.slab(M.dark, cx, Y + .95, s, 6.7, 2.05, .06); [[-2.2, M.screen], [0, M.screenMap], [2.2, M.screen2]].forEach(([k, m]) => B.add(m, new T.PlaneGeometry(2.05, 1.75), cx + k, Y + 1.97, s - .05, Math.PI)); sit.s.block.push({ u0: 3.9, u1: 11.1, v0: .8, v1: 3.2 }); sign('Тихо! Идёт ситуация', -15.25, Y + 2.1, -8.6, Math.PI / 2, 2.8, .7, '#1c2733', '#8fe3ff', '700 {s}px system-ui, sans-serif', sit.w); plant(-14.6, -3.7); plant(-14.6, -13.8); plant(-1, -13.8); }
+    // штаб и музей: в museum.js
     // диско-клуб
     { const x0 = 3.8, z0 = -11.8, cols = [M.neonP, M.neonB, M.neonG, M.neonY]; B.slab(M.gold, 8, Y, -8.7, 8.5, .02, 6.3); for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) B.floor((i + j) % 2 ? cols[((i + j + 1) / 2 + j) % 4] : M.rubber, x0 + i * 1.2 + .04, x0 + (i + 1) * 1.2 - .04, z0 + j * 1.24 + .04, z0 + (j + 1) * 1.24 - .04, Y + .03);
       B.cyl(M.dark, 8, Y + 3.05, -8.7, .012, .012, .55, 5); const g = new T.IcosahedronGeometry(.42, 2); B.add(M.mirror, g, 8, Y + 2.75, -8.7); for (let i = 0; i < 22; i++) { const a = q() * 6.28; B.ball(pick(cols), 8 + C(a) * (1 + q() * 6), Y + 3.55, -8.7 + S(a) * (1 + q() * 4.4), .06, 6); }
@@ -789,12 +792,14 @@ export function buildHouse(scene, M) {
         const x = 19.6, z = -10.6; shadow(x, z, 5, 3); rb(M.carRed, x, Y + .28, z, 4.1, .42, 1.8, 0, .14); rb(M.carRed, x - 1.35, Y + .55, z, 1.4, .24, 1.7, 0, .1); rb(M.carRed, x + 1.6, Y + .55, z, .9, .26, 1.7, 0, .1); for (const k of [-1, 1]) { rb(M.carRed, x + .2, Y + .55, z + k * .82, 2.2, .24, .14, 0, .05); for (const d of [-1.3, 1.3]) wheel(x + d, z + k * .82, .34); for (const [d, m] of [[-2.04, M.bulb], [2.04, M.beak]]) B.ball(m, x + d, Y + .56, z + k * .6, .1, 10); } for (const j of [-.42, .42]) { rb(M.sofa, x + .35, Y + .42, z + j, .55, .16, .62); rb(M.sofa, x + .68, Y + .5, z + j, .16, .62, .62); seat(x + .32, z + j, Math.PI / 2, .56, [x + .3, z + (j < 0 ? -1.35 : 1.35)]); } { const g = new T.PlaneGeometry(1.5, .42); g.rotateX(-.5); B.add(M.glass, g, x - .55, Y + 1, z, -Math.PI / 2); const t = new T.TorusGeometry(.17, .02, 6, 20); t.rotateY(Math.PI / 2); B.add(M.dark, t, x - .22, Y + .86, z + .42); } solid(x, z, 4.15, 1.85, .79); }
       { const x = 28.4, z = -13.6; B.slab(M.wood, x, Y + .8, z, 2.6, .08, .7); legs(M.dark, x, z, 2.5, .6, .8, .08); for (let i = 0; i < 6; i++) B.slab(pick([M.red, M.navy, M.flower2, M.stone]), x - 1 + i * .4, Y + .88, z + (q() - .5) * .2, .24, .08 + q() * .2, .16); solid(x, z, 2.6, .7, .9); nearWall(x, z, 1.35, 1.3); for (const [x2, n] of [[29.4, 3], [28.6, 2]]) for (let i = 0; i < n; i++) { const t = new T.TorusGeometry(.26, .12, 8, 20); t.rotateX(Math.PI / 2); B.add(M.rubber, t, x2, Y + .13 + i * .24, -7.6); } circles.push([29.4, -7.6, .4], .74); circles.push([28.6, -7.6, .4], .5); }
       sign('Лимузин длиннее,\nчем дорога до магазина', 30, Y + 2.1, -10.4, -Math.PI / 2, 2.9, .9, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', gar.e); B.floor(M.flower2, 24.6, 24.7, -13.4, -7.6, Y + .012); }
+    museum({ M, zone: (z, y, h, l) => zone(Z_[z], y, h, l), get B() { return B; }, FB, HB, F, H, sit, tun, mhall, mmod, mroad, mtv, hall, lamp, plant, sign, shadow, solid, circles, armchair, rugAt, duck, bench2, couch, zones: extra });
     zone(Z_.low, F, H, 0); return shelf(books);
   })();
-  const zones = {}; for (const k in Z_) { zones[k] = new T.Group(); scene.add(zones[k]); Z_[k].build(zones[k], new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb, M.pool]), new Map([[M.ao, 1], [M.shade, 1], [M.pool, 4], [M.glass, 5]])); }
+  const zones = {}; for (const k in Z_) { zones[k] = new T.Group(); scene.add(zones[k]); Z_[k].build(zones[k], new Set([M.glass, M.ao, M.shade, M.grass, M.gravel, M.sky, M.bulb, M.pool]), new Map([[M.ao, 1], [M.shade, 1], [M.pool, 4], [M.glass, 5]])); } for (const [k, m] of extra) zones[k].add(m);
   { // книги и ящик относятся к нижнему этажу
     zones.low.add(books3d); zones.pw.add(books3w); const g = new Builder(M); g.slab(M.wood, 0, 0, 0, .46, .18, .04); g.slab(M.wood, 0, .01, .2, .42, .02, .4); for (const k of [-.2, .2]) g.slab(M.wood, k, .01, .2, .02, .14, .4); g.ball(M.gold, 0, .09, -.03, .02, 6); g.box(M.gold, .12, .09, -.022, .03, .05, .01); g.slab(M.paper, 0, .035, .16, .26, .008, .3); const d = new T.Group(); g.build(d); d.position.set(.76, F + .5, -10.1); zones.low.add(d); zones.drawer = d; }
   return zones;
 }
+export const LIFT = [{ x: 3.9, z: 6.55, lv: 0, room: 'hall', to: [-6, -20, 0, -1], text: 'В музей' }, { x: -6, z: -19.4, lv: -1, room: 'mhall', to: [3.4, 6.55, 1.57, 0], text: 'В холл' }]; // лифт: где стоять и куда приедет
 export const BOOK = { x: -48, z: -10.75 }; // где стоять, чтобы открыть книгу
 export const DESK = { x: .76, z: -10.5 }; // где стоять, чтобы открыть ящик
