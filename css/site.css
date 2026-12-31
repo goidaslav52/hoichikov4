@@ -12,7 +12,7 @@ html:not(.light) .text-slate-600{color:#8a8a8a}
 html:not(.light) .placeholder-slate-500::placeholder{color:#8a8a8a}
 
 /* Видно, где вы находитесь, когда ходите клавишей Tab */
-:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid #6292f5;outline-offset:2px}
+:where(a,button,summary,[tabindex]:not(input,textarea),input[type=checkbox],input[type=radio],input[type=range]):focus-visible{outline:2px solid #6292f5;outline-offset:2px}
 main:focus,main:focus-visible{outline:none}
 .site-skip{position:fixed;left:12px;top:-60px;z-index:200;padding:10px 16px;border-radius:4px;background:#2557c9;color:#fff;font-weight:600;font-size:14px;transition:top .15s}
 .site-skip:focus{top:12px}
