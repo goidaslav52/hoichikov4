@@ -52,7 +52,7 @@
         if (/[?&]embed=\d+/.test(location.search)) document.documentElement.classList.add('embed');
     </script>
     <link rel="preload" href="/css/icons-main.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/tw.css?v=2">
+    <link rel="stylesheet" href="/css/tw.css?v=3">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
@@ -225,7 +225,7 @@
         </div>
 
         <!-- Right Column: Diagram Viewer & Export (на телефоне — сразу под пресетами, чтобы схема была видна) -->
-        <div class="embed-keep order-2 lg:order-none lg:col-span-7 flex flex-col gap-4">
+        <div class="embed-keep order-2 lg:order-none lg:col-span-7 lg:self-start lg:sticky lg:top-20 flex flex-col gap-4">
             <div class="embed-keep bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col flex-1">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                     <div class="flex items-center gap-2">
