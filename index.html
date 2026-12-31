@@ -439,7 +439,16 @@
                 const day = new Date().toLocaleDateString('sv-SE'); // ГГГГ-ММ-ДД по местному времени
                 let h = 0;
                 for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-                const [art] = await Auth.select('wiki_articles?select=id,title,category,content,infobox,created_at&id=eq.' + encodeURIComponent(rows[h % rows.length].id));
+                // Статьи в пару слов пропускаем: берём следующую по списку, где есть что почитать
+                let art = null;
+                for (let k = 0; k < 6; k++) {
+                    const id = rows[(h + k) % rows.length].id;
+                    const [a] = await Auth.select('wiki_articles?select=id,title,category,content,infobox,created_at&id=eq.' + encodeURIComponent(id));
+                    if (!a) continue;
+                    art = art || a;
+                    const t = new DOMParser().parseFromString(a.content || '', 'text/html').body.textContent || '';
+                    if (t.trim().length > 200 && !/^\s*#?\s*(ПЕРЕНАПР|REDIRECT)/i.test(t)) { art = a; break; }
+                }
                 if (!art) return hideBlock('articleOfDay');
                 const show = art => {
                     const text = (new DOMParser().parseFromString(art.content || '', 'text/html').body.textContent || '')
