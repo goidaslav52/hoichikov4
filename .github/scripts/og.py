@@ -1,5 +1,5 @@
 # Картинки для ссылок в Telegram и других мессенджерах: og/<id>.jpg, по одной на каждую свою статью вики.
-# На картинке название статьи, начало текста и флаг страны, если он есть в img/flags/<id>.webp (только настоящие флаги).
+# На картинке название статьи, начало текста и флаг страны, если он есть в img/flags/<id>.webp или wiki/img/flags/<id>.png (только настоящие флаги).
 # Берёт данные из готовых страниц wiki/a/<id>/index.html. Запускается в .github/workflows/sitemap.yml после sitemap.mjs.
 # Перерисовывает только те, у которых поменялись название, описание или флаг (список в og/index.json).
 import glob, hashlib, html, json, os, re, sys
@@ -10,6 +10,13 @@ A = '.github/assets/'
 VER = '1'  # поднять, если поменялся рисунок: тогда перерисуются все
 bold = lambda s: ImageFont.truetype(A + 'inter-bold.ttf', s)
 med = lambda s: ImageFont.truetype(A + 'inter-medium.ttf', s)
+
+def flag_of(aid):
+    # сначала img/flags, потом флаги, загруженные для карточек вики
+    for p in ('img/flags/%s.webp' % aid, 'wiki/img/flags/%s.png' % aid):
+        if os.path.exists(p):
+            return p
+    return None
 
 def wrap(d, text, font, width, maxl):
     out, cur = [], ''
@@ -33,9 +40,9 @@ def card(aid, title, desc, path):
     im = Image.new('RGB', (W, H), '#0c0c0c')
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, W, 10), fill='#2557c9')
-    flag = 'img/flags/%s.webp' % aid
+    flag = flag_of(aid)
     left, width = 72, W - 144
-    if os.path.exists(flag):
+    if flag:
         f = Image.open(flag).convert('RGB')
         fw = 400
         f = f.resize((fw, round(fw * f.size[1] / f.size[0])), Image.LANCZOS)
@@ -78,8 +85,8 @@ for f in sorted(glob.glob('wiki/a/*/index.html')):
     if not t:
         continue
     title, desc = html.unescape(t.group(1)), html.unescape(m.group(1)) if m else ''
-    flag = 'img/flags/%s.webp' % aid
-    key = hashlib.sha1((VER + title + '\n' + desc).encode() + (open(flag, 'rb').read() if os.path.exists(flag) else b'')).hexdigest()[:12]
+    flag = flag_of(aid)
+    key = hashlib.sha1((VER + title + '\n' + desc).encode() + (open(flag, 'rb').read() if flag else b'')).hexdigest()[:12]
     out = 'og/%s.jpg' % aid
     if old.get(aid) != key or not os.path.exists(out):
         card(aid, title, desc, out)

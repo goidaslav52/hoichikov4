@@ -205,8 +205,8 @@ for (const a of arts) {
     h = setMeta(h, 'property', 'og:title', title);
     h = setMeta(h, 'property', 'og:description', desc);
     h = setMeta(h, 'property', 'og:url', url);
-    // Картинка для ссылки в мессенджере: своя у статьи (SVG они не показывают) или карточка og/<id>.jpg, её рисует og.py
-    const card = image && !/\.svg$/i.test(image) ? image : SITE + '/og/' + a.id + '.jpg';
+    // Картинка для ссылки в мессенджере: карточка og/<id>.jpg (рисует og.py); у автора — его портрет
+    const card = isAuthor && image ? image : SITE + '/og/' + a.id + '.jpg';
     h = setMeta(h, 'property', 'og:image', card);
     h = h.replace('</head>', `    <link rel="canonical" href="${ent(url)}">\n    <script type="application/ld+json">${JSON.stringify(ldOut).replace(/</g, '\\u003c')}</script>\n</head>`);
     const cats = secNames.length

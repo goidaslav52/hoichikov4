@@ -27,6 +27,9 @@ jobs:
         run: npm install --no-save --no-package-lock linkedom@0.18.15
       - name: Build sitemap.xml and article pages
         run: node .github/scripts/sitemap.mjs sitemap.xml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Draw link preview pictures
         run: |
           python3 -m pip install --quiet pillow==11.0.0
