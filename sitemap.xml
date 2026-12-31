@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://hoichikov4.org/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-12-29</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/</loc><lastmod>2026-12-31</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>
   <url><loc>https://hoichikov4.org/forum/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/parlament</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://hoichikov4.org/editor/</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
@@ -13,61 +13,66 @@
   <url><loc>https://hoichikov4.org/wiki/?p=sections</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=templates</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?p=help</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/afina/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/afina-v-sotssetyakh/</loc><lastmod>2026-12-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/afinskiy-soyuz/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/andros/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/afinskiy-soyuz/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/andros/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/armestan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/artostan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/avtor/</loc><lastmod>2026-12-29</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/artostan/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/avtor/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/berlanda/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/chelsvik/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/dakart/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/danorisiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/dorogi/</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/edstan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/esmeniya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/chelsvik/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/dakart/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/damur/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/danorisiya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/dorogi/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/edstan/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/esmeniya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/goyda/</loc><lastmod>2026-11-12</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/haoniya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/harav/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/hilda/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/ihofesh/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/inarf/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kadima/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kalambiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/hilda/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/ihofesh/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/inarf/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kadima/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kalambiya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/kancler-kirlandii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/karnovsk/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/kerbiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kimoniya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kirlandiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kimoniya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kirlandiya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/konflikt-v-yuzhnoy-lersike/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kornariya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kudriya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/kvaslend/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/lamariya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kornariya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kudriya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/kvaslend/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/lamariya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/maiklskiy-dogovor/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/meneziya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/meyva/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/mirniya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/motivistan/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/narviya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/navakimoniya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/nazilandiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/meneziya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/meyva/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/mirniya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/motivistan/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/narviya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/navakimoniya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/nazilandiya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/oburaney/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/parlament-danorisii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/parlament-danorisii/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/partii-kirlandii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/portufegiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/prezidenty-kimonii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/prezidenty-kimonii/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/prezidenty-lamarii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/prezidenty-nazilandii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/prezidenty-nazilandii/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/prezidenty-vinezii/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/respublika-choson/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/respublika-lersika/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/safiriya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/severo-zapadnyy-soyuz/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/respublika-lersika/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/respublika-severnyh-armestantsev/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/safiriya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/severo-zapadnyy-soyuz/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/skob/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/slaviriya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/slaviriya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/subekty-danorisii/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/treliya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/vindorskiy-soyuz/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/a/vineziya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/a/vineziya/</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/vizandiya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/voyna-s-ankap/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/voyna-v-inarfe-2026/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
@@ -76,33 +81,33 @@
   <url><loc>https://hoichikov4.org/wiki/a/vybory-kirlandii-2026/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/vybory-lersiki-2026/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://hoichikov4.org/wiki/a/zabariya/</loc><lastmod>2026-12-15</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/armestan</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/artostan</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/afina</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/vineziya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/goyda</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/gosudarstva</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/danorisiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/inarf</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/kadima</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/kalambiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/kimoniya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/kirlandiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/lamariya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/meyva</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/motivistan</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/nazilandiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/narviya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/respublika_lersika</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/safiriya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/chelsvik</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi_danorisiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi_kirlandiya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi_vineziya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi_kimoniya</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi_chelsvik</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/s/dorogi</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/armestan/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/artostan/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/afina/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/vineziya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/goyda/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/gosudarstva/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/danorisiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/inarf/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/kadima/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/kalambiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/kimoniya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/kirlandiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/lamariya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/meyva/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/motivistan/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/nazilandiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/narviya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/respublika_lersika/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/safiriya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/chelsvik/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi_danorisiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi_kirlandiya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi_vineziya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi_kimoniya/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi_chelsvik/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/s/dorogi/</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?u=WIKI_BOT_USER</loc><lastmod>2026-12-14</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://hoichikov4.org/wiki/?u=Goidaslav52</loc><lastmod>2026-12-29</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://hoichikov4.org/wiki/?u=Goidaslav52</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
   <url><loc>https://hoichikov4.org/wiki/?u=Equizer999</loc><lastmod>2026-12-12</lastmod><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>
