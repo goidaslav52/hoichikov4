@@ -122,6 +122,7 @@ function card(c,note){const F=ok()&&(c.edit||c.own)?new Map(ME.fields.map(f=>[f.
  const row=([a,v,big])=>{const f=F.get(a),k='r'+(big?' big':'')+(v=='пусто'||v=='секретно'?' no':''),x=[el('span',{},a),v?el('span',{},v):null];return f?el('button',{class:k,on:()=>edit(c,f,v)},...x):el('div',{class:k},...x)};
  body(note&&el('p',{class:'msg',role:'status'},note),el('p',{class:'s'},c.free?'Свободна, игрока пока нет.':c.owners?`Ведёт: ${c.owners.join(', ')}.`:'Страну ведёт игрок.',F.size>1?' Нажми на показатель, чтобы изменить.':''),
  pass(c.name),
+ !ok()&&c.adv?.groups?.some(g=>g.rows.length)&&el('div',{class:'bar'},el('button',{on:()=>adv(c)},'Дополнительно')),
  ok()&&el('div',{class:'bar'},(c.pay??c.edit)&&el('button',{class:'m',on:()=>pay(c)},'Перевести Ƶ'),has('notes')&&el('button',{on:()=>notes(c.id,c.name)},'Заметки'),has('army')&&c.army?.can&&el('button',{on:()=>army(c)},'Армия'),c.queue?.some(q=>q.can)&&el('button',{on:()=>queue(c)},'Отменить в пути'),c.adv?.groups?.length&&el('button',{on:()=>adv(c)},'Дополнительно'),el('button',{on:()=>log(c.id,c.name)},'Журнал')),
  c.groups.filter(g=>g.rows.length).flatMap(g=>[el('h2',{},g.name),el('div',{},...g.rows.map(row))]))}
 // Проверка и отправка с пометками: сервер сначала спрашивает, потом делает
