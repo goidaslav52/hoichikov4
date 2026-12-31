@@ -46,6 +46,7 @@ add('/forum/', { changefreq: 'daily', priority: '0.8' });
 add('/parlament', { changefreq: 'monthly', priority: '0.7' });
 add('/editor/', { changefreq: 'monthly', priority: '0.7' });
 add('/diagram/', { changefreq: 'monthly', priority: '0.7' });
+add('/ekonomika/', { changefreq: 'daily', priority: '0.7' });
 add('/dom/', { changefreq: 'monthly', priority: '0.6' });
 add('/about/', { changefreq: 'monthly', priority: '0.5' });
 add('/contact', { changefreq: 'yearly', priority: '0.4' });

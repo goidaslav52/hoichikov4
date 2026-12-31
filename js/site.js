@@ -12,6 +12,7 @@
         { id: 'diagram', href: '/diagram/', label: 'Схемы', icon: 'ph-flow-arrow', tool: 'Союзы, структура власти, родословные' },
         { id: 'editor', href: '/editor/', label: 'Фронт', icon: 'ph-map-trifold', tool: 'Анимированные военные карты и видео' },
         { id: 'dom', href: '/dom/', label: 'Белый дом', icon: 'ph-buildings' },
+        { id: 'ekonomika', href: '/ekonomika/', label: 'Экономика', icon: 'ph-coins' },
         { id: 'forum', href: '/forum/', label: 'Форум', icon: 'ph-chats-circle' },
         { id: 'about', href: '/about/', label: 'О сайте', icon: 'ph-info' },
         { id: 'author', href: '/wiki/a/avtor/', label: 'Автор', icon: 'ph-user-circle' },
@@ -398,6 +399,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
         ['/diagram/', 'Редактор схем', 'диаграмма союзы стрелки родословная структура', 'ph-flow-arrow'],
         ['/diagram/guide/', 'Гайд по редактору схем', 'инструкция помощь', 'ph-info'],
         ['/editor/', 'Редактор фронта', 'карта война анимация видео юниты', 'ph-map-trifold'],
+        ['/ekonomika/', 'Экономика стран', 'карта ввп бюджет население армия бот', 'ph-coins'],
         ['/dom/', 'Белый дом', '3d игра музей портреты', 'ph-buildings'],
         ['/forum/', 'Форум', 'обсуждения темы', 'ph-chats-circle'],
         ['/chat/', 'Чаты', 'сообщения голосовой', 'ph-chats-teardrop'],
@@ -504,7 +506,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
             paintSel(false);
         };
         if (!raw) {
-            const quick = ['/wiki/', '/wiki/?p=random', '/parlament', '/diagram/', '/editor/', '/dom/', '/forum/'];
+            const quick = ['/wiki/', '/wiki/?p=random', '/parlament', '/diagram/', '/editor/', '/ekonomika/', '/dom/', '/forum/'];
             done(group('Куда пойти', PLACES.filter(p => quick.includes(p[0])).map(p => item(p[0], p[3], p[1], '')).join('')));
             return;
         }
