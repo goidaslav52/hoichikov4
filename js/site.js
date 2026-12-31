@@ -69,6 +69,7 @@ html.light .text-sky-300{color:#0369a1!important}
 html.light .bg-indigo-950,html.light .bg-indigo-950\\/80,html.light .bg-indigo-950\\/90{background-color:#dbe7fe!important}
 html.light .border-indigo-800,html.light .border-indigo-800\\/60,html.light .border-indigo-800\\/80,html.light .border-indigo-900\\/60{border-color:#bfd4fe!important}
 html.light .bg-red-950\\/20,html.light .bg-red-950\\/40,html.light .bg-red-950\\/50,html.light .bg-red-950\\/60{background-color:#fee2e2!important}
+html.light [class*="bg-amber-950"],html.light [class*="bg-amber-900"]{background-color:#fdf0d5!important}
 html.light .shadow-xl,html.light .shadow-2xl{--tw-shadow-color:rgba(0,0,0,.08)}
 html.light .wiki-content,html.light .wiki-content p,html.light .wiki-content li{color:#1f1f1f!important}
 html.light .wiki-content h2,html.light .wiki-content h3{color:#111111!important;border-color:#e3e3e3!important}
@@ -140,7 +141,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
   <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
     <a href="/" class="flex items-center gap-3 group min-w-0">
       <div class="w-10 h-10 shrink-0 rounded bg-indigo-600 flex items-center justify-center group-hover:opacity-90 transition">
-        <i class="ph ph-buildings text-white text-xl"></i>
+        <i class="ph ph-buildings text-xl" style="color:#fff"></i>
       </div>
       <div class="min-w-0 hidden min-[400px]:block">
         <div class="text-base font-bold text-white leading-tight truncate">hoichikov4.org</div>
