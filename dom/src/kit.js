@@ -193,3 +193,6 @@ export class Builder {
     this.bins.clear();
   }
 }
+
+// новогоднее убранство: только с 15 декабря по 14 января
+export const XMAS = (() => { const d = new Date(), m = d.getMonth(), n = d.getDate(); return (m === 11 && n > 14) || (m === 0 && n < 15); })();

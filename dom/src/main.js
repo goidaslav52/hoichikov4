@@ -6,6 +6,8 @@ import { stickman, pose, bubble } from './people.js';
 import { initTalk } from './talk.js';
 import { initBook } from './book.js';
 import { initVideo } from './video.js';
+import { initGame } from './game.js';
+import { snd } from './sound.js';
 import { noGL } from './nogl.js';
 import { Portrait, FRAMES, castWalls, fit, freeSpot, defaults } from './portraits.js';
 
@@ -14,12 +16,13 @@ const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefe
 const cv = $('view');
 // SITE: страница на сайте. Дом открыт только вошедшим, портреты меняют администраторы (права проверяет сервер, supabase/v27.sql)
 const SITE = document.documentElement.hasAttribute('data-site'); let canEdit = !SITE, rev = 0, unsaved = false; const onServer = new Set();
+const weak = touch && (navigator.deviceMemory || 8) <= 3; // слабый телефон: меньше чёткость и без сглаживания
 let renderer;
-try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: !weak, powerPreference: 'high-performance' }); }
 catch (e) { $('nogl').hidden = false; noGL(); throw e; }
 renderer.toneMapping = T.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
-let pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
+let pr = Math.min(devicePixelRatio || 1, weak ? 1.15 : touch ? 1.6 : 2);
 
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, 1, .08, 420); cam.rotation.order = 'YXZ';
 let sky; { const c = canvas(16, 512, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#5f97cf'); l.addColorStop(.34, '#9cc4e6'); l.addColorStop(.5, '#e2eef4'); l.addColorStop(1, '#cfe0cf'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
@@ -28,7 +31,7 @@ scene.fog = new T.Fog('#dbe9ee', 60, 260);
 
 const M = makeMaterials(); for (const k of ['facade', 'roof', 'ceil', 'plinth']) M[k].shadowSide = T.DoubleSide; const zones = buildHouse(scene, M);
 const hemi = new T.HemisphereLight('#ffffff', '#e9e3d8', 2.1), DIM = { club: .75, obs: 1, safe: 1.5, tun: 1.6, sit: 1.6, gar: 1.7, mhall: 1.9, mmod: 1.7, mroad: 1.9, mtv: 1.1 }; scene.add(hemi);
-const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 2048 : 3072, touch ? 2048 : 3072);
+const sun = new T.DirectionalLight('#fff7ea', 1.7); sun.position.set(29, 49, 54); sun.castShadow = true; sun.shadow.mapSize.set(weak ? 1024 : touch ? 2048 : 3072, weak ? 1024 : touch ? 2048 : 3072);
 Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 46, bottom: -46, near: 1, far: 195 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; scene.add(sun);
 const lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffe6bd', 1, 11, 1.7); scene.add(l); return l; });
 // лампы и невидимое крыло подбираем по месту посетителя: так число ламп постоянное, а телефону меньше работы
@@ -144,7 +147,7 @@ function step(dx, dz) {
   me.lv = lv; if (air || d > .3) { const all = me.y + hop; hop = Math.max(0, hop + d); me.y = all - hop; if (lv === 0 && d > 3) collide(me, 0, hop); }
 }
 const STEPUP = .06, onBalcony = (x, z) => Math.abs(x) < 5.6 && z > 8.3 && z < 11.1;
-function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); vy = onTramp(me.x, me.z, me.lv, hop) ? SPRING : JUMP; jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
+function jump() { if (gated || edit) return; if (seat) return stand(); if (fly || vy || hop > under() + .01) return; hideHint(); { const tr = onTramp(me.x, me.z, me.lv, hop); vy = tr ? SPRING : JUMP; game.on('jump', tr); } jumps = (jumps + 1) % 8; netAt = Math.min(netAt, Math.max(Date.now(), netLast + 900)); dirty(); }
 
 // ---------- вид со стороны: камера за спиной своего человечка, у стен и мебели подъезжает ближе ----------
 const FAR = 2.7, selfMat = new T.MeshLambertMaterial({ color: '#4d86d8', transparent: true }), self = stickman(' ', selfMat); self.tag.visible = self.g.visible = false; scene.add(self.g); let third = false, back = 0, selfAt = [0, 0]; try { third = localStorage.getItem('hoichikov4_dom_view') === '3'; } catch {}
@@ -183,7 +186,7 @@ function tick(t) {
   const gy = groundAt(me.x, me.z, me.lv); if (Math.abs(gy - me.y) > .002) { me.y += (gy - me.y) * Math.min(1, dt * 12); need = true; } else me.y = gy;
   const e1 = seat ? seat.h + .74 : EYE; if (Math.abs(e1 - eye) > .002) { eye += (e1 - eye) * (calm ? 1 : Math.min(1, dt * 8)); need = true; }
   if (vy || hop > 0) { const s = under(); if (vy || hop > s) { const h0 = hop; hop += vy * dt - GRAV * dt * dt / 2; vy -= GRAV * dt; const TOP = capAt(roomAt(me.x, me.z, me.lv)); if (hop > TOP && vy > 0) { hop = Math.max(TOP, h0); vy = 0; } need = true; } if (hop <= s && vy <= 0) { if (hop !== s) need = true; hop = s; vy = 0; } }
-  if (moving(t)) need = true; if (people(dt)) need = true; if (slide(dt)) need = true;
+  if (moving(t)) need = true; if (people(dt)) need = true; if (game.frame(t, dt, { hop, seat, fly: !!fly, off: gated || edit })) need = true; if (slide(dt)) need = true;
   if (!need) { slow = cnt = 0; return; } need = follow(dt); view(); sky.position.copy(cam.position); renderer.render(scene, cam); hud();
   // если устройство не успевает, понижаем чёткость
   if (raw < 200) { slow += raw; if (++cnt === 45) { if (slow / cnt > 27 && pr > .8) { pr = Math.max(.8, pr * .8); resize(); } slow = cnt = 0; } }
@@ -235,7 +238,7 @@ function setWidth(w) { if (!sel) return; const old = { ...sel.d }; sel.d.w = cla
 addEventListener('keydown', e => {
   if (gated) return; if (e.target.closest?.('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (edit && sel && e.shiftKey && e.code.startsWith('Arrow')) { nudge(e.code); e.preventDefault(); return; } keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
-  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden || !$('film').hidden) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyV' && !e.repeat) setThird(!third); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); else if (!$('play').hidden) $('play').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
+  else if (e.code === 'Space') { const b = e.target.closest?.('button,a,[role=button]'); let own = false; try { own = !!b?.matches(':focus-visible'); } catch {} if (own || !$('big').hidden || !$('note').hidden || !$('book').hidden || !$('film').hidden || game.open) return; e.preventDefault(); b?.blur?.(); if (!e.repeat) jump(); } else if (e.code === 'KeyF') sitOrStand(); else if (e.code === 'KeyV' && !e.repeat) setThird(!third); else if (e.code === 'KeyG') { if (!$('drawer').hidden) openDrawer(); else if (!$('read').hidden) $('read').click(); else if (!$('play').hidden) $('play').click(); else if (!$('act').hidden) $('act').click(); } else if (e.code === 'KeyT') { if (SITE) { e.preventDefault(); chat.show(true); } } else if (e.code === 'KeyM') bigMap($('big').hidden); else if (e.code === 'KeyE') setEdit(!edit); else if (e.key === 'Escape') { if (sel) select(null); else closeMenus(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && edit && sel) drop(sel);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function nudge(c) { const s = .05, f = fit(sel, wallById(sel.d.wall), sel.d.u + (c === 'ArrowRight' ? s : c === 'ArrowLeft' ? -s : 0), sel.d.v + (c === 'ArrowUp' ? s : c === 'ArrowDown' ? -s : 0), list); if (f) { Object.assign(sel.d, f); sel.place(); save(); dirty(); } }
@@ -336,7 +339,7 @@ function hud() {
   mini.view(r === 'yard' && Math.max(Math.abs(me.x) / 58, me.z / 15, -me.z / 19) > 1 ? 'land' : me.lv);
   for (const m of $('big').hidden ? [mini] : [mini, bigP]) { const k = m.v === 'land' ? 2.3 : 1; m.dot.setAttribute('transform', `translate(${clamp(me.x, -73, 73)} ${clamp(me.z, -73, 75)}) scale(${m === bigP ? k * .6 : k}) rotate(${-me.yaw * 180 / Math.PI})`); m.dot.style.display = m === bigP && m.v !== 'land' && (m.v !== me.lv || r === 'yard') ? 'none' : ''; const q = m.ppl; while (q.childNodes.length > others.size) q.lastChild.remove(); while (q.childNodes.length < others.size) el('circle', {}, q); let i = 0; for (const o of others.values()) { const c = q.childNodes[i++]; c.setAttribute('cx', o.x.toFixed(1)); c.setAttribute('cy', o.z.toFixed(1)); c.setAttribute('r', k * .9); c.style.display = m.v === 'land' || o.lv === m.v ? '' : 'none'; } }
   const h = !edit && pick(W / 2, HH / 2).hit, p = h && h.t < 5.5 && (h.p.d.title || h.p.d.sub || !h.p.d.img) ? h.p : null;
-  if (p !== capT) { capT = p; $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
+  if (p !== capT) { capT = p; if (p?.d.img) game.on('look', p.d.wall + p.d.title); $('cap').hidden = !p; if (p) { $('capT').textContent = p.d.title || (p.d.img ? '' : 'Пустая рама'); $('capS').textContent = p.d.sub; $('hang').hidden = p.d.img || !canEdit; } }
   const s = seat ? null : near(); if (s !== sitTo || seatWas !== seat) { sitTo = s; seatWas = seat; const b = $('sit'); b.hidden = !(s || seat); b.textContent = seat ? 'Встать' : 'Сесть'; }
   $('read').hidden = edit || r !== 'book' || Math.hypot(me.x - BOOK.x, me.z - BOOK.z - .4) > 2.1 || !$('book').hidden;
   const lf = edit ? null : LIFT.find(q => q.room === r && Math.hypot(me.x - q.x, me.z - q.z) < 1.5); $('lift').hidden = !lf; if (lf) $('lift').textContent = lf.text;
@@ -356,7 +359,8 @@ const OPEN = ['yard', 'balcony', 'terw', 'tere'], others = new Map(), seen = (o,
 const taken = s => { for (const o of others.values()) if (o.p === 1 && o.lv === s.lv && Math.hypot(o.tx - s.x, o.tz - s.z) < .3) return true; return false; };
 let hops = true; // база до v28 счётчик прыжков не принимает: тогда шлём без него
 let inside = false; const chat = initTalk($, { touch, near: () => others.size, unlock: () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); hideHint(); }, bubble: (n, t) => { const o = others.get(n); if (o) bubble(o, t, dirty); } });
-$('lift').onclick = () => { const r = roomAt(me.x, me.z, me.lv), q = LIFT.find(l => l.room === r); if (q) goto(q.to[0], q.to[1], q.to[2], 0, q.to[3]); }; const book = initBook($); const film = initVideo($, () => { keys.clear(); joy.x = joy.y = 0; if (locked()) document.exitPointerLock(); closeMenus(); }); $('play').onclick = () => { const q = WATCH.find(q => q.film && q.room === roomAt(me.x, me.z, me.lv)); if (q) film.open(q.title, q.film); }; $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); dirty(); };
+$('lift').onclick = () => { const r = roomAt(me.x, me.z, me.lv), q = LIFT.find(l => l.room === r); if (q) { goto(q.to[0], q.to[1], q.to[2], 0, q.to[3]); game.on('lift'); } };
+const game = initGame($, { me, scene, zones, zoneOf, roomAt, groundAt, rooms: ROOMS, others, selfMat, toast, dirty, calm, inPool, go: teleport, keysOff: () => { keys.clear(); joy.x = joy.y = 0; if (locked()) document.exitPointerLock(); closeMenus(); } }); const book = initBook($); const film = initVideo($, () => { keys.clear(); joy.x = joy.y = 0; if (locked()) document.exitPointerLock(); closeMenus(); }); $('play').onclick = () => { const q = WATCH.find(q => q.film && q.room === roomAt(me.x, me.z, me.lv)); if (q) film.open(q.title, q.film); }; $('read').onclick = () => { keys.clear(); if (locked()) document.exitPointerLock(); closeMenus(); book.open(); game.on('book'); dirty(); };
 let netAt = 0, netLast = 0, busy = false, lastAct = Date.now(), sent = '', fails = 0; for (const e of ['pointerdown', 'keydown', 'pointermove']) addEventListener(e, () => { lastAct = Date.now(); }, { passive: true });
 function forget(n) { const o = others.get(n); if (!o) return; scene.remove(o.g); o.dispose(); others.delete(n); dirty(); }
 function bye() { inside = false; for (const n of [...others.keys()]) forget(n); who(); if (!sent) return; sent = ''; try { fetch(Auth.SUPABASE_URL + '/rest/v1/rpc/dom_leave', { method: 'POST', keepalive: true, headers: { apikey: Auth.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: Auth.token }) }).catch(() => {}); } catch {} }
@@ -409,7 +413,7 @@ $('noteOk').onclick = async () => { const b = $('noteOk'), t = $('noteT').value;
 
 // ---------- старт ----------
 addEventListener('resize', resize); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; dirty(); });
-$('hint').querySelector('p').textContent = touch ? 'Джойстик слева: идти. Палец по экрану: смотреть. Кнопка справа: прыжок, человечек слева: вид со стороны. На стулья можно сесть.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. V: вид со стороны. M: карта. T: чат. Нажмите на портрет, чтобы подойти.';
+$('hint').querySelector('p').textContent = touch ? 'Левый круг: идти. Палец по экрану: смотреть. Кнопка справа: прыжок. В доме спрятано 16 золотых уток, цели видны под картой.' : 'W A S D: идти. Мышь: смотреть. Пробел: прыжок. F: сесть или встать. V: вид со стороны. M: карта. T: чат. G: действие. В доме спрятано 16 золотых уток, цели видны под картой.';
 (async () => {
   if (SITE) { resize(); requestAnimationFrame(tick); if (!window.Auth) return gate(true); await Auth.ready; ownerUI(); let who = null; Auth.onChange(m => { ownerUI(); const k = m ? m.username + m.role : ''; gate(!m); if (who === k) return; who = k; chat.reset(); m ? siteLoad() : (clearAll(), unsaved = false, $('pubBtn').hidden = true); }); return; }
   let saved = null; try { saved = await store.get('layout'); } catch {}
@@ -417,4 +421,4 @@ $('hint').querySelector('p').textContent = touch ? 'Джойстик слева:
   else await start();
   resize(); requestAnimationFrame(tick);
 })();
-if (location.hash === '#test') window.DOM3D = { Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, chat, book, roomsOf: ROOMS, levelAt, get hop() { return hop; }, get back() { return back; }, get third() { return third; }, setThird, self, camAt, clear, zoneVis: () => Object.keys(zones).filter(k => zones[k].visible), get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };
+if (location.hash === '#test') window.DOM3D = { game, snd, Ray: T.Raycaster, drop, me, list, scene, cam, renderer, teleport, setEdit, select, focus, useFiles, pick, fit, walls, dirty, get sel() { return sel; }, load, layout, keys, joy, seats, near, sit, stand, look, zones, lamps, get seat() { return seat; }, get eye() { return eye; }, siteLoad, publish, get canEdit() { return canEdit; }, collide, others, net, openDrawer, bigMap, mini, bigP, groundAt, roomAt, get gated() { return gated; }, jump, topAt, chat, book, roomsOf: ROOMS, levelAt, get hop() { return hop; }, get back() { return back; }, get third() { return third; }, setThird, self, camAt, clear, zoneVis: () => Object.keys(zones).filter(k => zones[k].visible), get jumps() { return jumps; }, get noteText() { return $('noteT').value; } };

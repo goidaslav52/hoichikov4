@@ -1,7 +1,7 @@
 // Дом: план, стены, мебель, двор, столкновения
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Builder, rng, tex } from './kit.js';
+import { Builder, rng, tex, XMAS } from './kit.js';
 import { museum } from './museum.js';
 
 export const F = .9;          // высота пола над землёй
@@ -792,6 +792,9 @@ export function buildHouse(scene, M) {
         const x = 19.6, z = -10.6; shadow(x, z, 5, 3); rb(M.carRed, x, Y + .28, z, 4.1, .42, 1.8, 0, .14); rb(M.carRed, x - 1.35, Y + .55, z, 1.4, .24, 1.7, 0, .1); rb(M.carRed, x + 1.6, Y + .55, z, .9, .26, 1.7, 0, .1); for (const k of [-1, 1]) { rb(M.carRed, x + .2, Y + .55, z + k * .82, 2.2, .24, .14, 0, .05); for (const d of [-1.3, 1.3]) wheel(x + d, z + k * .82, .34); for (const [d, m] of [[-2.04, M.bulb], [2.04, M.beak]]) B.ball(m, x + d, Y + .56, z + k * .6, .1, 10); } for (const j of [-.42, .42]) { rb(M.sofa, x + .35, Y + .42, z + j, .55, .16, .62); rb(M.sofa, x + .68, Y + .5, z + j, .16, .62, .62); seat(x + .32, z + j, Math.PI / 2, .56, [x + .3, z + (j < 0 ? -1.35 : 1.35)]); } { const g = new T.PlaneGeometry(1.5, .42); g.rotateX(-.5); B.add(M.glass, g, x - .55, Y + 1, z, -Math.PI / 2); const t = new T.TorusGeometry(.17, .02, 6, 20); t.rotateY(Math.PI / 2); B.add(M.dark, t, x - .22, Y + .86, z + .42); } solid(x, z, 4.15, 1.85, .79); }
       { const x = 28.4, z = -13.6; B.slab(M.wood, x, Y + .8, z, 2.6, .08, .7); legs(M.dark, x, z, 2.5, .6, .8, .08); for (let i = 0; i < 6; i++) B.slab(pick([M.red, M.navy, M.flower2, M.stone]), x - 1 + i * .4, Y + .88, z + (q() - .5) * .2, .24, .08 + q() * .2, .16); solid(x, z, 2.6, .7, .9); nearWall(x, z, 1.35, 1.3); for (const [x2, n] of [[29.4, 3], [28.6, 2]]) for (let i = 0; i < n; i++) { const t = new T.TorusGeometry(.26, .12, 8, 20); t.rotateX(Math.PI / 2); B.add(M.rubber, t, x2, Y + .13 + i * .24, -7.6); } circles.push([29.4, -7.6, .4], .74); circles.push([28.6, -7.6, .4], .5); }
       sign('Лимузин длиннее,\nчем дорога до магазина', 30, Y + 2.1, -10.4, -Math.PI / 2, 2.9, .9, '#23211f', '#f4efe2', '700 {s}px system-ui, sans-serif', gar.e); B.floor(M.flower2, 24.6, 24.7, -13.4, -7.6, Y + .012); }
+    if (XMAS) { // ёлки: в Бальном зале и во дворе. Огоньки и шары одним куском с остальным залом
+      const tree = (x, y, z, k) => { B.cyl(M.wood, x, y, z, .16 * k, .13 * k, .5 * k, 9); for (let i = 0; i < 5; i++) { const r0 = (1.35 - i * .24) * k; B.cyl(M.leaf, x, y + (.4 + i * .62) * k, z, r0, r0 * .3, .95 * k, 14); } const cs = [M.red, M.beak, M.neonB, M.neonP, M.flower2]; for (let i = 0; i < 46; i++) { const t = i / 46, a = i * 2.4, r0 = (1.3 * (1 - t) + .1) * k; B.ball(cs[i % 5], x + C(a) * r0, y + (.62 + t * 2.75) * k, z + S(a) * r0, (.045 + (i % 3) * .012) * k, 7); } { const g = new T.OctahedronGeometry(.17 * k); g.scale(1, 1.4, .5); B.add(M.bulb, g, x, y + 3.98 * k, z); } for (let i = 0; i < 6; i++) { const a = i * 1.05 + .4, r0 = (1.15 + (i % 2) * .3) * k, w = (.3 + (i % 3) * .08) * k, px = x + C(a) * r0, pz = z + S(a) * r0, h0 = w * .8; B.slab([M.red, M.navy, M.green][i % 3], px, y, pz, w, h0, w, a); B.slab(M.gold, px, y, pz, w * 1.02, h0 * 1.01, w * .18, a); } };
+      zone(Z_.pw, F, SKYH, 0); shadow(-43.5, 1.5, 4.2, 4.2); tree(-43.5, F, 1.5, 1.18); circles.push([-43.5, 1.5, 1.45]); lvl = 0; B = Z_.front; tree(8.5, 0, 20, 1.5); circles.push([8.5, 20, 1.7]); }
     museum({ M, zone: (z, y, h, l) => zone(Z_[z], y, h, l), get B() { return B; }, FB, HB, F, H, sit, tun, mhall, mmod, mroad, mtv, hall, lamp, plant, sign, shadow, solid, circles, armchair, rugAt, duck, bench2, couch, zones: extra });
     zone(Z_.low, F, H, 0); return shelf(books);
   })();
