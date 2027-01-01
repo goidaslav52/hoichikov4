@@ -279,10 +279,12 @@ function write(cid,n,from){tok++;head('Новая заметка',n,()=>notes(ci
  form(0,[...fld('Кому',to),...(from.length?fld('От кого',fr,'От имени страны это письмо по РП. От себя это заметка вне игры, например «ты считаешь налоги не так».'):[]),...fld('Текст',x)],'Отправить',async()=>{const r=await api('note',{country:+to.value,from:+fr.value||null,rp:!!fr.value,text:x.value},key);if(!r.ok)return r;tg?.HapticFeedback?.notificationOccurred?.('success');notes(cid,n,0,'✓ '+(r.done?.text??'Отправлено'))})}
 
 // ---------- запуск ----------
+const GONE=[];// контуры, которым в прошлый раз не нашлось страны: свежий список может вернуть их на место
 function bind(){
+ for(const[n,g]of GONE.splice(0)){by[n]=g;g.p.setAttribute('class','c'+(n==sel?' sel':''));svg.append(g.t)}
  for(const c of D){const a=c.num&&MAP.list.find(x=>x.i==c.num);if(!a)continue;const o=Object.keys(by).find(k=>by[k].c==a);if(!o)continue;a.t=c.temp?1:0;const g=by[o];if(o!=c.name){delete by[o];by[c.name]=g;g.p.dataset.n=c.name;FL[c.name]??=FL[o];PS[c.name]??=PS[o]}label(g,c.name)}
  for(const n in ALT){const o=ALT[n];if(D.some(c=>c.name==n)&&by[o]){by[n]=by[o];delete by[o];by[n].p.dataset.n=n;label(by[n],n);FL[n]??=FL[o]}}
- for(const n in by){const c=D.find(x=>x.name==n);by[n].p.classList.toggle('free',!!c?.free);if(!c){by[n].p.setAttribute('class','l');by[n].t.remove();delete by[n]}}
+ for(const n in by){const c=D.find(x=>x.name==n);by[n].p.classList.toggle('free',!!c?.free);if(!c){by[n].p.setAttribute('class','l');by[n].t.remove();GONE.push([n,by[n]]);delete by[n]}}
  draw();paint()}
 // Данные прошлого визита показываем сразу, свежие подставляем, когда придут
 const use=a=>{D=a.countries;MT=a.metrics??[];bot=a.bot||0;accOn=!!a.acc;bind()},want=()=>{const n=WN||Number(String(tg?.initDataUnsafe?.start_param??'').match(/^n(\d+)$/)?.[1]);if(!TG&&WN)history.replaceState(null,'',url());return n&&D.find(c=>c.num==n)?.name};
