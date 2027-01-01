@@ -128,11 +128,11 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
     const TOOLS = NAV.filter(n => n.tool);
     const onTool = TOOLS.some(n => n.id === page);
     const toolsMenu = `<div class="relative" id="toolsSlot">
-<button type="button" id="toolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu" class="px-2.5 xl:px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1 ${onTool ? ACTIVE : IDLE}">Инструменты <i class="ph ph-caret-down"></i></button>
+<button type="button" id="toolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu" class="px-1.5 xl:px-2.5 2xl:px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1 ${onTool ? ACTIVE : IDLE}">Инструменты <i class="ph ph-caret-down"></i></button>
 <div id="toolsMenu" class="site-pop hidden absolute right-0 mt-2 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50">${TOOLS.map(n =>
         `<a href="${n.href}"${cur(n)} class="flex items-start gap-3 px-3.5 py-2.5 hover:bg-slate-800 transition"><i class="ph ${n.icon} text-indigo-400 text-lg mt-0.5"></i><span><span class="block text-sm font-semibold text-slate-100">${n.label}</span><span class="block text-xs text-slate-400">${n.tool}</span></span></a>`).join('')}</div></div>`;
     const desktopLinks = NAV.filter(n => !n.mobile).map(n => n.tool ? (n === TOOLS[0] ? toolsMenu : '') :
-        `<a href="${n.href}"${cur(n)} class="px-2.5 xl:px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
+        `<a href="${n.href}"${cur(n)} class="px-1.5 xl:px-2.5 2xl:px-3.5 py-2 text-xs font-semibold rounded-lg ${n.id === page ? ACTIVE : IDLE}">${n.label}</a>`).join('');
     const mobileLinks = NAV.map(n =>
         `<a href="${n.href}"${cur(n)} style="--i:${NAV.indexOf(n)}" class="mn-item px-3 py-2.5 text-sm font-semibold rounded-xl flex items-center gap-2 ${n.id === page ? ACTIVE : IDLE}"><i class="ph ${n.icon} text-base"></i>${n.label}</a>`).join('');
 
@@ -140,11 +140,11 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
 <a href="#main" id="siteSkip" class="site-skip">К содержанию</a>
 <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
   <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
-    <a href="/" class="flex items-center gap-3 group min-w-0">
+    <a href="/" class="flex items-center gap-3 group min-w-0" aria-label="hoichikov4.org, на главную">
       <div class="w-10 h-10 shrink-0 rounded bg-indigo-600 flex items-center justify-center group-hover:opacity-90 transition">
         <i class="ph ph-buildings text-xl" style="color:#fff"></i>
       </div>
-      <div class="min-w-0 hidden min-[400px]:block">
+      <div class="min-w-0 hidden min-[400px]:block lg:hidden xl:block">
         <div class="text-base font-bold text-white leading-tight truncate">hoichikov4.org</div>
         ${subtitle ? `<div class="hidden sm:block text-xs text-slate-400 truncate">${esc(subtitle)}</div>` : ''}
       </div>
@@ -158,7 +158,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
       </a>
       <div id="notifSlot" class="relative hidden"></div>
       <div id="authSlot"></div>
-      <nav class="hidden lg:flex items-center gap-1.5 xl:gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
+      <nav class="hidden lg:flex items-center gap-1 2xl:gap-2" aria-label="Разделы сайта">${desktopLinks}</nav>
       <button type="button" id="navToggle" class="lg:hidden ${ICON_BTN}" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobileNav">
         <i class="ph ph-list text-xl"></i>
       </button>
@@ -241,7 +241,7 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
         const light = document.documentElement.classList.contains('light');
         ['siteThemeBtn', 'siteThemeBtnMobile'].forEach(id => {
             const i = $(id) && $(id).querySelector('i');
-            if (i) i.className = 'ph ' + (light ? 'ph-moon' : 'ph-sun') + ' text-lg';
+            if (i) i.className = 'ph ' + (light ? 'ph-moon' : 'ph-sun') + (id === 'siteThemeBtn' ? ' text-lg' : ' text-base');
         });
     }
     function switchTheme() {
@@ -409,6 +409,15 @@ html.light #mobileNav.open{border-top-color:#dcdcdc}
         ['/contact', 'Связь', 'почта телеграм контакты', 'ph-paper-plane-tilt']
     ];
     // Адрес статьи: у собранных страниц в мессенджере есть превью (новые собираются в течение 6 часов)
+    // Статья дня: порядок проверки статей на сегодня. Один и тот же на главной и в вики, меняется в полночь.
+    // Берётся первая подходящая (есть что почитать, не перенаправление). Статью об авторе сюда не берём
+    function dayOrder(ids) {
+        const list = ids.filter(id => id !== 'avtor').sort();
+        let h = 0;
+        for (const ch of new Date().toLocaleDateString('sv-SE')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; // ГГГГ-ММ-ДД
+        const k = list.length ? h % list.length : 0;
+        return [...list.slice(k), ...list.slice(0, k)];
+    }
     const artHref = a => /^wp-/.test(a.id) || !a.created_at || Date.now() - new Date(a.created_at) < 7 * 3600000 ? '/wiki/?a=' + encodeURIComponent(a.id) : '/wiki/a/' + encodeURIComponent(a.id) + '/';
 
     // Подсветка найденных слов: текст всегда экранируется по кускам
@@ -962,7 +971,7 @@ ${n.read ? '' : '<span data-unread class="w-2 h-2 rounded-full bg-indigo-400 mt-
     else setTimeout(setupNotifications, 0);
 
     window.Site = {
-        toast, openSearch, fuzzy, artHref, enablePush, stopRing, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
+        toast, openSearch, fuzzy, artHref, dayOrder, enablePush, stopRing, disablePush, currentSub, timeAgo, refreshChats, refreshNotifications: refreshCount,
         NOTIF_ICON, NOTIF_TITLE, soundOn, setSound(on) { ls.set(SOUND_KEY, on ? '1' : '0'); if (on) { unlockAudio(); beep('message'); } }
     };
 })();

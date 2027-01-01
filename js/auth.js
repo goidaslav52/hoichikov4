@@ -182,7 +182,7 @@
         menuBtn.setAttribute('aria-haspopup', 'menu');
         menuBtn.setAttribute('aria-expanded', 'false');
         menuBtn.append(node('i', 'ph text-lg ' + (ROLE_ICON[Auth.me.role] || 'ph-user-circle text-indigo-400')));
-        menuBtn.append(node('span', 'hidden sm:inline max-w-[9rem] truncate', Auth.me.username));
+        menuBtn.append(node('span', 'hidden sm:inline max-w-[9rem] lg:max-w-[5rem] xl:max-w-[9rem] truncate', Auth.me.username));
         menuBtn.append(node('i', 'ph ph-caret-down text-slate-400'));
 
         menuEl = node('div', 'hidden absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50');

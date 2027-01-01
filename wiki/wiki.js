@@ -1307,12 +1307,10 @@
         const arts = shownArts();
         const n = arts.filter(a => !isWp(a.id)).length + wpCountIn('*');
         const tops = children(null);
-        const d = new Date();
-        const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
         // Статья дня — из своих статей с текстом (у перенесённых из Википедии текст не загружен), без перенаправлений
-        let ids = realArts().filter(a => !isWp(a.id) && textLen(a) > 200).map(a => a.id).sort();
-        if (!ids.length) ids = realArts().filter(a => !isWp(a.id)).map(a => a.id).sort();
-        const feat = ids.length ? S.arts[ids[seed % ids.length]] : null;
+        // Порядок общий с главной страницей сайта (Site.dayOrder), чтобы статья дня была одна
+        const day = Site.dayOrder(Object.values(S.arts).filter(a => !isWp(a.id)).map(a => a.id)).map(id => S.arts[id]).filter(a => !isRedir(a));
+        const feat = day.find(a => textLen(a) > 200) || day[0] || null;
         const fresh = arts.filter(a => !isRedir(a)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 10);
         page.innerHTML = `
 <div class="wx-welcome">

@@ -25,11 +25,11 @@
         ::-webkit-scrollbar-thumb:hover { background: #525252; }
     </style>
     <link rel="preload" href="/css/icons-main.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/tw.css?v=3">
+    <link rel="stylesheet" href="/css/tw.css?v=4">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
-    <script src="/js/site.js?v=21" data-page="home" data-subtitle="База знаний"></script>
+    <script src="/js/site.js?v=22" data-page="home" data-subtitle="База знаний"></script>
 
     <!-- Main Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-10">
@@ -150,7 +150,7 @@
 
     <div id="siteFooter"></div>
 
-    <script src="/js/auth.js?v=13"></script>
+    <script src="/js/auth.js?v=14"></script>
     <script>
         // Число статей вики (свои + из Википедии), вниз до тысяч: «10 000+ статей».
         // Если статьи из Википедии скрыты (Auth.WP_HIDDEN), wp_total отдаёт 0 и считаются только свои
@@ -406,7 +406,7 @@
         // ---------- Новые статьи вики ----------
         (async () => {
             try {
-                const res = await fetch(`${Auth.SUPABASE_URL}/rest/v1/wiki_articles?select=id,title,category,created_at&id=not.like.wp-*&order=created_at.desc&limit=6`, {
+                const res = await fetch(`${Auth.SUPABASE_URL}/rest/v1/wiki_articles?select=id,title,category,created_at&id=not.like.wp-*&id=neq.avtor&order=created_at.desc&limit=6`, {
                     headers: { apikey: Auth.SUPABASE_KEY }
                 });
                 if (!res.ok) throw new Error(res.status);
@@ -436,22 +436,21 @@
                 // Сначала только список id (несколько байт на статью), потом текст одной выбранной статьи
                 const rows = await Auth.select('wiki_articles?select=id&id=not.like.wp-*&order=id.asc');
                 if (!rows.length) return hideBlock('articleOfDay');
-                const day = new Date().toLocaleDateString('sv-SE'); // ГГГГ-ММ-ДД по местному времени
-                let h = 0;
-                for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-                // Статьи в пару слов пропускаем: берём следующую по списку, где есть что почитать
+                // Статьи в пару слов пропускаем: берём следующую по списку, где есть что почитать (так же в wiki.js)
                 let art = null;
-                for (let k = 0; k < 6; k++) {
-                    const id = rows[(h + k) % rows.length].id;
+                for (const id of Site.dayOrder(rows.map(r => r.id)).slice(0, 8)) {
                     const [a] = await Auth.select('wiki_articles?select=id,title,category,content,infobox,created_at&id=eq.' + encodeURIComponent(id));
                     if (!a) continue;
                     art = art || a;
-                    const t = new DOMParser().parseFromString(a.content || '', 'text/html').body.textContent || '';
-                    if (t.trim().length > 200 && !/^\s*#?\s*(ПЕРЕНАПР|REDIRECT)/i.test(t)) { art = a; break; }
+                    const t = (a.content || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+                    if (t.length > 200 && !/^\s*#?\s*(ПЕРЕНАПР|REDIRECT)/i.test(t)) { art = a; break; }
                 }
                 if (!art) return hideBlock('articleOfDay');
                 const show = art => {
-                    const text = (new DOMParser().parseFromString(art.content || '', 'text/html').body.textContent || '')
+                    // Первый абзац, как в вики: иначе в выдержку попадают заголовки и слова соседних блоков слипаются
+                    const body = new DOMParser().parseFromString(art.content || '', 'text/html').body;
+                    const p = [...body.querySelectorAll('p')].find(x => x.textContent.trim().length > 20) || body;
+                    const text = p.textContent
                         .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (m, id, label) => label || id).replace(/\s+/g, ' ').trim();
                     const href = Site.artHref(art);
                     document.getElementById('aodTitle').textContent = art.title;

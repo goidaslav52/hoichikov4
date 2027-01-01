@@ -46,6 +46,7 @@ add('/forum/', { changefreq: 'daily', priority: '0.8' });
 add('/parlament', { changefreq: 'monthly', priority: '0.7' });
 add('/editor/', { changefreq: 'monthly', priority: '0.7' });
 add('/diagram/', { changefreq: 'monthly', priority: '0.7' });
+add('/diagram/guide/', { changefreq: 'monthly', priority: '0.5' });
 add('/ekonomika/', { changefreq: 'daily', priority: '0.7' });
 add('/dom/', { changefreq: 'monthly', priority: '0.6' });
 add('/about/', { changefreq: 'monthly', priority: '0.5' });
@@ -74,7 +75,8 @@ if (latest) urls[1].lastmod = latest;
 // Разделы «Из Википедии» — списки закрытых от индексации копий, в карту сайта не идут
 const ownSec = s => /^[a-z0-9_-]{1,80}$/.test(s.id) && !/^(wp-|iz-vikipedii$)/.test(s.id);
 for (const s of secs) if (ownSec(s)) add('/wiki/s/' + encodeURIComponent(s.id) + '/', { changefreq: 'weekly', priority: '0.6' });
-for (const u of users) if (u.edits > 0) add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
+// Без технического участника, который переносил статьи из Википедии
+for (const u of users) if (u.edits > 0 && u.username !== 'WIKI_BOT_USER') add('/wiki/?u=' + encodeURIComponent(u.username), { lastmod: day(u.last_edit), changefreq: 'monthly', priority: '0.3' });
 
 // ===================== Готовые страницы статей =====================
 // Очистка HTML — тем же wiki/markup.js, что и на сайте

@@ -52,7 +52,7 @@
         if (/[?&]embed=\d+/.test(location.search)) document.documentElement.classList.add('embed');
     </script>
     <link rel="preload" href="/css/icons-main.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/css/tw.css?v=3">
+    <link rel="stylesheet" href="/css/tw.css?v=4">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
 
@@ -62,10 +62,11 @@
         <span id="toastMsg" class="text-sm font-medium">Действие выполнено</span>
     </div>
 
-    <script src="/js/site.js?v=21" data-page="parlament" data-subtitle="Генератор парламента"></script>
+    <script src="/js/site.js?v=22" data-page="parlament" data-subtitle="Генератор парламента"></script>
 
     <!-- Main Content Layout -->
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <h1 class="sr-only">Генератор парламента</h1>
 
         <!-- Пресеты и действия -->
         <div class="order-1 lg:order-none lg:col-span-12 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-xl flex flex-col md:flex-row md:items-center gap-3">
@@ -959,6 +960,6 @@ ${colorBar(s.data)}
             return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
         }
     </script>
-    <script src="/js/auth.js?v=13"></script>
+    <script src="/js/auth.js?v=14"></script>
 </body>
 </html>
