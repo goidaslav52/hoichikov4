@@ -309,12 +309,18 @@ async function log(cid,n,before,kind='',flat){const t=++tok,top=TAB=='ops';if(to
   const may=l.undo&&ME.more,e=l.op?opRow(l,me,0,may&&undo):lgRow(l,split);if(may&&!l.op)e.append(undo());bag.append(e)}
  if(r.log.length>8||z?.more)B.append(el('div',{class:'bar',style:'margin-top:12px'},el('button',{on:e=>{e.currentTarget.parentNode.remove();log(cid,n,z.lo??z.id,kind,flat)}},'Раньше')))}
 
+// Бот не может написать первым: пока человек не нажал «Старт», сообщения ему не приходят
+function dmBox(){if(!ok()||ME.dm!==false)return null;const ask=tg?.requestWriteAccess&&tg.isVersionAtLeast?.('6.9'),link=`https://t.me/${ME.bot}?start=bot`,box=el('div',{class:'ps',id:'dm'}),
+ again=async()=>{await fresh();if(ME?.dm!==false)box.replaceChildren(el('b',{},'Готово'),el('p',{style:'margin-top:4px'},'Бот теперь пишет тебе в личку.'))},
+ wait=()=>{const f=()=>{if(document.visibilityState!='visible')return;document.removeEventListener('visibilitychange',f);if(box.isConnected)again()};document.addEventListener('visibilitychange',f)};
+ box.append(el('b',{},'Бот не может тебе написать'),el('p',{style:'margin:4px 0 12px'},ask?'Разреши ему, и заметки с платежами будут приходить сообщением.':'Открой его и нажми «Старт», тогда заметки и платежи будут приходить сообщением.'),
+  ask?el('button',{class:'go',on:()=>tg.requestWriteAccess(y=>{if(y)again()})},'Разрешить'):el('a',{class:'lk go',href:link,target:'_blank',rel:'noopener',on:e=>{wait();if(tg?.openTelegramLink){e.preventDefault();tg.openTelegramLink(link)}}},'Открыть бота'));return box}
 // Заметки между игроками: по РП от имени страны или вне игры от себя
 async function notes(cid,n,before,note){const t=++tok,back=()=>n?upc(n):root();if(!before){head(n?`${n}: заметки`:'Заметки',n,back);if(!note)body(el('p',{class:'s'},'Открываю…'))}
  const r=await api('notes',{country:cid??null,before});if(t!=tok)return;if(!r.ok){const e=el('p',{class:'msg e'},r.err);return before?B.append(e):body(e)}
- if(!before){if(!cid)ME.notes_new=0;body(note&&el('p',{class:'msg',role:'status'},note),el('p',{class:'s'},cid?'Заметку увидят игрок этой страны, админы и ты.':'Заметки твоим странам и от тебя.'),r.can&&el('div',{class:'bar'},el('button',{class:'m',on:()=>write(cid,n,r.from??[])},'Написать')),!r.notes.length&&el('p',{class:'s'},'Заметок пока нет.'))}
+ if(!before){if(!cid)ME.notes_new=0;body(note&&el('p',{class:'msg',role:'status'},note),dmBox(),el('p',{class:'s'},cid?'Заметку увидят игрок этой страны, админы и ты.':'Заметки твоим странам и от тебя.'),r.can&&el('div',{class:'bar'},el('button',{class:'m',on:()=>write(cid,n,r.from??[])},'Написать')),!r.notes.length&&el('p',{class:'s'},'Заметок пока нет.'))}
  const pg=r.notes.slice(0,8);B.append(...pg.map(x=>{const del=(x.del??x.mine)&&el('button',{class:'dl',on:async e=>{const b=e.currentTarget;if(!b.sure){b.sure=1;b.textContent='Точно удалить?';return}b.disabled=true;const q=await api('note_del',{id:x.id});if(t!=tok)return;q.ok?notes(cid,n,0,'✓ Заметка удалена.'):(b.disabled=false,b.after(el('span',{class:'e'},q.err)))}},'Удалить');
-  return el('div',{class:'lg'},el('small',{},`${x.rp?'По РП':'Вне игры'}, ${when(x.at)}`),el('b',{},`${x.from?`${x.from} (${x.who})`:x.who}${x.to?` → ${x.to}`:''}`),el('div',{class:'nt'},x.text),!x.mine&&r.can&&el('button',{class:'dl',on:()=>answer(x,cid,n)},'Ответить'),del)}));
+  return el('div',{class:'lg'},el('small',{},`${x.rp?'По РП':'Вне игры'}, ${when(x.at)}`),el('b',{},`${x.from?`${x.from} (${x.who})`:x.who}${x.to?` → ${x.to}`:''}`),el('div',{class:'nt'},x.text),x.wait&&el('div',{class:'hint'},`Пока не дошло в личку: ${x.wait}`),!x.mine&&r.can&&el('button',{class:'dl',on:()=>answer(x,cid,n)},'Ответить'),del)}));
  if(r.notes.length>8)B.append(el('div',{class:'bar',style:'margin-top:12px'},el('button',{on:e=>{e.currentTarget.parentNode.remove();notes(cid,n,pg[7].id)}},'Раньше')))}
 function write(cid,n,from){tok++;head('Новая заметка',n,()=>notes(cid,n));const key={},opt=(l,z)=>[el('option',{value:''},z),...l.map(x=>el('option',{value:x.id},x.name))];
  const to=el('select',{id:'t',required:true},...opt(ME.countries,'Выбери страну')),fr=el('select',{id:'f'},...opt(from,'От себя, вне игры')),x=el('textarea',{id:'x',required:true,maxLength:1000,rows:5});const mine=from.some(x=>x.id==cid);if(cid&&!mine)to.value=cid;if(mine)fr.value=cid;else if(from.length==1)fr.value=from[0].id;
@@ -380,7 +386,7 @@ function account(note){const A=HOME.accounts,box=el('div',{class:'ns'+(A.length>
    el('div',{class:'hh'},el('h2',{},'Последние переводы'),el('button',{on:()=>{TAB='ops';log(a.id,a.name,0,'pay')}},'Все')),
    a.ops.length?bx(a.ops.map(l=>l.op?opRow(l,a.name,1):lgRow(l))):el('p',{class:'s'},'Переводов пока не было.')].filter(Boolean))};
  draw2=()=>{const x=box.scrollLeft;box.replaceChildren(...A.map(note1));box.scrollLeft=x};draw2();let tm;box.addEventListener('scroll',()=>{clearTimeout(tm);tm=setTimeout(()=>{const w=box.firstChild.offsetWidth+12,i=Math.min(A.length-1,Math.max(0,Math.round(box.scrollLeft/w)));if(A[i].name!=CUR){CUR=A[i].name;rest()}},90)});
- rest();body(say(note),box,dots,low);const i=A.findIndex(a=>a.name==CUR);if(i>0)box.scrollLeft=i*(box.firstChild.offsetWidth+12);B.scrollTop=top}
+ rest();body(say(note),dmBox(),box,dots,low);const i=A.findIndex(a=>a.name==CUR);if(i>0)box.scrollLeft=i*(box.firstChild.offsetWidth+12);B.scrollTop=top}
 // Первый экран того, у кого страны нет
 function noCountry(){const w=ME?.take??[],g=!ME,none=ME?.role=='none';return[el('div',{class:'nt1 no'},guilloche(52),el('div',{style:'margin-top:auto'},el('b',{},w.length?'Заявка отправлена':'Здесь будет счёт твоей страны'),el('p',{},w.length?`${w.join(', ')}: админ ответит, и бот напишет тебе в личку.`:g?'Войди, чтобы управлять страной.':'Выбери свободную страну или скажи, какую уже ведёшь.'))),
  g||none?el('div',{style:'margin-top:14px'},acc()):el('div',{class:'bar',style:'margin-top:14px'},el('button',{class:'m',on:()=>{TAB='list';freeOpen=true;list()}},'Выбрать свободную страну'),el('button',{on:()=>{TAB='list';list()}},'Я уже веду страну')),
@@ -391,7 +397,7 @@ function mapTab(){tok++;TAB='map';FROM=ret=null;pick(null);tabs();if(wide())retu
 // ---------- ещё ----------
 function menu(note){tok++;TAB='more';FROM=ret=null;pick(null);tabs();head('Ещё');const a=ok()&&ME.admin,ap=ok()&&(ME.approve||a);
  body(say(note),bx(li('top','Рейтинг стран',null,()=>top1('gdp')),li('cmp','Сравнить две страны',null,()=>compare()),li('star','Свободные страны',null,()=>{freeOpen=true;TAB='list';list()}),li('fx','Что даёт бюджет','Эффекты расходов и популярности',()=>effects()),ok()&&li('tank','Список техники','Образцы и цены',()=>arms())),
- ok()&&bx(has('notes')&&li('mail','Заметки','Письма между игроками',()=>notes(),nb(ME.notes_new)),li('deal','Предложения техники',null,()=>deals(),nb(ME.deals_new)),ME.more&&sw('bell','Уведомления в личку','Платежи, сделки и правки твоих стран',ME.notify,async v=>{const r=await api('notify',{on:v});if(r.ok)return{v:ME.notify=r.notify}})),
+ ok()&&bx(has('notes')&&li('mail','Заметки','Письма между игроками',()=>notes(),nb(ME.notes_new)),li('deal','Предложения техники',null,()=>deals(),nb(ME.deals_new)),ME.more&&sw('bell','Уведомления в личку','Заметки, платежи, сделки и правки твоих стран',ME.notify,async v=>{const r=await api('notify',{on:v});if(r.ok)return{v:ME.notify=r.notify}})),
  ap&&[el('h2',{},'Управление'),bx(li('in','Заявки на страны',null,()=>claims(),nb(ME.claims_new)),ME.approve&&li('site','Аккаунты сайта',null,()=>accounts(),nb(ME.acc_new)),a&&li('user','Игроки и страны','Закрепить или убрать',()=>people()),a&&ME.boss&&li('star','Админы',null,()=>admins()),a&&li('plus','Добавить','Страну, показатель, налог, эффект, технику',()=>add()),a&&li('hide','Скрыть','Страну, показатель, технику',()=>hide()),a&&li('time','Скорости','Сколько длятся мобилизация, налоги, производство',()=>speeds()),a&&li('gear','Настройки бота',null,()=>settings()))],
  bx(li('help','Как пользоваться',null,()=>help()),!tg&&li('site','На сайт hoichikov4.org',null,()=>{location.href='https://hoichikov4.org/'}),!tg&&(ME?li('x','Выйти',null,()=>{leave();HOME=null;menu()}):li('user','Войти',null,()=>{TAB='home';home1()}))))}
 const HELP=[['Деньги','Число без слова значит миллионы: 500 это 500 млн. Можно писать 5,2 трлн, 300 тыс, 10к или 1 200 000 целиком. Зарплаты и население пишутся как есть. С плюсом или минусом число прибавится или отнимется: +10%, -3 млрд.'],['Перевод','Счёт, «Перевести», страна, сумма, за что. Сумму и причину видят все в журнале, остаток на счёте видишь только ты и админы. Вернуть деньги может только получатель или админ.'],['Показатели','Открой свою страну и нажми на строку, чтобы изменить её или посмотреть, как она менялась. «Заполнить списком» вписывает сразу много.'],['Бюджет','Двигай ползунки: видно, что станет с доходами, ростом ВВП и поддержкой власти. Пока не нажмёшь «Записать», ничего не меняется.'],['Сроки','Налоги и доли бюджета вступают не сразу, солдаты прибывают частями, заводы делают заказы по очереди. Это видно в «В пути», там же можно отменить.'],['Что считается само','ВВП по ППС, бюджет, налоги в деньгах и всё на душу населения.'],['Секретное','Счёт, налоги и бюджет в деньгах видят только игрок страны и админы. Спрятать другое можно кнопкой «Секретность» на карточке страны.'],['В группе','Команды бота работают как раньше: /e_menu открывает меню, /strana Данорисия показывает страну.']];
@@ -449,7 +455,7 @@ function answer(x,cid,n){tok++;head('Ответ на заметку',n,()=>notes
 
 let ERR='';
 (async()=>{theme();home();let first=null;try{const a=JSON.parse(localStorage.getItem('econ_map')||'null');if(a?.metrics&&a.countries?.length)use(a)}catch{}
- const start=()=>{if(D&&(first=want())){TAB=wide()?'list':'map';return open(first)}TAB=TG?'home':wide()?'list':'map';root()};start();const t0=tok,fl=first;
+ const start=()=>{if(D&&(first=want())){TAB=wide()?'list':'map';return open(first)}TAB=TG?'home':wide()?'list':'map';root()};start();const t0=tok,fl=first&&D.find(c=>c.name==first)?.num;
  if(TG){await lib('https://telegram.org/js/telegram-web-app.js');
   const w=window.Telegram?.WebApp;if(w?.initData){tg=w;theme();w.ready();w.expand();w.disableVerticalSwipes?.();w.onEvent('themeChanged',theme);w.BackButton?.onClick(()=>bk?.())}}
  if(!tg)try{site=sessionStorage.getItem('econ')}catch{}
@@ -460,7 +466,7 @@ let ERR='';
  if(m?.ok)ME=m;else if(tg)ERR=m?.err||'Не смог открыть счёт.';const h=m?.ok&&await pre;if(h?.ok&&h.accounts)HOME=h;
  const had=!!D;use(a);try{localStorage.setItem('econ_map',JSON.stringify(a))}catch{}
  if(tok!=t0){tabs();if(!bk&&!sel)root();return} // человек уже нажал что-то сам, не сбиваем
- if(fl)return open(fl);if(!had&&(first=want()))return start();
+ if(fl)return open(D.find(c=>c.num==fl)?.name??first);if(!had&&(first=want()))return start();
  if(ok())TAB='home';else if(!had)TAB=TG?'home':wide()?'list':'map';root();
  const q=ok()&&ME.mine.length==1&&ME.countries.find(c=>c.id==ME.mine[0])?.name;if(q&&by[q])show(q)})();
 })();
